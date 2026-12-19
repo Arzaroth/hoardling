@@ -16,12 +16,15 @@ const AUTH: &str = "https://api.fortuneo.fr/oauth-pkce";
 const CALLBACK: &str = "Unrecognized sign-in response. No redirect followed.";
 
 fn callback(response: &Response) -> Result<Url> {
-    let location = response
-        .headers()
-        .get(LOCATION)
+    let mut locations = response.headers().get_all(LOCATION).iter();
+    let location = locations
+        .next()
         .ok_or(CALLBACK)?
         .to_str()
         .map_err(|_| CALLBACK)?;
+    if locations.next().is_some() {
+        return Err(CALLBACK);
+    }
     let url = Url::parse(location).map_err(|_| CALLBACK)?;
     if &url[..url::Position::AfterPath] != RETURN || url.query().is_some() {
         return Err(CALLBACK);

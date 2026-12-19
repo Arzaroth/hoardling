@@ -2,14 +2,17 @@ use super::{
     API, MAX_DENIAL, Prompt, Result, SITE, Session, check_verification, denial_fallback,
     denial_reason, read_limited,
 };
-use reqwest::{blocking::Response, header::HeaderValue};
+use reqwest::{
+    blocking::Response,
+    header::{HeaderValue, LOCATION},
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 const SMS: &str = "SMS_MFA2";
 const DELIVERY: &str = "Could not confirm the SMS request. Stopped without resending.";
-const VERIFY: &str = "SMS verification did not complete. No second attempt was made.";
+const VERIFY: &str = "SMS verification returned an error or unexpected body. No retry.";
 
 #[derive(Deserialize)]
 struct Challenge<'a> {
@@ -126,9 +129,31 @@ impl Session<'_> {
             ])
         };
         eprintln!("Verifying the sign-in code once.");
-        let grant = self.send(submit)?;
-        if !grant.status().is_redirection() {
-            return Err(VERIFY);
+        let mut grant = self.send(submit)?;
+        if grant.status().is_success() {
+            eprintln!(
+                "SMS verification returned HTTP {}.",
+                grant.status().as_u16()
+            );
+            let reply = Zeroizing::new(read_limited(&mut grant, MAX_DENIAL)?);
+            if !grant.headers().contains_key(LOCATION) {
+                let reason = match reply.iter().find(|c| !c.is_ascii_whitespace()) {
+                    None => {
+                        "SMS verification returned no authorization callback and an empty body."
+                    }
+                    Some(b'{' | b'[') => {
+                        "SMS verification returned JSON-like data without an authorization callback."
+                    }
+                    Some(b'<') => {
+                        "SMS verification returned markup without an authorization callback."
+                    }
+                    _ => {
+                        "SMS verification returned an unknown response without an authorization callback."
+                    }
+                };
+                return Err(denial_reason(&reply, reason));
+            }
+            check_sms_reply(&reply, VERIFY)?;
         }
         Ok(grant)
     }
