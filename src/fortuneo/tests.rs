@@ -394,7 +394,11 @@ fn private_terminal_masks_and_restores_echo() {
 
 #[test]
 fn diagnostics_keep_private_fields_out_of_both_streams() {
-    for case in ["single_interactive_session", "stop_on_protocol_changes"] {
+    for case in [
+        "single_interactive_session",
+        "stop_on_protocol_changes",
+        "denied_sign_in_never_continues",
+    ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
