@@ -7,8 +7,10 @@ installed framework offline. The reader provided a behavior-only description
 of the customer sign-in, session and account messages. The Rust implementer
 worked from that description and created new synthetic examples. No connector
 source, executable module or mobile application is part of the build.
-The reference digest and assumptions are in the
-[decision record](../decisions/DEC-20261219-8ad295-fortuneo-http.md).
+The [original decision](../decisions/DEC-20261219-8ad295-fortuneo-http.md)
+records the reference digest. The account holder supplied the additional
+observations behind the [SMS decision](../decisions/DEC-20261219-8c3a13-sign-in-sms.md).
+The tests use invented session data.
 
 ## Session boundary
 
@@ -22,24 +24,31 @@ page. Only HTTPS requests to the customer and API hosts are constructed.
 The probe uses a fresh random PKCE verifier and the observed padded Base64
 challenge format. It requests no remembered login. The reference used a
 longer verifier and requested a remembered login. Acceptance of these choices
-is unverified. The reference does not establish how to complete an additional
-challenge for this flow. The probe stops at recognized challenges and rejects
-unexpected redirects. It never switches to a second credential submission.
+is unverified. The client never retries the password.
 
-On HTTP 401 or 403, the client checks the verification header, the validated
-callback and up to 64 KiB of response content for known JSON or HTML
-verification markers. An explicit `SCA_REQUESTED` result takes precedence
-over generic markers. The client mentions SMS only when the response also
-lists that method. It never uses the challenge token or destination details.
-It discards oversized or unreadable bodies. Only
-fixed messages and the numeric status can appear in diagnostics. Both a
-possible challenge and an unexplained denial end the session.
+## SMS verification
 
-The account holder observed a separate SMS verification step after delivery
-in the web client. The password field has different meanings in the two
-stages. The user-entered SMS code is proof for that challenge. Only the bank
-can issue the authorization result. A pending challenge takes precedence
-over a code in a redirect. The probe has no SMS continuation.
+Only the response to the initial password submission can start an SMS
+continuation. It must be an HTTP 403 with no redirect location and an
+explicit verification request. The client requires a temporary credential,
+an operation reference and exactly one usable SMS destination from that
+response. It accepts no challenge details from the command line or storage.
+Generic denials, other methods and ambiguous destinations stop the session.
+
+After local confirmation, the probe makes one delivery request. The
+temporary credential is confined to that request. The delivery response
+must be successful and either empty or a JSON object without error or
+challenge markers. The probe limits both challenge and delivery bodies
+to 64 KiB. An accepted response cannot prove that the SMS arrived.
+
+One numeric code can be submitted in the same sign-in session. The probe
+assumes the original customer ID, authorization session and customer space
+apply to the second factor. A bank redirect to the expected landing page
+with one authorization result is required before token exchange. Errors,
+conflicting markers and repeated challenges end the attempt. There is no
+SMS handling during account reads.
+
+## Account reads
 
 The client requests the account overview, selects one current account link
 on the expected origin and path, and reads an opaque identifier from the
@@ -56,5 +65,6 @@ logs and session lifetimes are outside its control.
 
 [Launcher](../../probe), [terminal boundary](../../src/main.rs),
 [session](../../src/fortuneo/mod.rs), [sign-in](../../src/fortuneo/auth.rs),
+[SMS verification](../../src/fortuneo/sms.rs),
 [read operations](../../src/fortuneo/account.rs) and
 [synthetic exchanges](../../src/fortuneo/tests.rs).

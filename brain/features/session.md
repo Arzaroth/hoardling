@@ -1,8 +1,8 @@
 # Interpreting results
 
 The live command requires an interactive terminal for both input and
-diagnostics. Use empty input to cancel. A rejection or verification request
-ends the attempt. Check directly with Fortuneo before any subsequent attempt.
+diagnostics. Use empty input to cancel. A rejection ends the attempt.
+Check directly with Fortuneo before any subsequent attempt.
 
 | Exit | Meaning |
 | --- | --- |
@@ -16,18 +16,21 @@ changed. It does not establish that the bank rejected the password.
 
 A 302 during initial authorization can be expected. A subsequent 403 can
 indicate an additional sign-in step. The status alone does not establish
-whether the password was accepted. Hoardling distinguishes three outcomes.
+whether the password was accepted.
 
-- **Strong customer authentication required** means Fortuneo explicitly
-  requested verification. If SMS is listed as an option the probe says so.
-  The website requests delivery separately and then checks the one-time
-  code. Hoardling stops before delivery. Its password prompt is only for
-  the initial sign-in. Never enter an SMS code there.
-- **Possible additional verification** means a less specific marker was found.
-- **No verification step recognized** leaves the cause unknown.
+If the initial challenge qualifies for SMS, the terminal asks for confirmation.
+Type `yes` to request one message. All input is hidden. Enter the code only
+at the separate SMS prompt and only if the message describes this sign-in.
+A code can start with zero. Cancel if the message concerns a payment,
+recipient, account change or any action you did not initiate.
 
-All three outcomes end the attempt without requesting a code or prompting
-for one. No diagnostic establishes that a message was sent.
+A confirmation prompt means no SMS request has been sent yet. A code
+prompt means the bank responded to the delivery request. It does not
+establish receipt. Cancelling after confirmation ends the local attempt
+without submitting a code. There are no automatic retries or resends.
+
+Other verification messages mean the probe could not continue. A refusal
+without a recognized verification step leaves the reason unknown.
 
 Never collect a request trace, page contents, credentials or banking data
 for troubleshooting.
@@ -47,6 +50,6 @@ They establish neither real cookie behavior nor live bank compatibility.
 
 ## Sources
 
-[Terminal](../../src/main.rs), [comparison](../../src/lib.rs),
+[Terminal](../../src/main.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
 [account data](../../src/fortuneo/account.rs), [synthetic sessions](../../src/fortuneo/tests.rs)
 and [CLI tests](../../tests/cli.rs).

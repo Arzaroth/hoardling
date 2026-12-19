@@ -25,11 +25,16 @@ recipient change for this test.
 
 The client checks the site configuration and authorization response before
 displaying the hidden customer ID and password prompts. Empty input cancels.
-It submits credentials once. If additional verification is required the probe
-stops. SMS availability means the bank offers that method. Hoardling does
-not request delivery, prompt for a code or retry. A 403 without a recognized
-verification step leaves the reason for refusal unknown. Keep two-factor
-authentication enabled and check access directly with the bank.
+It submits the password once. If Fortuneo offers one usable SMS destination
+for this sign-in, type `yes` at the hidden confirmation prompt to request
+one SMS. Check that the message refers to the sign-in you just initiated.
+Enter the digits only at the separate hidden SMS prompt. Press Enter on
+an empty line to cancel. A request already sent cannot be recalled.
+
+The probe never resends a message or retries a code. A second challenge,
+an unrecognized response or a refusal ends the session. A 403 alone does
+not tell you whether the password was accepted. Check access directly with
+the bank before trying again. Never share codes or authorization data.
 
 After a first read, enter the expected balance privately, for example
 `1234,56`. This comparison stays local. Omit `--verify-balance` to skip it.
