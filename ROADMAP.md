@@ -1,0 +1,26 @@
+# Roadmap
+
+The backlog in delivery order, with open questions for each milestone.
+See the [glossary](brain/glossary.md) and [decision register](brain/decisions/README.md).
+
+## M1 - Direct read feasibility
+
+- [x] Load pinned connectors locally. Keep credentials and results out of storage.
+- [x] Compare two account reads and retain identical transactions in the comparison.
+- [ ] Verify Fortuneo privately and compare the balance to the bank.
+- [ ] Verify independent discovery of a Caisse d’Épargne Livret A and its history.
+- [ ] Measure reauthentication requirements and distinguish repeatable access from cached results.
+
+## M2 - Phone feasibility
+
+- [ ] Prove the direct read path on Android and iOS before choosing the permanent engine.
+- [ ] Test safe cancellation, expiry and device-local protection of any retained snapshot.
+
+## Later
+
+- [ ] Evaluate bank-hosted virtual card access and Wise support separately.
+
+## Not planned
+
+- A commercial aggregator or a Hoardling backend.
+- Uploading banking data to Tacite.

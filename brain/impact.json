@@ -1,1 +1,4 @@
-{"brain/architecture/connectors.md":["hoardling/connectors.py","archives.sha256","mise-tasks/setup"]}
+{
+  "brain/architecture/connectors.md": ["hoardling/connectors.py", "archives.sha256", "mise-tasks/setup"],
+  "brain/features/session.md": ["probe", "hoardling/terminal.py", "hoardling/reads.py"]
+}
