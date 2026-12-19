@@ -2,35 +2,66 @@
 
 <img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
 
-A standalone Rust experiment for direct, browser-free access to a Fortuneo
-current account. No Woob, intermediary or hosted backend.
+A local Rust experiment for reading a Fortuneo current account over HTTPS.
+The probe runs in a Linux terminal. It needs no browser, Woob installation,
+account aggregator or Hoardling server.
 
-**Live access is unavailable.** A personal sign-in method has yet to be
-verified. Both forms of `./probe --live fortuneo` (with or without
-`--verify-balance`) exit with status 1. Neither opens a browser, prompts for
-credentials, contacts the bank or checks a balance.
+**Experimental.** Only synthetic sessions have been tested. The client
+uses the customer website’s protocol. Fortuneo may change it, require
+additional verification or reject the session. This project has no
+established personal API entitlement.
 
-The Rust library compares synthetic account snapshots locally. Tests cover
-exact cents, matching account references, changes in the balance or history,
-and duplicate purchases. These tests establish no live access.
+## Private trial
 
-## Development
+Only proceed on a machine you trust, in a private, unrecorded terminal,
+if your bank permits this use. The Rust process will handle your credentials.
+The command makes live requests. Sign-in may prompt a bank notification.
+Stop on any unexpected request or rejection. Never approve a payment or
+recipient change for this test.
 
-Use rustup and a C linker. Repository checks also use mise and Python.
-Setup fetches locked Cargo dependencies. The launcher and tests run offline.
+```sh
+./probe --live fortuneo --verify-balance
+```
+
+The client checks the site configuration and authorization response before
+displaying the hidden customer ID and password prompts. Empty input cancels.
+It submits credentials once. If additional verification is required the probe
+stops. There is no OTP prompt or automatic retry.
+
+After a first read, enter the expected balance privately, for example
+`1234,56`. This comparison stays local. Omit `--verify-balance` to skip it.
+The probe repeats the read in the same session and reports agreement and a
+row count. Pending transactions may be included.
+
+If a run fails, only the stage, HTTP status and fixed error message are
+useful for diagnosis. Keep credentials, bank messages, account details,
+screenshots and request traces private. See [interpreting results](brain/features/session.md).
+
+## Build and test
+
+Install rustup and a C toolchain. Setup fetches locked Cargo dependencies.
+The launcher builds offline. For a fresh checkout run
+
+```sh
+./mise-tasks/setup
+./probe --help
+```
+
+Repository checks use mise and Python. Automated tests only use synthetic
+inputs. On Linux with user namespaces enabled, run the suite with networking
+disabled as follows.
 
 ```sh
 mise trust
 mise install
 mise run setup
-./probe --help
 cargo install cargo-llvm-cov --version 0.9.1 --locked
 mise run check
-.repo/test
+unshare -rn .repo/test
 mise run audit
 ```
 
 The coverage floor is 98% of application lines. Run the audit on clean,
 committed history. Keep the project private. Licensing is undecided.
 
-[Roadmap](ROADMAP.md) · [Technical index](brain/BRAIN.md) · [Open items](TODO.md)
+[Design and clean-room process](brain/architecture/connectors.md) · [Roadmap](ROADMAP.md) · [Open items](TODO.md)

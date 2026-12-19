@@ -1,15 +1,45 @@
-# Direct access
+# Direct Fortuneo access
 
-Hoardling targets a local Rust client with no browser, Woob, intermediary
-or hosted backend. The current build has no network transport. The previous
-WebKit experiment depended on a person navigating the bank website.
+## Clean-room process
 
-[Arkéa’s account information API](https://getarkea.com/fr/usecase/5ab94d4a-cf04-41c9-a710-07599b42546c/)
-describes accredited provider access. A personal sign-in method has yet to
-be established. The first live milestone requires native authentication with
-the bank’s normal verification, then an account and history read.
+A separate reader examined the signed May 2026 Fortuneo module and its
+installed framework offline. The reader provided a behavior-only description
+of the customer sign-in, session and account messages. The Rust implementer
+worked from that description and created new synthetic examples. No connector
+source, executable module or mobile application is part of the build.
+The reference digest and assumptions are in the
+[decision record](../decisions/DEC-20261219-8ad295-fortuneo-http.md).
+
+## Session boundary
+
+The CLI permits one interactive sign-in. It requests the public site
+configuration and uses the website's public client identifier. Rust handles
+the customer's private inputs, the OAuth exchange and an in-memory cookie
+jar. Automatic retries, proxy discovery and redirect following are disabled.
+The two expected sign-in locations must point to the fixed customer landing
+page. Only HTTPS requests to the customer and API hosts are constructed.
+
+The probe uses a fresh random PKCE verifier and the observed padded Base64
+challenge format. It requests no remembered login. The reference used a
+longer verifier and requested a remembered login. Acceptance of these choices
+is unverified. The reference does not establish how to complete an additional
+challenge for this flow. The probe stops at recognized challenges and rejects
+unexpected redirects. It never switches to a second credential submission.
+
+The client requests the account overview, selects one current account link
+on the expected origin and path, and reads an opaque identifier from the
+detail page without executing JavaScript. It uses portal cookies for the
+balance and history reads. The second account identifier must match before
+requesting that account's data.
+
+The launcher disables core dumps. The CLI clears its input strings on drop
+and never saves a session or dumps a response. Copies may exist in process
+memory, network buffers or swap. Each process starts over. Normal bank-side
+logs and session lifetimes are outside its control.
 
 ## Sources
 
-[Dependencies](../../Cargo.toml), [launcher](../../probe) and
-[CLI](../../src/main.rs).
+[Launcher](../../probe), [terminal boundary](../../src/main.rs),
+[session](../../src/fortuneo/mod.rs), [sign-in](../../src/fortuneo/auth.rs),
+[read operations](../../src/fortuneo/account.rs) and
+[synthetic exchanges](../../src/fortuneo/tests.rs).

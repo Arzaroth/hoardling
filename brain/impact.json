@@ -1,4 +1,4 @@
 {
-  "brain/architecture/connectors.md": ["src/lib.rs", "Cargo.toml", "mise-tasks/setup"],
-  "brain/features/session.md": ["probe", "src/main.rs"]
+  "brain/architecture/connectors.md": ["src/fortuneo/*.rs", "Cargo.toml", "mise-tasks/setup", "probe", "src/main.rs"],
+  "brain/features/session.md": ["probe", "src/main.rs", "src/lib.rs", "src/fortuneo/*.rs", "tests/cli.rs"]
 }

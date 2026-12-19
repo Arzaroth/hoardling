@@ -2,6 +2,7 @@
 
 ## Unreleased
 
-- Removed browser-based sign-in, WebKitGTK and the graphical test environment.
-- Live Fortuneo commands now report that direct authentication is unavailable.
-- Retained standalone Rust comparisons of synthetic balances and payment history.
+- Added a standalone Rust Fortuneo sign-in and current-account read experiment.
+- Added local balance verification and duplicate-preserving comparisons of two reads.
+- Added synthetic session tests for private prompts, redirects, failures and output privacy.
+- Removed the browser and Woob runtimes. Live compatibility remains unverified.

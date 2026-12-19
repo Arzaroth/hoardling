@@ -1,16 +1,36 @@
-# Probe status
+# Interpreting results
 
-Both Fortuneo live command forms exit with status 1 before any credential
-prompt, window or bank request. The balance verification flag is recognized
-for compatibility. No balance is checked. Help exits with status 0 and
-invalid arguments with status 2.
+The live command requires an interactive terminal for both input and
+diagnostics. Use empty input to cancel. A rejection or verification request
+ends the attempt. Check directly with Fortuneo before any subsequent attempt.
 
-The offline tests compare synthetic account references, signed balances
-in cents and dated payments. Reordering payments is harmless and two
-identical purchases still count twice. The fixtures establish no live
-access or compatibility with Fortuneo’s current data format.
+| Exit | Meaning |
+| --- | --- |
+| 0 | Help displayed, or two complete reads agreed |
+| 1 | No private terminal, cancellation, failed sign-in, unsupported response or inconsistent data |
+| 2 | Invalid arguments |
+
+The last stage and fixed diagnostic describe the point of failure. An
+unexpected response during authorization can mean the website protocol
+changed. It does not establish that the bank rejected the password.
+Never collect a request trace, page contents, credentials or banking data
+for troubleshooting.
+
+Each read requires one account, a EUR balance and nonempty history.
+With `--verify-balance`, the first result must match the expected amount
+entered locally. The check compares exact signed cents. The second read
+must match the account reference, balance and all returned payment rows.
+Comparison uses the available transaction, booking and value dates, label
+and amount. A different order is fine. Identical and zero-value entries
+remain separate. Results may include pending activity. There is no
+pagination, freshness guarantee or proof of cross-session access.
+
+Automated tests supply synthetic transport responses and check the outgoing
+requests. They also test terminal masking with a local pseudo-terminal.
+They establish neither real cookie behavior nor live bank compatibility.
 
 ## Sources
 
-[CLI tests](../../tests/cli.rs), [comparison](../../src/lib.rs) and
-[synthetic accounts](../../tests/account.rs).
+[Terminal](../../src/main.rs), [comparison](../../src/lib.rs),
+[account data](../../src/fortuneo/account.rs), [synthetic sessions](../../src/fortuneo/tests.rs)
+and [CLI tests](../../tests/cli.rs).
