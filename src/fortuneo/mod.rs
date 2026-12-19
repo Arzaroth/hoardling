@@ -70,35 +70,52 @@ fn read_limited(response: Response, limit: u64) -> Result<Vec<u8>> {
 }
 
 fn denial(response: Response, sca_header: bool) -> Failure {
-    let fallback = if sca_header || auth::verification_callback(&response) {
-        CHALLENGE
-    } else {
-        DENIED
-    };
+    let fallback = denial_fallback(&response, sca_header);
     let Ok(data) = read_limited(response, MAX_DENIAL) else {
         return fallback;
     };
+    denial_reason(&data, fallback)
+}
+
+fn denial_fallback(response: &Response, sca_header: bool) -> Failure {
+    if sca_header || auth::verification_callback(response) {
+        CHALLENGE
+    } else {
+        DENIED
+    }
+}
+
+fn denial_reason(data: &[u8], fallback: Failure) -> Failure {
     match data.iter().find(|c| !c.is_ascii_whitespace()) {
-        Some(b'{') => serde_json::from_slice(&data)
+        Some(b'{') => serde_json::from_slice(data)
             .ok()
             .as_ref()
             .and_then(verification_signal)
             .unwrap_or(fallback),
-        Some(b'<') if account::verification_form(&data) => CHALLENGE,
+        Some(b'<') if account::verification_form(data) => CHALLENGE,
         _ => fallback,
     }
 }
 
 impl Session<'_> {
     fn send(&mut self, request: RequestBuilder) -> Result<Response> {
+        let response = self.dispatch(request)?;
+        Self::classify(response)
+    }
+
+    fn dispatch(&mut self, request: RequestBuilder) -> Result<Response> {
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
+        if !response.status().is_success() {
+            eprintln!("Fortuneo HTTP status {}.", response.status().as_u16());
+        }
+        Ok(response)
+    }
+
+    fn classify(response: Response) -> Result<Response> {
         let sca_header = response
             .headers()
             .get("x-arkea-sca")
             .is_some_and(|v| v == "1");
-        if !response.status().is_success() {
-            eprintln!("Fortuneo HTTP status {}.", response.status().as_u16());
-        }
         match response.status().as_u16() {
             401 | 403 => Err(denial(response, sca_header)),
             _ if sca_header => Err(CHALLENGE),
