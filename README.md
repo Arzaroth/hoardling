@@ -6,7 +6,7 @@ A local Rust experiment for reading a Fortuneo current account over HTTPS.
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
 
-**Experimental.** Only synthetic sessions have been tested. The client
+**Experimental.** Live sign-in remains unverified. The client
 uses the customer website’s protocol. Fortuneo may change it, require
 additional verification or reject the session. This project has no
 established personal API entitlement.
@@ -26,7 +26,9 @@ recipient change for this test.
 The client checks the site configuration and authorization response before
 displaying the hidden customer ID and password prompts. Empty input cancels.
 It submits credentials once. If additional verification is required the probe
-stops. There is no OTP prompt or automatic retry.
+stops. There is no OTP prompt or automatic retry. A 403 without a recognized
+verification step leaves the reason for refusal unknown. Keep two-factor
+authentication enabled and check access directly with the bank.
 
 After a first read, enter the expected balance privately, for example
 `1234,56`. This comparison stays local. Omit `--verify-balance` to skip it.

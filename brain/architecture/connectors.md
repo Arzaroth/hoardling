@@ -26,6 +26,12 @@ is unverified. The reference does not establish how to complete an additional
 challenge for this flow. The probe stops at recognized challenges and rejects
 unexpected redirects. It never switches to a second credential submission.
 
+On HTTP 401 or 403, the client checks the verification header, the validated
+callback and up to 64 KiB of response content for known JSON or HTML
+verification markers. It discards oversized or unreadable bodies. Only
+fixed messages and the numeric status can appear in diagnostics. Both a
+possible challenge and an unexplained denial end the session.
+
 The client requests the account overview, selects one current account link
 on the expected origin and path, and reads an opaque identifier from the
 detail page without executing JavaScript. It uses portal cookies for the

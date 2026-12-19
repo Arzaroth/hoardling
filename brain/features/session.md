@@ -13,6 +13,14 @@ ends the attempt. Check directly with Fortuneo before any subsequent attempt.
 The last stage and fixed diagnostic describe the point of failure. An
 unexpected response during authorization can mean the website protocol
 changed. It does not establish that the bank rejected the password.
+
+A 302 during initial authorization can be expected. A subsequent 403 means
+the sign-in request was refused. The status alone cannot establish whether
+the password was accepted or whether an SMS was sent. A possible verification
+message indicates that the client recognized a marker. A denial with no
+recognized step leaves the reason unknown. Neither result prompts for an
+SMS code or triggers another request.
+
 Never collect a request trace, page contents, credentials or banking data
 for troubleshooting.
 
