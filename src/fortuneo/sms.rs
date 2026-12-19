@@ -1,5 +1,5 @@
 use super::{
-    API, MAX_DENIAL, Prompt, Result, SITE, Session, check_verification, denial_fallback,
+    API, Field, MAX_DENIAL, Prompt, Result, SITE, Session, check_verification, denial_fallback,
     denial_reason, read_limited,
 };
 use reqwest::{
@@ -77,9 +77,7 @@ impl Session<'_> {
         let destination = challenge
             .destination()
             .ok_or_else(|| denial_reason(&data, fallback))?;
-        if !prompt("Request one Fortuneo sign-in SMS? Type yes to continue (hidden): ")?
-            .eq_ignore_ascii_case("yes")
-        {
+        if !prompt(Field::ConfirmSms)?.eq_ignore_ascii_case("yes") {
             return Err("Cancelled. No SMS requested.");
         }
 
@@ -117,7 +115,7 @@ impl Session<'_> {
             "Only continue if the SMS is for this sign-in. Cancel for any payment, recipient change or unexpected action."
         );
         let submit = {
-            let code = prompt("Sign-in SMS code (hidden, Enter cancels): ")?;
+            let code = prompt(Field::SmsCode)?;
             if code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err("Expected a numeric sign-in code. Nothing submitted.");
             }

@@ -409,7 +409,7 @@ fn private_terminal_masks_and_restores_echo() {
     };
 
     if std::env::var_os("HOARDLING_TEST_PTY").is_some() {
-        let line = crate::hidden("Fixture: ").unwrap();
+        let line = crate::prompt(Field::Password).unwrap();
         assert_eq!(line.as_str(), "synthetic input");
         return;
     }

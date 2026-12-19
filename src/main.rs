@@ -13,15 +13,40 @@ use zeroize::Zeroizing;
 
 const HELP: &str = "Usage: ./probe --live fortuneo [--verify-balance]
 Attempt one private, direct sign-in and compare two current account reads.
-No browser. If offered, confirm one sign-in SMS and enter its code privately. No retries.";
+Customer ID and SMS code are visible while typing. Password and balance stay hidden.
+No browser. Confirm at most one sign-in SMS. No retries.";
 const TERMINAL: &str = "Use a private interactive terminal. No connection made.";
 
-fn hidden(label: &str) -> Result<Zeroizing<String>, Failure> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Field {
+    CustomerId,
+    Password,
+    ConfirmSms,
+    SmsCode,
+    Balance,
+}
+
+fn prompt(field: Field) -> Result<Zeroizing<String>, Failure> {
+    let label = match field {
+        Field::CustomerId => "Fortuneo customer ID (visible): ",
+        Field::Password => "Fortuneo password (hidden): ",
+        Field::ConfirmSms => "Request one Fortuneo sign-in SMS? Type yes to continue (hidden): ",
+        Field::SmsCode => "Sign-in SMS code (visible, Enter cancels): ",
+        Field::Balance => "Expected EUR balance (hidden): ",
+    };
     let terminal = Term::stderr();
     terminal
         .write_str(label)
         .map_err(|_| "Cannot write to terminal.")?;
-    input(terminal.read_secure_line())
+    if matches!(field, Field::CustomerId | Field::SmsCode) {
+        let mut line = String::new();
+        let read = io::stdin().read_line(&mut line);
+        let _ = terminal.clear_last_lines(1);
+        line.truncate(line.trim_end_matches(['\r', '\n']).len());
+        input(read.map(|_| line))
+    } else {
+        input(terminal.read_secure_line())
+    }
 }
 
 fn input(line: io::Result<String>) -> Result<Zeroizing<String>, Failure> {
@@ -41,7 +66,7 @@ fn send(request: RequestBuilder) -> Result<Response, Failure> {
 fn live(
     verify: bool,
     interactive: bool,
-    prompt: impl FnMut(&str) -> Result<Zeroizing<String>, Failure>,
+    prompt: impl FnMut(Field) -> Result<Zeroizing<String>, Failure>,
     transport: impl FnMut(RequestBuilder) -> Result<Response, Failure>,
 ) -> Result<(), Failure> {
     if !interactive {
@@ -72,7 +97,7 @@ fn main() -> ExitCode {
             match live(
                 !flags.is_empty(),
                 io::stdin().is_terminal() && io::stderr().is_terminal(),
-                hidden,
+                prompt,
                 send,
             ) {
                 Ok(()) => ExitCode::SUCCESS,

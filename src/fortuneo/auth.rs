@@ -1,4 +1,4 @@
-use super::{CHALLENGE, Prompt, Result, SITE, Session, UNEXPECTED};
+use super::{CHALLENGE, Field, Prompt, Result, SITE, Session, UNEXPECTED};
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -82,9 +82,9 @@ impl Session<'_> {
         ]);
         let session_id = fragment(&self.send(start)?, "session_id")?;
         let code = {
-            let login = prompt("Fortuneo customer ID (hidden): ")?;
+            let login = prompt(Field::CustomerId)?;
             let submit = {
-                let password = prompt("Fortuneo password (hidden): ")?;
+                let password = prompt(Field::Password)?;
                 self.authorization(&session_id).form(&[
                     ("access_code", login.as_str()),
                     ("password", password.as_str()),

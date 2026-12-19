@@ -2,6 +2,7 @@ mod account;
 mod auth;
 mod sms;
 
+use crate::Field;
 use hoardling::{Failure, cents};
 use reqwest::{
     blocking::{Client, RequestBuilder, Response},
@@ -13,7 +14,7 @@ use std::{io::Read, time::Duration};
 use zeroize::Zeroizing;
 
 type Result<T> = std::result::Result<T, Failure>;
-type Prompt<'a> = dyn FnMut(&str) -> Result<Zeroizing<String>> + 'a;
+type Prompt<'a> = dyn FnMut(Field) -> Result<Zeroizing<String>> + 'a;
 
 const SITE: &str = "https://mabanque.fortuneo.fr";
 const API: &str = "https://api.fortuneo.fr";
@@ -182,7 +183,7 @@ impl Session<'_> {
 
 pub(super) fn run(
     verify: bool,
-    mut prompt: impl FnMut(&str) -> Result<Zeroizing<String>>,
+    mut prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
     mut exchange: impl FnMut(RequestBuilder) -> Result<Response>,
 ) -> Result<usize> {
     let client = Client::builder()
@@ -204,7 +205,7 @@ pub(super) fn run(
     session.sign_in(&key, &mut prompt)?;
     eprintln!("Reading current account.");
     let first = session.read(&key, None)?;
-    if verify && !first.matches_balance(cents(&prompt("Expected EUR balance (hidden): ")?)?) {
+    if verify && !first.matches_balance(cents(&prompt(Field::Balance)?)?) {
         return Err("Balance differs from the expected amount. Comparison stopped.");
     }
     eprintln!("Repeating account and history reads in the same session.");
