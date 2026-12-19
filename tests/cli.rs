@@ -1,16 +1,22 @@
-#![cfg(feature = "desktop")]
 use std::process::Command;
 
 #[test]
-fn explicit_arguments_and_display_required() {
+fn explicit_live_requests_report_unavailable() {
     for (args, code, message) in [
         ("--help", 0, "Usage"),
         ("--live other", 2, "Usage"),
-        ("--live fortuneo", 1, "Cannot open"),
-        ("--live fortuneo --verify-balance", 1, "Cannot open"),
+        (
+            "--live fortuneo",
+            1,
+            "Direct Fortuneo sign-in is unavailable",
+        ),
+        (
+            "--live fortuneo --verify-balance",
+            1,
+            "Direct Fortuneo sign-in is unavailable",
+        ),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_hoardling"))
-            .env("GDK_BACKEND", "invalid")
             .args(args.split_whitespace())
             .output()
             .unwrap();

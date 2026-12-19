@@ -2,19 +2,6 @@
 
 use regex::Regex;
 use std::sync::LazyLock;
-use url::Url;
-
-pub const START: &str = "https://mabanque.fortuneo.fr/mon-espace";
-
-pub fn trusted(uri: &str) -> bool {
-    Url::parse(uri).is_ok_and(|url| {
-        url.scheme() == "https"
-            && url.host_str() == Some("mabanque.fortuneo.fr")
-            && url.port().is_none()
-            && url.username().is_empty()
-            && url.password().is_none()
-    })
-}
 
 pub type Failure = &'static str;
 const MONEY: &str = "Expected a euro amount such as 1234,56.";

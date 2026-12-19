@@ -17,7 +17,6 @@ def prepare(root):
             "cargo",
             "test",
             "--locked",
-            "--no-default-features",
             "--test",
             "account",
             "--no-run",

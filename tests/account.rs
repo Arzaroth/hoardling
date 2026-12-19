@@ -1,4 +1,4 @@
-use hoardling::{START, Snapshot, cents, trusted};
+use hoardling::{Snapshot, cents};
 
 const PAGE: &str = "Compte courant N° ****1234\nSolde au 05/03/2026 : 1 234,50 €\n";
 const A: &str = "05/03/2026\tCAFE\t−4,50 €\n";
@@ -6,22 +6,6 @@ const B: &str = "06/03/2026\nVIREMENT\n+ 1 200,01 EUR\n";
 
 fn read(rows: &str) -> Snapshot {
     Snapshot::from_page(&format!("{PAGE}{rows}"), Some(123450)).unwrap()
-}
-
-#[test]
-fn restricted_origin() {
-    assert!(trusted(START));
-    for url in [
-        "http://mabanque.fortuneo.fr/",
-        "https://mabanque.fortuneo.fr.evil.invalid/",
-        "https://mabanque.fortuneo.fr@evil.invalid/",
-        "https://evil.invalid@mabanque.fortuneo.fr/",
-        "https://mabanque.fortuneo.fr:8080/",
-        "about:blank",
-        "invalid",
-    ] {
-        assert!(!trusted(url));
-    }
 }
 
 #[test]

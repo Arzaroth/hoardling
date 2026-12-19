@@ -2,7 +2,7 @@
 
 **Kind** ADR
 
-**Status** active
+**Status** superseded
 
 **Supersedes** DEC-20261219-19f41b DEC-20261219-5cf09e DEC-20261219-779a32 DEC-20261219-c57b9e
 

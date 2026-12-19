@@ -2,7 +2,7 @@
 
 **Kind** ADR
 
-**Status** active
+**Status** superseded
 
 **Who** The maintainer requested a standalone Rust Fortuneo experiment. The agent chose to compare rendered account pages.
 

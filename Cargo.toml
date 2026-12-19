@@ -4,16 +4,8 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[features]
-default = ["desktop"]
-desktop = ["dep:gtk", "dep:javascriptcore-rs", "dep:webkit2gtk"]
-
 [dependencies]
-gtk = { version = "0.18.2", optional = true }
-javascriptcore-rs = { version = "1.1.2", optional = true }
-webkit2gtk = { version = "2.0.2", features = ["v2_40"], optional = true }
 regex = "1.13"
-url = "2.5"
 
 [profile.dev]
 debug = 0
@@ -23,8 +15,3 @@ debug = 1
 
 [profile.test.package."*"]
 debug = false
-
-[[bin]]
-name = "hoardling"
-path = "src/main.rs"
-required-features = ["desktop"]

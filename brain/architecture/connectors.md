@@ -1,23 +1,15 @@
-# Fortuneo access
+# Direct access
 
-The Rust binary embeds WebKitGTK in a temporary browser context. The launcher
-uses Cargo offline after setup. No connector modules are loaded. The desktop
-feature supplies GTK and WebKit. The parser builds without either dependency.
+Hoardling targets a local Rust client with no browser, Woob, intermediary
+or hosted backend. The current build has no network transport. The previous
+WebKit experiment depended on a person navigating the bank website.
 
-A live run opens the [customer site](https://mabanque.fortuneo.fr/mon-espace).
-Hoardling checks navigation and the top-level page origin before reading.
-This check does not filter every resource requested by the site. The bank
-controls the form, authentication and any approval prompts. The embedded
-browser is part of the trusted application. It has a normal web session,
-including any actions the site makes available.
-
-On each explicit read, an isolated script checks the origin again and rejects
-pages with password or one-time-code inputs. It returns rendered body text,
-capped at one million characters. This can include unrelated personal details.
-The app reads no form values or cookies and writes no account files. It
-keeps the first parsed snapshot in process memory until the window closes.
+[Arkéa’s account information API](https://getarkea.com/fr/usecase/5ab94d4a-cf04-41c9-a710-07599b42546c/)
+describes accredited provider access. A personal sign-in method has yet to
+be established. The first live milestone requires native authentication with
+the bank’s normal verification, then an account and history read.
 
 ## Sources
 
-[Launcher](../../probe), [browser](../../src/main.rs),
-[parser](../../src/lib.rs) and [build](../../Cargo.toml).
+[Dependencies](../../Cargo.toml), [launcher](../../probe) and
+[CLI](../../src/main.rs).

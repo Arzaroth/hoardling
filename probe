@@ -2,5 +2,4 @@
 set -eu
 cd "$(dirname "$0")"
 ulimit -c 0
-unset SSLKEYLOGFILE WEBKIT_INSPECTOR_SERVER WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS
 exec cargo run --locked --offline --quiet --bin hoardling -- "$@"

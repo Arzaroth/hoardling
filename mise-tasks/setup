@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pkg-config --exists gtk+-3.0 'webkit2gtk-4.1 >= 2.40' || {
-    echo 'Install GTK 3 and WebKitGTK 4.1 (2.40 or later) development packages.' >&2
-    exit 1
-}
 cargo fetch --locked
 cargo build --offline --locked
