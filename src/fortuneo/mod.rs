@@ -17,11 +17,11 @@ type Prompt<'a> = dyn FnMut(&str) -> Result<Zeroizing<String>> + 'a;
 const SITE: &str = "https://mabanque.fortuneo.fr";
 const API: &str = "https://api.fortuneo.fr";
 const CHALLENGE: &str =
-    "Additional bank verification required. Stop here and check Fortuneo directly.";
-const DENIED: &str =
-    "Fortuneo denied the request. Stop and check your account with the bank before retrying.";
+    "Possible additional verification. Hoardling cannot complete it. Check Fortuneo directly.";
+const DENIED: &str = "Fortuneo denied the request. No verification step recognized. Check Fortuneo directly before retrying.";
 const UNEXPECTED: &str = "Unexpected bank response. No further requests will be made.";
 const CONFIG: &str = "The public site configuration is missing or has changed.";
+const MAX_DENIAL: u64 = 64 * 1024;
 const MAX_BODY: u64 = 4 * 1024 * 1024;
 
 struct Session<'a> {
@@ -29,9 +29,21 @@ struct Session<'a> {
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
+fn verification_signal(value: &Value) -> bool {
+    let signal = match &value["challenge"] {
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Object(object) => !object.is_empty(),
+        other => other == true,
+    };
+    signal || value["scaRequired"] == true
+}
+
 fn check_verification(value: &Value) -> Result<()> {
-    if value.get("challenge").is_some() || value["scaRequired"] == true {
+    if verification_signal(value) {
         return Err(CHALLENGE);
+    }
+    if value.get("challenge").is_some() {
+        return Err(UNEXPECTED);
     }
     Ok(())
 }
@@ -46,6 +58,24 @@ fn read_limited(response: Response, limit: u64) -> Result<Vec<u8>> {
         return Err("Response too large.");
     }
     Ok(bytes)
+}
+
+fn denial(response: Response) -> Failure {
+    if auth::verification_callback(&response) {
+        return CHALLENGE;
+    }
+    let Ok(data) = read_limited(response, MAX_DENIAL) else {
+        return DENIED;
+    };
+    let signal = match data.iter().find(|c| !c.is_ascii_whitespace()) {
+        Some(b'{') => serde_json::from_slice(&data).is_ok_and(|value| verification_signal(&value)),
+        Some(b'<') => account::verification_form(&data),
+        _ => false,
+    };
+    if signal {
+        return CHALLENGE;
+    }
+    DENIED
 }
 
 impl Session<'_> {
@@ -63,7 +93,7 @@ impl Session<'_> {
         }
         match response.status().as_u16() {
             200..=299 | 302 | 303 => Ok(response),
-            401 | 403 => Err(DENIED),
+            401 | 403 => Err(denial(response)),
             429 => Err("Fortuneo rate limit reached. Do not retry now."),
             500..=599 => Err("Fortuneo service unavailable."),
             _ => Err(UNEXPECTED),

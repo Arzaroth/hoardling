@@ -226,6 +226,61 @@ fn stop_on_protocol_changes() {
 }
 
 #[test]
+fn denied_sign_in_never_continues() {
+    let refusal = |code, data: &str| {
+        http::Response::builder()
+            .status(code)
+            .body(data.to_owned())
+            .unwrap()
+            .into()
+    };
+    for data in [
+        r#"{"scaRequired":true,"message":"synthetic private detail"}"#,
+        r#"{"challenge":{"id":"synthetic private detail"}}"#,
+        r#"{"challenge":"required"}"#,
+        r#"{"challenge":true}"#,
+        "  <div id=div_secu_forte_otp>synthetic private detail</div>",
+    ] {
+        assert_eq!(stop(2, refusal(403, data)), CHALLENGE);
+    }
+    for data in [
+        "",
+        r#"{"challenge":false,"scaRequired":false}"#,
+        r#"{"challenge":null}"#,
+        r#"{"challenge":{}}"#,
+        r#"{"challenge":"  "}"#,
+        r#"{"message":"SMS"}"#,
+        r#"{"scaRequired":true"#,
+        "<input type=password>",
+        "<html>synthetic private detail</html>",
+    ] {
+        assert_eq!(stop(2, refusal(403, data)), DENIED);
+    }
+    let large = format!(
+        r#"{{"scaRequired":true,"padding":"{}"}}"#,
+        "x".repeat(MAX_DENIAL as usize)
+    );
+    assert_eq!(stop(2, refusal(403, &large)), DENIED);
+    assert_eq!(stop(2, refusal(401, r#"{"scaRequired":true}"#)), CHALLENGE);
+    assert_eq!(stop(3, body(r#"{"challenge":null}"#)), UNEXPECTED);
+    for (location, expected) in [
+        (format!("{RETURN}#otp=synthetic"), CHALLENGE),
+        (format!("{RETURN}#code=synthetic"), DENIED),
+        (
+            "https://example.invalid/mon-espace#challenge=synthetic".into(),
+            DENIED,
+        ),
+    ] {
+        let response = http::Response::builder()
+            .status(403)
+            .header("Location", location)
+            .body("")
+            .unwrap();
+        assert_eq!(stop(2, response.into()), expected);
+    }
+}
+
+#[test]
 fn reject_ambiguous_accounts_and_financial_data() {
     for page in [
         body(vec![0xe9]),

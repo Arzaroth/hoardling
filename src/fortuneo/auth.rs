@@ -29,6 +29,13 @@ fn callback(response: &Response) -> Result<Url> {
     Ok(url)
 }
 
+pub(super) fn verification_callback(response: &Response) -> bool {
+    callback(response).is_ok_and(|url| {
+        form_urlencoded::parse(url.fragment().unwrap_or_default().as_bytes())
+            .any(|(key, _)| matches!(key.as_ref(), "challenge" | "otp"))
+    })
+}
+
 fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
     let url = callback(response)?;
     let mut result = None;

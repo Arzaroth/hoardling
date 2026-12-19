@@ -74,15 +74,28 @@ fn selector(css: &str) -> Selector {
     Selector::parse(css).unwrap()
 }
 
-pub(super) fn page(bytes: &[u8]) -> Result<Html> {
-    let html = match std::str::from_utf8(bytes) {
+fn document(bytes: &[u8]) -> Html {
+    match std::str::from_utf8(bytes) {
         Ok(text) => Html::parse_document(text),
         Err(_) => Html::parse_document(&encoding_rs::WINDOWS_1252.decode(bytes).0),
-    };
+    }
+}
+
+const VERIFICATION_FORM: &str = "#aidesecuforte, #div_secu_forte_otp";
+
+pub(super) fn verification_form(bytes: &[u8]) -> bool {
+    document(bytes)
+        .select(&selector(VERIFICATION_FORM))
+        .next()
+        .is_some()
+}
+
+pub(super) fn page(bytes: &[u8]) -> Result<Html> {
+    let html = document(bytes);
     if html
-        .select(&selector(
-            "#aidesecuforte, #div_secu_forte_otp, #iframe_centrale, input[type=password]",
-        ))
+        .select(&selector(&format!(
+            "{VERIFICATION_FORM}, #iframe_centrale, input[type=password]"
+        )))
         .next()
         .is_some()
     {
