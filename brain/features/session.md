@@ -14,12 +14,18 @@ The last stage and fixed diagnostic describe the point of failure. An
 unexpected response during authorization can mean the website protocol
 changed. It does not establish that the bank rejected the password.
 
-A 302 during initial authorization can be expected. A subsequent 403 means
-the sign-in request was refused. The status alone cannot establish whether
-the password was accepted or whether an SMS was sent. A possible verification
-message indicates that the client recognized a marker. A denial with no
-recognized step leaves the reason unknown. Neither result prompts for an
-SMS code or triggers another request.
+A 302 during initial authorization can be expected. A subsequent 403 can
+indicate an additional sign-in step. The status alone does not establish
+whether the password was accepted. Hoardling distinguishes three outcomes.
+
+- **Strong customer authentication required** means Fortuneo explicitly
+  requested verification. If SMS is listed as an option the probe says so.
+  The website requests delivery separately. Hoardling stops before that step.
+- **Possible additional verification** means a less specific marker was found.
+- **No verification step recognized** leaves the cause unknown.
+
+All three outcomes end the attempt without requesting a code or prompting
+for one. No diagnostic establishes that a message was sent.
 
 Never collect a request trace, page contents, credentials or banking data
 for troubleshooting.

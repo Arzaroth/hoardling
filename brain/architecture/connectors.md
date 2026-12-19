@@ -28,7 +28,10 @@ unexpected redirects. It never switches to a second credential submission.
 
 On HTTP 401 or 403, the client checks the verification header, the validated
 callback and up to 64 KiB of response content for known JSON or HTML
-verification markers. It discards oversized or unreadable bodies. Only
+verification markers. An explicit `SCA_REQUESTED` result takes precedence
+over generic markers. The client mentions SMS only when the response also
+lists that method. It never uses the challenge token or destination details.
+It discards oversized or unreadable bodies. Only
 fixed messages and the numeric status can appear in diagnostics. Both a
 possible challenge and an unexplained denial end the session.
 

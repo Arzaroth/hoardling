@@ -26,7 +26,8 @@ recipient change for this test.
 The client checks the site configuration and authorization response before
 displaying the hidden customer ID and password prompts. Empty input cancels.
 It submits credentials once. If additional verification is required the probe
-stops. There is no OTP prompt or automatic retry. A 403 without a recognized
+stops. SMS availability means the bank offers that method. Hoardling does
+not request delivery, prompt for a code or retry. A 403 without a recognized
 verification step leaves the reason for refusal unknown. Keep two-factor
 authentication enabled and check access directly with the bank.
 
