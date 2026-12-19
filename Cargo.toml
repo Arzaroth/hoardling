@@ -5,7 +5,17 @@ edition = "2024"
 publish = false
 
 [dependencies]
+base64 = "0.22"
+console = { version = "0.16", default-features = false, features = ["std"] }
+encoding_rs = "0.8"
+getrandom = "0.4"
 regex = "1.13"
+reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "cookies", "rustls-tls", "gzip"] }
+scraper = { version = "0.24", default-features = false }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2 = "0.11"
+url = "2.5"
+zeroize = "1.9"
 
 [profile.dev]
 debug = 0
@@ -15,3 +25,6 @@ debug = 1
 
 [profile.test.package."*"]
 debug = false
+
+[dev-dependencies]
+http = "1"
