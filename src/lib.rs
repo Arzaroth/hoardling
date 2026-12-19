@@ -6,12 +6,11 @@ use std::sync::LazyLock;
 pub type Failure = &'static str;
 const MONEY: &str = "Expected a euro amount such as 1234,56.";
 const BALANCE: &str = "No distinct EUR balance. Open one current account on Solde et historique.";
-const HISTORY: &str = "No dated payments found. Display the account history and try again.";
+const HISTORY: &str = "History returned no rows. Cannot verify repeatability.";
 const SHAPE: &str = "Unrecognized transaction format. No comparison made.";
 const ACCOUNT: &str = "Select one Compte courant with a visible account number.";
 const DIFFERENT: &str = "Account changed. Start over to compare the same account.";
-const CHANGED: &str =
-    "Balance or visible history changed. Check for new activity or a different date range.";
+const CHANGED: &str = "Balance or returned transactions changed between reads.";
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([+-]?)[ ]?([0-9]{1,14}|[0-9]{1,3}(?: [0-9]{3}){1,4})(?:[,.]([0-9]{1,2}))?$")
@@ -57,10 +56,10 @@ static PAYMENT: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 #[derive(PartialEq, Eq)]
-pub struct Snapshot {
+pub struct Snapshot<Row = (String, String, i64)> {
     account: String,
     balance: i64,
-    rows: Vec<(String, String, i64)>,
+    rows: Vec<Row>,
 }
 
 impl Snapshot {
@@ -125,25 +124,40 @@ impl Snapshot {
         if expected.is_some_and(|value| value != *balance) {
             return Err("The displayed balance differs from the amount entered.");
         }
+        Self::new(id.clone(), *balance, rows)
+    }
+}
+
+impl<Row: Ord> Snapshot<Row> {
+    pub fn new(account: String, balance: i64, mut rows: Vec<Row>) -> Result<Self, Failure> {
         if rows.is_empty() {
             return Err(HISTORY);
         }
         rows.sort();
         Ok(Self {
-            account: id.clone(),
-            balance: *balance,
+            account,
+            balance,
             rows,
         })
+    }
+
+    pub fn matches_balance(&self, expected: i64) -> bool {
+        self.balance == expected
     }
 
     pub fn count(&self) -> usize {
         self.rows.len()
     }
 
-    pub fn compare(&self, next: &Self) -> Result<(), Failure> {
-        if self.account != next.account {
+    pub fn check_account(&self, reference: &str) -> Result<(), Failure> {
+        if self.account != reference {
             return Err(DIFFERENT);
         }
+        Ok(())
+    }
+
+    pub fn compare(&self, next: &Self) -> Result<(), Failure> {
+        self.check_account(&next.account)?;
         if self != next {
             return Err(CHANGED);
         }
