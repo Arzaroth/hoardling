@@ -1,0 +1,9 @@
+.venv/
+.connectors/
+__pycache__/
+.coverage*
+.ruff_cache/
+.pytest_cache/
+.env*
+*.log
+.mypy_cache/
