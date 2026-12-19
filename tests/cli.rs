@@ -18,7 +18,7 @@ fn live_commands_exit_without_a_display_or_input() {
         assert!(out.stdout.is_empty());
         assert_eq!(
             out.stderr,
-            b"Direct Fortuneo sign-in is unavailable. No connection made or balance checked.\n"
+            b"Use a private interactive terminal. No connection made.\n"
         );
     }
 }

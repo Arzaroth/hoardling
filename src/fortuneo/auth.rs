@@ -1,0 +1,95 @@
+use super::{CHALLENGE, Prompt, Result, SITE, Session, UNEXPECTED};
+use base64::{
+    Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
+use reqwest::{
+    blocking::Response,
+    header::{HeaderValue, LOCATION},
+};
+use sha2::{Digest, Sha256};
+use url::{Url, form_urlencoded};
+use zeroize::Zeroizing;
+
+const RETURN: &str = "https://mabanque.fortuneo.fr/mon-espace";
+const AUTH: &str = "https://api.fortuneo.fr/oauth-pkce";
+const CALLBACK: &str = "Unrecognized sign-in response. No redirect followed.";
+
+fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
+    let location = response
+        .headers()
+        .get(LOCATION)
+        .ok_or(CALLBACK)?
+        .to_str()
+        .map_err(|_| CALLBACK)?;
+    let url = Url::parse(location).map_err(|_| CALLBACK)?;
+    if &url[..url::Position::AfterPath] != RETURN || url.query().is_some() {
+        return Err(CALLBACK);
+    }
+    let mut result = None;
+    for (field, value) in form_urlencoded::parse(url.fragment().unwrap_or_default().as_bytes()) {
+        match field.as_ref() {
+            "error" => return Err("Fortuneo did not grant sign-in. Check directly with the bank."),
+            "otp" | "challenge" => return Err(CHALLENGE),
+            key if key == name => {
+                if result.is_some() || value.is_empty() {
+                    return Err(CALLBACK);
+                }
+                result = Some(Zeroizing::new(value.into_owned()));
+            }
+            _ => (),
+        }
+    }
+    result.ok_or(CALLBACK)
+}
+
+impl Session<'_> {
+    pub(super) fn sign_in(&mut self, key: &HeaderValue, prompt: &mut Prompt<'_>) -> Result<()> {
+        let client_id = key.to_str().map_err(|_| UNEXPECTED)?;
+        let mut bytes = Zeroizing::new([0u8; 64]);
+        getrandom::fill(bytes.as_mut()).map_err(|_| "System randomness unavailable.")?;
+        let verifier = Zeroizing::new(URL_SAFE_NO_PAD.encode(bytes.as_slice()));
+        let challenge = STANDARD.encode(Sha256::digest(verifier.as_bytes()));
+        eprintln!("Starting authorization.");
+        let start = self.client.get(format!("{AUTH}/authorize")).query(&[
+            ("redirect_uri", RETURN),
+            ("client_id", client_id),
+            ("response_type", "code"),
+            ("error_uri", RETURN),
+            ("code_challenge_method", "S256"),
+            ("code_challenge", &challenge),
+        ]);
+        let session_id = fragment(&self.send(start)?, "session_id")?;
+        let code = {
+            let login = prompt("Fortuneo customer ID (hidden): ")?;
+            let password = prompt("Fortuneo password (hidden): ")?;
+            let submit = self
+                .client
+                .post(format!("{AUTH}/authorization-code"))
+                .query(&[("session_id", session_id.as_str())])
+                .form(&[
+                    ("access_code", login.as_str()),
+                    ("password", password.as_str()),
+                    ("space", "PART"),
+                ]);
+            eprintln!("Submitting one sign-in request.");
+            fragment(&self.send(submit)?, "code")?
+        };
+        eprintln!("Completing authorization.");
+        let exchange = self.client.post(format!("{AUTH}/token")).form(&[
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("code_verifier", verifier.as_str()),
+            ("redirect_uri", RETURN),
+            ("client_id", client_id),
+            ("rememberMe", "false"),
+        ]);
+        let token = self.json(exchange)?;
+        if token.get("error").is_some() || !token.is_object() {
+            return Err("Fortuneo did not complete the token exchange.");
+        }
+        eprintln!("Checking access to the customer area.");
+        self.synchronize(self.client.post(format!("{SITE}/checkacces")).body(""))?;
+        Ok(())
+    }
+}

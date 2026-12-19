@@ -1,0 +1,338 @@
+use super::*;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use url::form_urlencoded;
+
+const ENV: &str = r#"{"apigeeUrl":"https://api.fortuneo.fr/","apigeeApiKey":"fixture"}"#;
+const RETURN: &str = "https://mabanque.fortuneo.fr/mon-espace";
+const DETAIL: &str = "/fr/prive/mes-comptes/compte-courant/consulter-situation/consulter-solde.jsp";
+const PORTAL: &str = "/oauth/portal-sso";
+const SUMMARY: &str = r#"<div class="compte"><ul><li>
+<a id="historique">No link</a>
+<a id="historique" href="/autre.jsp">Other</a>
+<a id="consulter_solde_1" href="/fr/prive/mes-comptes/compte-courant/consulter-situation/consulter-solde.jsp?index=2&amp;section=active">Balance</a>
+</li></ul></div>"#;
+const ACCOUNT: &str = "<script>const item = {accountId: 'item-3'};</script>";
+const BALANCE: &str = r#"{"currency":"EUR","balances":[{"amount":{"value":"-12.40"}}]}"#;
+const ROW: &str = r#"{"transactionDate":"2026-03-16","bookingDate":"2026-03-17","valueDate":"2026-03-18","label":{"originalLabel":"Market"},"amount":{"value":"-9.60"}}"#;
+const PENDING: &str =
+    r#"{"transactionDate":"2026-03-21","label":{"simplifiedLabel":"Order"},"amount":{"value":0}}"#;
+
+fn body(value: impl Into<Vec<u8>>) -> Response {
+    http::Response::new(value.into()).into()
+}
+
+fn status(code: u16) -> Response {
+    http::Response::builder()
+        .status(code)
+        .body("synthetic private detail")
+        .unwrap()
+        .into()
+}
+
+fn redirect(location: &str) -> Response {
+    http::Response::builder()
+        .status(302)
+        .header("Location", location)
+        .body("")
+        .unwrap()
+        .into()
+}
+
+fn replies() -> Vec<Response> {
+    let mut replies = vec![
+        body(ENV),
+        redirect(&format!("{RETURN}#session_id=test%2B1")),
+        redirect(&format!("{RETURN}#code=T%3D%2B")),
+        body(r#"{"access_token":"sample"}"#),
+        body(""),
+    ];
+    for rows in [
+        format!("[{ROW},{ROW},{PENDING}]"),
+        format!("[{PENDING},{ROW},{ROW}]"),
+    ] {
+        replies.extend([
+            body(SUMMARY),
+            body(ACCOUNT),
+            body(""),
+            body(BALANCE),
+            body(""),
+            body(rows),
+        ]);
+    }
+    replies
+}
+
+#[test]
+fn single_interactive_session() {
+    let mut asks = ["local user", "example&?", "-12,40"].into_iter();
+    let mut responses = replies().into_iter();
+    let mut challenge = String::new();
+    let mut step = 0;
+    let result = crate::live(
+        true,
+        true,
+        |_| crate::input(Ok(asks.next().unwrap().into())),
+        |builder| {
+            let request = builder.build().unwrap();
+            let url = request.url();
+            let query = url.query_pairs().collect::<BTreeMap<_, _>>();
+            let data = request
+                .body()
+                .and_then(|b| b.as_bytes())
+                .unwrap_or_default();
+            let fields = form_urlencoded::parse(data).collect::<BTreeMap<_, _>>();
+            let (origin, path) = match step {
+                0 => (SITE, "/env.json"),
+                1 => {
+                    assert_eq!(query["client_id"], "fixture");
+                    assert_eq!(query["redirect_uri"], RETURN);
+                    assert_eq!(query["code_challenge_method"], "S256");
+                    challenge = query["code_challenge"].to_string();
+                    (API, "/oauth-pkce/authorize")
+                }
+                2 => {
+                    assert_eq!(query["session_id"], "test+1");
+                    assert_eq!(fields["space"], "PART");
+                    assert_eq!(fields["access_code"], "local user");
+                    assert_eq!(fields["password"], "example&?");
+                    (API, "/oauth-pkce/authorization-code")
+                }
+                3 => {
+                    assert_eq!(fields["code"], "T=+");
+                    assert_eq!(fields["rememberMe"], "false");
+                    assert_eq!(
+                        challenge,
+                        STANDARD.encode(Sha256::digest(fields["code_verifier"].as_bytes()))
+                    );
+                    (API, "/oauth-pkce/token")
+                }
+                4 => (SITE, "/checkacces"),
+                5 | 11 => (SITE, "/fr/prive/default.jsp"),
+                6 | 12 => {
+                    assert_eq!(query["section"], "active");
+                    (SITE, DETAIL)
+                }
+                7 | 9 | 13 | 15 => (SITE, PORTAL),
+                8 | 14 => (API, "/account-api/v2/accounts/item-3"),
+                10 | 16 => {
+                    assert_eq!(query["transactionType"], "CAV,PENDING");
+                    assert_eq!(query["metadata"], "true");
+                    (API, "/fto-transaction-api/v1/accounts/item-3/transactions")
+                }
+                _ => panic!("unexpected additional request"),
+            };
+            assert_eq!(url.origin().ascii_serialization(), origin);
+            assert_eq!(url.path(), path);
+            assert_eq!(request.headers()["referer"], format!("{SITE}/"));
+            assert_eq!(
+                request.method(),
+                if (2..=4).contains(&step) {
+                    "POST"
+                } else {
+                    "GET"
+                }
+            );
+            assert_eq!(
+                request.headers().contains_key("apikey"),
+                path == PORTAL || (step >= 5 && origin == API)
+            );
+            if step != 2 {
+                assert!(!fields.contains_key("password"));
+            }
+            step += 1;
+            Ok(responses.next().unwrap())
+        },
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(step, 17);
+    assert!(asks.next().is_none());
+}
+
+fn stop(index: usize, change: Response) -> Failure {
+    let mut scenario = replies();
+    scenario[index] = change;
+    scenario.truncate(index + 1);
+    let mut responses = scenario.into_iter();
+    let mut prompts = 0;
+    let err = run(
+        false,
+        |_| {
+            prompts += 1;
+            Ok(Zeroizing::new("synthetic".into()))
+        },
+        |_| Ok(responses.next().expect("continued after failure")),
+    )
+    .unwrap_err();
+    assert!(responses.next().is_none());
+    assert_eq!(prompts, if index < 2 { 0 } else { 2 });
+    assert!(!err.contains("synthetic"));
+    err
+}
+
+#[test]
+fn stop_on_protocol_changes() {
+    for code in [400, 401, 403, 429, 503] {
+        stop(2, status(code));
+    }
+    for value in [
+        body("{}"),
+        body("not json"),
+        body(ENV.replace("api.fortuneo.fr", "example.invalid")),
+        body(ENV.replace("fixture", "")),
+        body(vec![0; MAX_BODY as usize + 1]),
+    ] {
+        stop(0, value);
+    }
+    for url in [
+        "https://example.invalid/mon-espace#session_id=other",
+        "https://mabanque.fortuneo.fr@invalid.example/mon-espace#session_id=x",
+        "https://mabanque.fortuneo.fr/mon-espace#session_id=a&session_id=b",
+        "https://mabanque.fortuneo.fr/mon-espace#extra=value",
+        "https://mabanque.fortuneo.fr/mon-espace#error=denied",
+        "https://mabanque.fortuneo.fr/mon-espace#challenge=required",
+    ] {
+        stop(1, redirect(url));
+    }
+    stop(2, status(200));
+    stop(3, body(r#"{"error":"rejected"}"#));
+    stop(4, redirect("https://example.invalid/"));
+    assert_eq!(stop(3, body(r#"{"challenge":"required"}"#)), CHALLENGE);
+    assert_eq!(stop(4, body(r#"{"scaRequired":true}"#)), CHALLENGE);
+    assert_eq!(
+        stop(7, body("<form><input type=password></form>")),
+        CHALLENGE
+    );
+    assert_eq!(stop(7, body(r#"{"error":"rejected"}"#)), DENIED);
+    stop(
+        1,
+        http::Response::builder()
+            .status(302)
+            .header("Location", &b"\xff"[..])
+            .body("")
+            .unwrap()
+            .into(),
+    );
+    let sca = http::Response::builder()
+        .header("X-Arkea-sca", "1")
+        .body("")
+        .unwrap();
+    assert_eq!(stop(2, sca.into()), CHALLENGE);
+    assert_eq!(
+        stop(5, body("<div id=div_secu_forte_otp></div>")),
+        CHALLENGE
+    );
+}
+
+#[test]
+fn reject_ambiguous_accounts_and_financial_data() {
+    for page in [
+        body(vec![0xe9]),
+        body(SUMMARY.repeat(2)),
+        body(SUMMARY.replace(DETAIL, &format!("https://example.invalid{DETAIL}"))),
+        body(SUMMARY.replace("compte\"", "compte selected\"")),
+    ] {
+        stop(5, page);
+    }
+    stop(6, body(ACCOUNT.replace("item-3", "..")));
+    stop(
+        6,
+        body(format!("{ACCOUNT}{}", ACCOUNT.replace("item-3", "item-4"))),
+    );
+    stop(8, body(BALANCE.replace("EUR", "GBP")));
+    stop(8, body(r#"{"currency":"EUR"}"#));
+    for rows in [
+        "[]",
+        "{}",
+        r#"[{"label":{"originalLabel":"No dates"}}]"#,
+        "[{}]",
+    ] {
+        stop(10, body(rows));
+    }
+    stop(
+        10,
+        body(format!("[{}]", ROW.replace("2026-03-17", "invalid"))),
+    );
+    stop(16, body(format!("[{ROW},{PENDING}]")));
+    stop(12, body(ACCOUNT.replace("item-3", "item-4")));
+}
+
+#[test]
+fn cancellation_and_balance_mismatch_stop_early() {
+    assert_eq!(crate::input(Ok(String::new())).unwrap_err(), "Cancelled.");
+    assert!(crate::input(Err(std::io::Error::other("private"))).is_err());
+    let mut calls = 0;
+    let mut scenario = replies().into_iter();
+    let check = run(
+        true,
+        |_| Ok(Zeroizing::new("0".into())),
+        |_| {
+            calls += 1;
+            Ok(scenario.next().unwrap())
+        },
+    );
+    assert!(check.unwrap_err().starts_with("Balance differs"));
+    assert_eq!(calls, 11);
+    let mut scenario = replies().into_iter();
+    run(
+        false,
+        |_| Err("Cancelled."),
+        |_| Ok(scenario.next().unwrap()),
+    )
+    .unwrap_err();
+    assert_eq!(scenario.len(), 15);
+    assert!(crate::send(Client::new().get("invalid url")).is_err());
+}
+
+#[test]
+fn private_terminal_masks_and_restores_echo() {
+    use nix::{
+        pty::openpty,
+        sys::termios::{LocalFlags, tcgetattr},
+        unistd::write,
+    };
+    use std::{
+        process::Command,
+        thread::sleep,
+        time::{Duration, Instant},
+    };
+
+    if std::env::var_os("HOARDLING_TEST_PTY").is_some() {
+        let line = crate::hidden("Fixture: ").unwrap();
+        assert_eq!(line.as_str(), "synthetic input");
+        return;
+    }
+    let pty = openpty(None, None).unwrap();
+    let echo = || {
+        tcgetattr(&pty.master)
+            .unwrap()
+            .local_flags
+            .contains(LocalFlags::ECHO)
+    };
+    assert!(echo());
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .env("HOARDLING_TEST_PTY", "1")
+        .args([
+            "--exact",
+            "fortuneo::tests::private_terminal_masks_and_restores_echo",
+            "--nocapture",
+        ])
+        .stdin(pty.slave.try_clone().unwrap())
+        .stderr(pty.slave.try_clone().unwrap())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while echo() && Instant::now() < deadline {
+        sleep(Duration::from_millis(10));
+    }
+    if echo() {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("no private prompt");
+    }
+    write(&pty.master, b"synthetic input\n").unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(echo());
+}

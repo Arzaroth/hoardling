@@ -14,9 +14,9 @@
 
 **Why** Testing the customer sign-in and read contract directly addresses feasibility. A browser session and a comparison of fixtures alone cannot prove it. Restricting destinations and prompts reduces accidental disclosure.
 
-**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs`, `probe`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
+**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs#live`, `src/fortuneo/mod.rs#Session`, `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/account.rs#read`, `probe`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
 
-**Tests** `tests/cli.rs` checks the terminal boundary and `tests/account.rs` checks exact cents, ambiguity and duplicate payments. `.repo/test` enforces 98% application line coverage.
+**Tests** `src/fortuneo/tests.rs` exercises the HTTP contract, stopping conditions and terminal echo with synthetic input. `tests/cli.rs` checks the terminal boundary and `tests/account.rs` checks exact cents, ambiguity and duplicate payments. `.repo/test` enforces 98% application line coverage.
 
 **Evidence** An independent reader described observable message fields from the signed Fortuneo module dated 2026-05-01 (archive SHA-256 37c28efa6d278986a5f06542ecb408c337df9f2119c232fcc3debe56826c6d26) and Woob 3.7. The implementer received facts only. No live session was observed.
 

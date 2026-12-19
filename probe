@@ -2,4 +2,5 @@
 set -eu
 cd "$(dirname "$0")"
 ulimit -c 0
+unset SSLKEYLOGFILE RUST_LOG RUST_BACKTRACE
 exec cargo run --locked --offline --quiet --bin hoardling -- "$@"

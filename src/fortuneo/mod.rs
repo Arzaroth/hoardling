@@ -1,0 +1,152 @@
+mod account;
+mod auth;
+
+use hoardling::{Failure, cents};
+use reqwest::{
+    blocking::{Client, RequestBuilder, Response},
+    header::{HeaderValue, REFERER},
+    redirect::Policy,
+};
+use serde_json::Value;
+use std::{io::Read, time::Duration};
+use zeroize::Zeroizing;
+
+type Result<T> = std::result::Result<T, Failure>;
+type Prompt<'a> = dyn FnMut(&str) -> Result<Zeroizing<String>> + 'a;
+
+const SITE: &str = "https://mabanque.fortuneo.fr";
+const API: &str = "https://api.fortuneo.fr";
+const CHALLENGE: &str =
+    "Additional bank verification required. Stop here and check Fortuneo directly.";
+const DENIED: &str =
+    "Fortuneo denied the request. Stop and check your account with the bank before retrying.";
+const UNEXPECTED: &str = "Unexpected bank response. No further requests will be made.";
+const CONFIG: &str = "The public site configuration is missing or has changed.";
+const MAX_BODY: u64 = 4 * 1024 * 1024;
+
+struct Session<'a> {
+    client: Client,
+    exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
+}
+
+fn check_verification(value: &Value) -> Result<()> {
+    if value.get("challenge").is_some() || value["scaRequired"] == true {
+        return Err(CHALLENGE);
+    }
+    Ok(())
+}
+
+impl Session<'_> {
+    fn send(&mut self, request: RequestBuilder) -> Result<Response> {
+        let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
+        if response
+            .headers()
+            .get("x-arkea-sca")
+            .is_some_and(|v| v == "1")
+        {
+            return Err(CHALLENGE);
+        }
+        if !response.status().is_success() {
+            eprintln!("Fortuneo HTTP status {}.", response.status().as_u16());
+        }
+        match response.status().as_u16() {
+            200..=299 | 302 | 303 => Ok(response),
+            401 | 403 => Err(DENIED),
+            429 => Err("Fortuneo rate limit reached. Do not retry now."),
+            500..=599 => Err("Fortuneo service unavailable."),
+            _ => Err(UNEXPECTED),
+        }
+    }
+
+    fn body(&mut self, request: RequestBuilder) -> Result<Vec<u8>> {
+        let response = self.send(request)?;
+        if !response.status().is_success() {
+            return Err("Unexpected redirect. Session expired or additional sign-in required.");
+        }
+        let mut bytes = Vec::new();
+        response
+            .take(MAX_BODY + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| UNEXPECTED)?;
+        if bytes.len() as u64 > MAX_BODY {
+            return Err("Response too large.");
+        }
+        Ok(bytes)
+    }
+
+    fn json(&mut self, request: RequestBuilder) -> Result<Value> {
+        let data = self.body(request)?;
+        let value: Value =
+            serde_json::from_slice(&data).map_err(|_| "Expected a JSON response from Fortuneo.")?;
+        check_verification(&value)?;
+        Ok(value)
+    }
+
+    fn synchronize(&mut self, request: RequestBuilder) -> Result<()> {
+        let data = self.body(request)?;
+        match data.iter().find(|c| !c.is_ascii_whitespace()) {
+            Some(b'<') => {
+                account::page(&data)?;
+            }
+            Some(b'{') => {
+                let value = serde_json::from_slice(&data).map_err(|_| UNEXPECTED)?;
+                check_verification(&value)?;
+                if value.get("error").is_some() {
+                    return Err(DENIED);
+                }
+            }
+            _ => (),
+        }
+        Ok(())
+    }
+
+    fn configuration(&mut self) -> Result<HeaderValue> {
+        let env = self.json(self.client.get(format!("{SITE}/env.json")))?;
+        if env["apigeeUrl"].as_str().map(|s| s.trim_end_matches('/')) != Some(API) {
+            return Err(CONFIG);
+        }
+        let value = env["apigeeApiKey"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or(CONFIG)?;
+        let mut key = HeaderValue::from_str(value).map_err(|_| CONFIG)?;
+        key.set_sensitive(true);
+        Ok(key)
+    }
+}
+
+pub(super) fn run(
+    verify: bool,
+    mut prompt: impl FnMut(&str) -> Result<Zeroizing<String>>,
+    mut exchange: impl FnMut(RequestBuilder) -> Result<Response>,
+) -> Result<usize> {
+    let client = Client::builder()
+        .user_agent(concat!("Hoardling/", env!("CARGO_PKG_VERSION")))
+        .no_proxy()
+        .https_only(true)
+        .redirect(Policy::none())
+        .retry(reqwest::retry::never())
+        .cookie_store(true)
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|_| "Cannot initialize HTTPS.")?;
+    let mut session = Session {
+        client,
+        exchange: &mut exchange,
+    };
+    eprintln!("Checking Fortuneo site configuration.");
+    let key = session.configuration()?;
+    session.sign_in(&key, &mut prompt)?;
+    eprintln!("Reading current account.");
+    let first = session.read(&key, None)?;
+    if verify && !first.matches_balance(cents(&prompt("Expected EUR balance (hidden): ")?)?) {
+        return Err("Balance differs from the expected amount. Comparison stopped.");
+    }
+    eprintln!("Repeating account and history reads in the same session.");
+    let second = session.read(&key, Some(&first))?;
+    first.compare(&second)?;
+    Ok(first.count())
+}
+
+#[cfg(test)]
+mod tests;

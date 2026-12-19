@@ -28,3 +28,4 @@ debug = false
 
 [dev-dependencies]
 http = "1"
+nix = { version = "0.31", features = ["term"] }
