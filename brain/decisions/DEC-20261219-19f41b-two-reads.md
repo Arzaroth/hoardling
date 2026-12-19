@@ -2,7 +2,7 @@
 
 **Kind** ADR
 
-**Status** active
+**Status** superseded
 
 **Who** The user requested a direct access feasibility prototype. The agent chose the comparison policy.
 

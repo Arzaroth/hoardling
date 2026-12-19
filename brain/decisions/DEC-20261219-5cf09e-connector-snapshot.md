@@ -2,7 +2,7 @@
 
 **Kind** ADR
 
-**Status** active
+**Status** superseded
 
 **Who** The user prioritized direct access. The agent selected the existing Woob snapshot.
 

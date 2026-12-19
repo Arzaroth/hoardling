@@ -2,7 +2,7 @@
 
 **Kind** Rule
 
-**Status** active
+**Status** superseded
 
 **Who** The maintainer chose the provisional icon and deferred licensing. The agent applied the shared repository baseline.
 

@@ -1,17 +1,34 @@
-import sys
+import json
+import subprocess
 
-from evidence import run
-
-PATHS = ("hoardling/", "tests/", "pyproject.toml", "uv.lock")
+PATHS = ("src/", "tests/", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
 NODE = False
-WORKLOAD = "Offline tests including Python startup"
+WORKLOAD = "Synthetic account comparisons including Rust process startup"
 SCENE = None
 
 
 def install():
-    run(sys.executable, "-m", "pip", "install", "uv==0.13.10")
+    pass
 
 
 def prepare(root):
-    run("bash", "mise-tasks/setup", cwd=root)
-    return [str(root / ".venv/bin/python"), "-m", "unittest", "discover", "-s", "tests"]
+    output = subprocess.check_output(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "--no-default-features",
+            "--test",
+            "account",
+            "--no-run",
+            "--message-format=json",
+        ],
+        cwd=root,
+        text=True,
+    )
+    (exe,) = [
+        item["executable"]
+        for item in map(json.loads, output.splitlines())
+        if item.get("executable") and item["target"]["name"] == "account"
+    ]
+    return [exe]

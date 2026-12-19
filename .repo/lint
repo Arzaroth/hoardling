@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-.venv/bin/ruff check hoardling tests .repo/scenario.py
-.venv/bin/ruff format --check hoardling tests .repo/scenario.py
-.venv/bin/mypy hoardling
+cargo fmt --check
+cargo clippy --locked --offline --all-targets -- -D warnings

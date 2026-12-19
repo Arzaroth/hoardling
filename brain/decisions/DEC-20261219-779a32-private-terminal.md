@@ -2,7 +2,7 @@
 
 **Kind** ADR
 
-**Status** active
+**Status** superseded
 
 **Who** The agent chose a one-shot terminal probe for the user’s feasibility milestone.
 

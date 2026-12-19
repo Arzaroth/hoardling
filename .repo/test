@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-.venv/bin/coverage run -m unittest discover -s tests -v
-.venv/bin/coverage report
+exec xvfb-run -a env GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+    cargo llvm-cov --offline --locked --fail-under-lines 98
