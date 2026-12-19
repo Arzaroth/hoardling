@@ -451,6 +451,9 @@ fn private_terminal_masks_and_restores_echo() {
 fn diagnostics_keep_private_fields_out_of_both_streams() {
     for case in [
         "single_interactive_session",
+        "interactive_sms_session",
+        "sms_attempt_ends_on_cancellation_or_failure",
+        "sms_stops_at_untrusted_or_incomplete_responses",
         "stop_on_protocol_changes",
         "denied_sign_in_never_continues",
         "pending_verification_cannot_authorize_a_session",
@@ -481,6 +484,13 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
             "test+1",
             "synthetic private detail",
             "synthetic-result",
+            "session owner",
+            "synthetic-private-grant",
+            "synthetic-passphrase",
+            "synthetic-operation",
+            "synthetic-destination",
+            "004290",
+            "001234",
             "https://",
         ] {
             assert!(!messages.contains(sensitive));
@@ -673,5 +683,56 @@ fn only_one_unambiguous_sign_in_destination_can_be_used() {
     }
     for stage in [0, 1, 3, 4, 5, 7, 10] {
         assert_eq!(stop(stage, sms_challenge(SIGN_IN_PROMPT)), SCA_SMS);
+    }
+}
+
+#[test]
+fn sms_stops_at_untrusted_or_incomplete_responses() {
+    let conflict = http::Response::builder()
+        .status(403)
+        .header("Location", format!("{RETURN}#code=synthetic-result"))
+        .body(SIGN_IN_PROMPT)
+        .unwrap();
+    assert_eq!(stop(2, conflict.into()), SCA_SMS);
+    let unauthorized = http::Response::builder()
+        .status(401)
+        .body(SIGN_IN_PROMPT)
+        .unwrap();
+    assert_eq!(stop(2, unauthorized.into()), SCA_SMS);
+    for data in [
+        SIGN_IN_PROMPT.replace("synthetic-private-grant", "invalid token"),
+        SIGN_IN_PROMPT.replace("synthetic-operation", "invalid operation"),
+        SIGN_IN_PROMPT.replace("synthetic-destination", "invalid destination"),
+        SIGN_IN_PROMPT.replace("numero_crypte", "unrecognized"),
+        SIGN_IN_PROMPT.replace("operationId", r#"operationId":"duplicate","operationId"#),
+    ] {
+        assert_eq!(stop(2, sms_challenge(&data)), SCA_SMS);
+    }
+    for delivery in [
+        body(r#"{"error":"synthetic private detail"}"#),
+        body(r#"{"error_code":"OTHER"}"#),
+        body(r#"{"challenge":"required"}"#),
+        body(vec![b' '; MAX_DENIAL as usize + 1]),
+    ] {
+        stop_sms(vec![delivery], &["yes"]);
+    }
+    for verification in [
+        redirect("https://example.invalid/#code=synthetic-result"),
+        redirect(&format!("{RETURN}#challenge=pending&code=synthetic-result")),
+        redirect(&format!("{RETURN}#code=synthetic-result&code=other")),
+        redirect(&format!("{RETURN}#error=synthetic-result")),
+        status(429),
+    ] {
+        stop_sms(
+            vec![
+                http::Response::builder()
+                    .status(204)
+                    .body("")
+                    .unwrap()
+                    .into(),
+                verification,
+            ],
+            &["yes", "001234"],
+        );
     }
 }
