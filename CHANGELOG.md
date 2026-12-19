@@ -2,5 +2,6 @@
 
 ## Unreleased
 
-- Added an opt-in Linux read-only probe for Fortuneo and Caisse d’Épargne.
-- Added private balance verification and same-session history comparison.
+- Replaced the Woob terminal probe with a local Rust and WebKitGTK experiment for Fortuneo.
+- Added user-triggered comparison of two rendered account pages, a masked balance check and stage-specific errors.
+- Removed the Caisse d’Épargne probe pending a separate direct-access experiment.

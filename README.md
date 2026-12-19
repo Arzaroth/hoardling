@@ -2,81 +2,78 @@
 
 <img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
 
-Can a personal client read a Fortuneo current account and a Caisse d’Épargne
-Livret A directly? This Linux terminal prototype checks one institution at a
-time. No aggregator, account database or Hoardling server is involved.
+A standalone Rust experiment for a Fortuneo current account. Can we recognize
+the same balance and payments twice in a user-operated browser session?
+Hoardling runs locally on Linux with no aggregator or Hoardling server.
 
-**Status** · The pinned connectors load and the tests pass with synthetic inputs.
-Live sign-in, reliable refresh and phone packaging remain unverified. No licence
-has been chosen. Keep the project private.
-
-## Before a live run
-
-The local open-source [Woob](https://woob.tech/modules) connector receives
-your ID, password and any requested sign-in code. It can access more than
-Hoardling's two read operations. This is an unofficial client. Only continue
-if your bank permits this access and you trust the installed code and the
-machine. You can inspect [the launcher](probe), [session](hoardling/terminal.py)
-and [archive verification](hoardling/connectors.py) first.
-
-Use a private, unrecorded Linux terminal. Keep all personal input out of chat,
-command arguments, environment variables, screenshots and shared logs.
-A bank may send a sign-in prompt, record access or lock an account after
-failed attempts. Reject anything unexpected, especially a payment or recipient
-approval. After a rejection, check the bank's own site before trying again.
+**Status** · Tested against synthetic pages only. Fortuneo sign-in, the live
+page layout, background refresh and phone support remain unverified. Keep
+the project private. Licensing is undecided.
 
 ## Run
 
-A configured checkout only needs the last command for the chosen bank.
-For a fresh checkout install mise, curl, gpgv and GNU coreutils, review the
-project files and run the following from the root.
+An existing checkout with the Rust build ready can use the same command.
+
+```sh
+./probe --live fortuneo --verify-balance
+```
+
+Hoardling opens [Fortuneo’s customer site](https://mabanque.fortuneo.fr/mon-espace)
+inside an ephemeral WebKitGTK window. The application hosts the browser, so
+you must trust the [Rust code](src/main.rs), WebKit and the machine with the
+session. Only proceed on a private desktop if your bank permits this use.
+The bank page retains its normal capabilities. Approve only a sign-in you
+initiated. Stop if anything unexpected appears.
+
+1. Sign in on the bank page. **There are no terminal credential prompts.**
+2. Open one current account and its history. Check the balance independently.
+3. Enter the expected amount in the masked toolbar field, for example
+   `1234,56`. Omit `--verify-balance` at launch to skip this step.
+4. Choose **Read account**. The first accepted read reopens the customer site.
+5. Select the same account and dates. Choose **Compare account** and close
+   the window when done.
+
+Exit code 0 means both recognized snapshots matched. Code 1 means the run
+ended without agreement. Code 2 means invalid arguments. A match cannot
+establish freshness, completeness or access outside the browser.
+
+If a page fails, keep the page, credentials, codes, screenshots and logs
+private. Only the stage and Hoardling status text are useful for diagnosis.
+See [how the comparison works](brain/features/session.md).
+
+## Build
+
+Install Rust through rustup, a C toolchain, pkg-config, GTK 3 and WebKitGTK
+4.1 development files (WebKit 2.40 or newer). On Arch the library packages
+are `gtk3` and `webkit2gtk-4.1`. On Ubuntu use `libgtk-3-dev` and
+`libwebkit2gtk-4.1-dev`. From the project root run
+
+```sh
+./mise-tasks/setup
+./probe --help
+```
+
+Setup fetches locked Cargo dependencies and builds the binary. The launcher
+uses Cargo offline. You can also run `target/debug/hoardling` directly.
+The probe has no Python or Woob dependency.
+
+## Development
+
+Repository checks use mise and Python. Browser tests also need Xvfb, xauth
+and cargo-llvm-cov. Only synthetic pages are used in automated tests.
 
 ```sh
 mise trust
 mise install
 mise run setup
-./probe --help
-```
-
-Setup downloads dependencies and the [pinned Woob archives](archives.sha256).
-It verifies hashes and signatures before a session. If an archive changes,
-stop and review the new release. The original signing key was retrieved from
-the same Woob host as the archives.
-
-Choose one command. Both make live requests after the hidden credentials
-are entered. Use Ctrl+C to cancel. Leave out `--verify-balance` to skip
-the optional private comparison with the bank's displayed balance.
-
-```sh
-./probe --live fortuneo --verify-balance
-./probe --live caissedepargne --verify-balance
-```
-
-The account list may include other products. Hoardling requests history only
-for a unique match. For the balance check enter an amount such as `1234,56`,
-without a currency sign or thousands separator. Select `y` to repeat the read.
-The comparison prompt compares the amount locally and never prints it.
-
-| Exit | Meaning |
-| --- | --- |
-| 0 | Same account, EUR balance and nonempty history across two reads |
-| 1 | Cancelled, inconclusive, changed data or connector failure |
-| 2 | Invalid arguments or no private interactive terminal |
-
-Agreement cannot establish freshness, completeness or session reuse after
-restart. Each run starts from scratch. No transfer, recipient management
-or virtual card command is provided. See [the field guide](brain/features/session.md).
-
-## Development
-
-```sh
+cargo install cargo-llvm-cov --version 0.9.1 --locked
 mise run check
 .repo/test
 mise run audit
 ```
 
-The tests use synthetic data. On Linux with unprivileged user namespaces,
-`unshare -rn .repo/test` also blocks outside networking. The coverage floor
-is 98% of application lines. Run the audit on clean, committed history.
+The coverage floor is 98% of application lines. Run the audit on clean,
+committed history. For just the portable parser and comparison tests use
+`cargo test --locked --no-default-features --test account`.
 
 [Roadmap](ROADMAP.md) · [Technical index](brain/BRAIN.md) · [Open items](TODO.md)

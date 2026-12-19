@@ -1,7 +1,8 @@
 # Open questions
 
-- Can each institution permit a personal client and deliver complete history?
-- Does the exact Livret A label vary by regional bank? Avoid guessing.
-- What is the correct way to distinguish a Fortuneo current account from a second checking or cash account?
-- Can the banks provide a flow where only the bank handles credentials?
-- Decide licensing and distribution before publication.
+- Does Fortuneo allow this use and accept sign-in from the embedded browser?
+- Can the parser recognize the actual account reference, balance and dated rows?
+- Can we distinguish masked account numbers and confirm history completeness?
+- Is there a supported personal API for direct mobile access?
+- How can we access a Caisse d’Épargne Livret A without an intermediary?
+- Settle licensing and distribution before publication.
