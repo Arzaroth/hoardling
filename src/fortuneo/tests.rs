@@ -319,6 +319,23 @@ fn sms_requires_explicit_sca_and_a_listed_method() {
 }
 
 #[test]
+fn pending_verification_cannot_authorize_a_session() {
+    let challenge = http::Response::builder()
+        .status(403)
+        .header("Location", format!("{RETURN}#code=synthetic-result"))
+        .body(r#"{"error_code":"SCA_REQUESTED","sca_medias":[{"type_media":"SMS_MFA2"}]}"#)
+        .unwrap();
+    assert_eq!(stop(2, challenge.into()), SCA_SMS);
+
+    for fields in [
+        "code=synthetic-result&otp=required",
+        "challenge=pending&code=synthetic-result",
+    ] {
+        assert_eq!(stop(2, redirect(&format!("{RETURN}#{fields}"))), CHALLENGE);
+    }
+}
+
+#[test]
 fn reject_ambiguous_accounts_and_financial_data() {
     for page in [
         body(vec![0xe9]),
@@ -436,6 +453,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "single_interactive_session",
         "stop_on_protocol_changes",
         "denied_sign_in_never_continues",
+        "pending_verification_cannot_authorize_a_session",
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
@@ -462,6 +480,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
             "sample",
             "test+1",
             "synthetic private detail",
+            "synthetic-result",
             "https://",
         ] {
             assert!(!messages.contains(sensitive));
