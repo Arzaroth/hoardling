@@ -1,6 +1,6 @@
 use super::{
-    API, Field, MAX_DENIAL, Prompt, Result, SITE, Session, check_verification, denial_fallback,
-    denial_reason, read_limited,
+    API, Failure, Field, MAX_DENIAL, Prompt, Result, SITE, Session, check_verification,
+    denial_fallback, denial_reason, read_limited,
 };
 use reqwest::{
     blocking::Response,
@@ -48,7 +48,7 @@ impl Challenge<'_> {
     }
 }
 
-fn check_sms_reply(reply: &[u8], failure: super::Failure) -> Result<()> {
+fn check_sms_reply(reply: &[u8], failure: Failure) -> Result<()> {
     if !reply.iter().all(u8::is_ascii_whitespace) {
         let value: Value = serde_json::from_slice(reply).map_err(|_| failure)?;
         check_verification(&value)?;
@@ -61,6 +61,20 @@ fn check_sms_reply(reply: &[u8], failure: super::Failure) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn missing_callback(reply: &[u8]) -> Failure {
+    match reply.iter().find(|c| !c.is_ascii_whitespace()) {
+        None => "SMS verification returned an empty body without an authorization callback.",
+        Some(b'{') => check_sms_reply(reply, VERIFY)
+            .err()
+            .unwrap_or("SMS verification returned JSON without an authorization callback."),
+        Some(b'<') => denial_reason(
+            reply,
+            "SMS verification returned markup without an authorization callback.",
+        ),
+        _ => "SMS verification returned an unknown response without an authorization callback.",
+    }
 }
 
 impl Session<'_> {
@@ -135,21 +149,7 @@ impl Session<'_> {
             );
             let reply = Zeroizing::new(read_limited(&mut grant, MAX_DENIAL)?);
             if !grant.headers().contains_key(LOCATION) {
-                let reason = match reply.iter().find(|c| !c.is_ascii_whitespace()) {
-                    None => {
-                        "SMS verification returned no authorization callback and an empty body."
-                    }
-                    Some(b'{' | b'[') => {
-                        "SMS verification returned JSON-like data without an authorization callback."
-                    }
-                    Some(b'<') => {
-                        "SMS verification returned markup without an authorization callback."
-                    }
-                    _ => {
-                        "SMS verification returned an unknown response without an authorization callback."
-                    }
-                };
-                return Err(denial_reason(&reply, reason));
+                return Err(missing_callback(&reply));
             }
             check_sms_reply(&reply, VERIFY)?;
         }
