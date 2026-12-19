@@ -12,7 +12,7 @@
 
 **Why** Personal API entitlement has not been established. A bank-rendered account page provides a narrowly scoped test without a second implementation of bank authentication.
 
-**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`
+**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs`, `probe`
 
 **Tests** `tests/account.rs` tests exact cents, ambiguity, account matching, duplicate retention and origin checks.
 
