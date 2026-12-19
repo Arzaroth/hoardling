@@ -59,7 +59,7 @@ fn check_verification(value: &Value) -> Result<()> {
     Ok(())
 }
 
-fn read_limited(response: Response, limit: u64) -> Result<Vec<u8>> {
+fn read_limited(response: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     response
         .take(limit + 1)

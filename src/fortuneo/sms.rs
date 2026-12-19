@@ -45,6 +45,21 @@ impl Challenge<'_> {
     }
 }
 
+fn check_sms_reply(reply: &[u8], failure: super::Failure) -> Result<()> {
+    if !reply.iter().all(u8::is_ascii_whitespace) {
+        let value: Value = serde_json::from_slice(reply).map_err(|_| failure)?;
+        check_verification(&value)?;
+        if !value.is_object()
+            || !value["error"].is_null()
+            || !value["error_code"].is_null()
+            || value["success"] == false
+        {
+            return Err(failure);
+        }
+    }
+    Ok(())
+}
+
 impl Session<'_> {
     fn request_sign_in_sms(
         &mut self,
@@ -83,18 +98,7 @@ impl Session<'_> {
             return Err(DELIVERY);
         }
         let reply = read_limited(response, MAX_DENIAL)?;
-        if !reply.iter().all(u8::is_ascii_whitespace) {
-            let value: Value = serde_json::from_slice(&reply).map_err(|_| DELIVERY)?;
-            check_verification(&value)?;
-            if !value.is_object()
-                || !value["error"].is_null()
-                || !value["error_code"].is_null()
-                || value["success"] == false
-            {
-                return Err(DELIVERY);
-            }
-        }
-        Ok(())
+        check_sms_reply(&reply, DELIVERY)
     }
 
     pub(super) fn verify_sign_in_sms(
