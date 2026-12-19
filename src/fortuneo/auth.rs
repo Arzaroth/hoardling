@@ -15,7 +15,7 @@ const RETURN: &str = "https://mabanque.fortuneo.fr/mon-espace";
 const AUTH: &str = "https://api.fortuneo.fr/oauth-pkce";
 const CALLBACK: &str = "Unrecognized sign-in response. No redirect followed.";
 
-fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
+fn callback(response: &Response) -> Result<Url> {
     let location = response
         .headers()
         .get(LOCATION)
@@ -26,6 +26,11 @@ fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
     if &url[..url::Position::AfterPath] != RETURN || url.query().is_some() {
         return Err(CALLBACK);
     }
+    Ok(url)
+}
+
+fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
+    let url = callback(response)?;
     let mut result = None;
     for (field, value) in form_urlencoded::parse(url.fragment().unwrap_or_default().as_bytes()) {
         match field.as_ref() {

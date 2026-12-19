@@ -36,6 +36,18 @@ fn check_verification(value: &Value) -> Result<()> {
     Ok(())
 }
 
+fn read_limited(response: Response, limit: u64) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    response
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| UNEXPECTED)?;
+    if bytes.len() as u64 > limit {
+        return Err("Response too large.");
+    }
+    Ok(bytes)
+}
+
 impl Session<'_> {
     fn send(&mut self, request: RequestBuilder) -> Result<Response> {
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
@@ -63,15 +75,7 @@ impl Session<'_> {
         if !response.status().is_success() {
             return Err("Unexpected redirect. Session expired or additional sign-in required.");
         }
-        let mut bytes = Vec::new();
-        response
-            .take(MAX_BODY + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| UNEXPECTED)?;
-        if bytes.len() as u64 > MAX_BODY {
-            return Err("Response too large.");
-        }
-        Ok(bytes)
+        read_limited(response, MAX_BODY)
     }
 
     fn json(&mut self, request: RequestBuilder) -> Result<Value> {
