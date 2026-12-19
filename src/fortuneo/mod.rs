@@ -1,5 +1,6 @@
 mod account;
 mod auth;
+mod sms;
 
 use hoardling::{Failure, cents};
 use reqwest::{
@@ -20,7 +21,8 @@ const CHALLENGE: &str =
     "Possible additional verification. Hoardling cannot complete it. Check Fortuneo directly.";
 const SCA: &str =
     "Fortuneo requires strong customer authentication. Hoardling cannot complete this step.";
-const SCA_SMS: &str = "Fortuneo requires strong customer authentication and offers SMS. Hoardling stopped without requesting a code.";
+const SCA_SMS: &str =
+    "Fortuneo offers SMS verification, but this challenge cannot be continued safely.";
 const DENIED: &str = "Fortuneo denied the request. No verification step recognized. Check Fortuneo directly before retrying.";
 const UNEXPECTED: &str = "Unexpected bank response. No further requests will be made.";
 const CONFIG: &str = "The public site configuration is missing or has changed.";
@@ -69,16 +71,23 @@ fn read_limited(response: Response, limit: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn denial(response: Response, sca_header: bool) -> Failure {
-    let fallback = denial_fallback(&response, sca_header);
+fn denial(response: Response) -> Failure {
+    let fallback = denial_fallback(&response);
     let Ok(data) = read_limited(response, MAX_DENIAL) else {
         return fallback;
     };
     denial_reason(&data, fallback)
 }
 
-fn denial_fallback(response: &Response, sca_header: bool) -> Failure {
-    if sca_header || auth::verification_callback(response) {
+fn sca_header(response: &Response) -> bool {
+    response
+        .headers()
+        .get("x-arkea-sca")
+        .is_some_and(|v| v == "1")
+}
+
+fn denial_fallback(response: &Response) -> Failure {
+    if sca_header(response) || auth::verification_callback(response) {
         CHALLENGE
     } else {
         DENIED
@@ -112,13 +121,9 @@ impl Session<'_> {
     }
 
     fn classify(response: Response) -> Result<Response> {
-        let sca_header = response
-            .headers()
-            .get("x-arkea-sca")
-            .is_some_and(|v| v == "1");
         match response.status().as_u16() {
-            401 | 403 => Err(denial(response, sca_header)),
-            _ if sca_header => Err(CHALLENGE),
+            401 | 403 => Err(denial(response)),
+            _ if sca_header(&response) => Err(CHALLENGE),
             200..=299 | 302 | 303 => Ok(response),
             429 => Err("Fortuneo rate limit reached. Do not retry now."),
             500..=599 => Err("Fortuneo service unavailable."),

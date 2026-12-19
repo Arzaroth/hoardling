@@ -512,3 +512,166 @@ fn compare_all_dates_amounts_and_multiplicities() {
         .contains("changed")
     );
 }
+
+const SIGN_IN_PROMPT: &str = r#"{
+    "error_code":"SCA_REQUESTED",
+    "sca_tmp_token":"synthetic-private-grant",
+    "operationId":"synthetic-operation",
+    "sca_medias":[{"type_media":"SMS_MFA2","numero_crypte":"synthetic-destination"}]
+}"#;
+
+fn sms_challenge(data: &str) -> Response {
+    http::Response::builder()
+        .status(403)
+        .body(data.to_owned())
+        .unwrap()
+        .into()
+}
+
+#[test]
+fn interactive_sms_session() {
+    let mut responses = replies();
+    responses.insert(2, sms_challenge(SIGN_IN_PROMPT));
+    responses.insert(3, body(r#"{"success":true}"#));
+    let mut replies = responses.into_iter();
+    let mut answers = [
+        "session owner",
+        "synthetic-passphrase",
+        "yes",
+        "004290",
+        "-12,40",
+    ]
+    .into_iter();
+    let mut step = 0;
+    let result = run(
+        true,
+        |_| crate::input(Ok(answers.next().unwrap().into())),
+        |builder| {
+            let request = builder.build().unwrap();
+            let data = request
+                .body()
+                .and_then(|b| b.as_bytes())
+                .unwrap_or_default();
+            let fields = form_urlencoded::parse(data).collect::<BTreeMap<_, _>>();
+            if step != 3 {
+                assert!(!request.headers().contains_key("authorization"));
+            }
+            match step {
+                2 | 4 => {
+                    assert_eq!(request.method(), "POST");
+                    assert_eq!(request.url().origin().ascii_serialization(), API);
+                    assert_eq!(request.url().path(), "/oauth-pkce/authorization-code");
+                    assert_eq!(
+                        request.url().query_pairs().collect::<BTreeMap<_, _>>()["session_id"],
+                        "test+1"
+                    );
+                    assert_eq!(fields["access_code"], "session owner");
+                    assert_eq!(fields["space"], "PART");
+                    if step == 2 {
+                        assert_eq!(fields["password"], "synthetic-passphrase");
+                        assert!(!fields.contains_key("authenticationMethod"));
+                    } else {
+                        assert_eq!(fields["password"], "004290");
+                        assert_eq!(fields["authenticationMethod"], "SMS_MFA2");
+                        assert!(!String::from_utf8_lossy(data).contains("synthetic-passphrase"));
+                    }
+                }
+                3 => {
+                    assert_eq!(request.method(), "POST");
+                    assert_eq!(
+                        request.url().as_str(),
+                        format!("{API}/security/operation/otp")
+                    );
+                    assert_eq!(request.headers()["apikey"], "fixture");
+                    assert_eq!(
+                        request.headers()["authorization"],
+                        "Bearer synthetic-private-grant"
+                    );
+                    assert!(request.headers()["authorization"].is_sensitive());
+                    assert_eq!(request.headers()["content-type"], "application/json");
+                    assert_eq!(
+                        serde_json::from_slice::<Value>(data).unwrap(),
+                        serde_json::json!({
+                            "operationId":"synthetic-operation", "typeMedia":"SMS_MFA2",
+                            "valueMedia":"synthetic-destination","template":"FTOFROTP"
+                        })
+                    );
+                }
+                5 => assert_eq!(fields["code"], "T=+"),
+                _ => assert!(!fields.contains_key("password")),
+            }
+            step += 1;
+            Ok(replies.next().unwrap())
+        },
+    );
+    assert_eq!(result, Ok(3));
+    assert_eq!(step, 19);
+    assert_eq!(replies.len(), 0);
+    assert_eq!(answers.len(), 0);
+}
+
+fn stop_sms(replies_after_challenge: Vec<Response>, responses: &[&str]) -> Failure {
+    let mut replies = replies()
+        .into_iter()
+        .take(2)
+        .chain([sms_challenge(SIGN_IN_PROMPT)])
+        .chain(replies_after_challenge);
+    let mut answers = ["session owner", "synthetic-passphrase"]
+        .into_iter()
+        .chain(responses.iter().copied());
+    let result = run(
+        false,
+        |_| crate::input(Ok(answers.next().expect("unexpected prompt").into())),
+        |_| Ok(replies.next().expect("unexpected extra request")),
+    );
+    assert!(replies.next().is_none());
+    assert!(answers.next().is_none());
+    result.unwrap_err()
+}
+
+#[test]
+fn sms_attempt_ends_on_cancellation_or_failure() {
+    assert!(stop_sms(vec![], &["no"]).starts_with("Cancelled"));
+    assert_eq!(stop_sms(vec![body("")], &["yes", ""]), "Cancelled.");
+    assert!(stop_sms(vec![body("")], &["yes", "invalid"]).contains("Nothing submitted"));
+    for response in [
+        redirect("https://example.invalid"),
+        body("not json"),
+        body(r#"{"success":false}"#),
+    ] {
+        assert!(stop_sms(vec![response], &["yes"]).contains("SMS request"));
+    }
+    assert!(stop_sms(vec![body(""), status(200)], &["yes", "001234"]).contains("SMS verification"));
+    assert_eq!(
+        stop_sms(
+            vec![body(""), sms_challenge(SIGN_IN_PROMPT)],
+            &["yes", "001234"]
+        ),
+        SCA_SMS
+    );
+    assert_eq!(stop_sms(vec![status(403)], &["yes"]), DENIED);
+    assert_eq!(
+        stop_sms(vec![body(""), status(401)], &["yes", "001234"]),
+        DENIED
+    );
+}
+
+#[test]
+fn only_one_unambiguous_sign_in_destination_can_be_used() {
+    for data in [
+        SIGN_IN_PROMPT.replace("synthetic-operation", ""),
+        SIGN_IN_PROMPT.replace("synthetic-private-grant", ""),
+        SIGN_IN_PROMPT.replace("synthetic-destination", ""),
+        SIGN_IN_PROMPT.replace("SMS_MFA2", "OTHER"),
+        SIGN_IN_PROMPT.replace("SCA_REQUESTED", "OTHER"),
+        SIGN_IN_PROMPT.replace(
+            "}]",
+            r#"},{"type_media":"SMS_MFA2","numero_crypte":"other"}]"#,
+        ),
+    ] {
+        stop(2, sms_challenge(&data));
+    }
+    for stage in [0, 1, 3, 4, 5, 7, 10] {
+        assert_eq!(stop(stage, sms_challenge(SIGN_IN_PROMPT)), SCA_SMS);
+    }
+}

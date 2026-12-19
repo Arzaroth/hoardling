@@ -4,7 +4,7 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use reqwest::{
-    blocking::Response,
+    blocking::{RequestBuilder, Response},
     header::{HeaderValue, LOCATION},
 };
 use sha2::{Digest, Sha256};
@@ -56,6 +56,12 @@ fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
 }
 
 impl Session<'_> {
+    pub(super) fn authorization(&self, session_id: &str) -> RequestBuilder {
+        self.client
+            .post(format!("{AUTH}/authorization-code"))
+            .query(&[("session_id", session_id)])
+    }
+
     pub(super) fn sign_in(&mut self, key: &HeaderValue, prompt: &mut Prompt<'_>) -> Result<()> {
         let client_id = key.to_str().map_err(|_| UNEXPECTED)?;
         let mut bytes = Zeroizing::new([0u8; 64]);
@@ -74,18 +80,22 @@ impl Session<'_> {
         let session_id = fragment(&self.send(start)?, "session_id")?;
         let code = {
             let login = prompt("Fortuneo customer ID (hidden): ")?;
-            let password = prompt("Fortuneo password (hidden): ")?;
-            let submit = self
-                .client
-                .post(format!("{AUTH}/authorization-code"))
-                .query(&[("session_id", session_id.as_str())])
-                .form(&[
+            let submit = {
+                let password = prompt("Fortuneo password (hidden): ")?;
+                self.authorization(&session_id).form(&[
                     ("access_code", login.as_str()),
                     ("password", password.as_str()),
                     ("space", "PART"),
-                ]);
+                ])
+            };
             eprintln!("Submitting one sign-in request.");
-            fragment(&self.send(submit)?, "code")?
+            let response = self.dispatch(submit)?;
+            let grant = if response.status() == 403 && !response.headers().contains_key(LOCATION) {
+                self.verify_sign_in_sms(response, key, &session_id, &login, prompt)?
+            } else {
+                Self::classify(response)?
+            };
+            fragment(&grant, "code")?
         };
         eprintln!("Completing authorization.");
         let exchange = self.client.post(format!("{AUTH}/token")).form(&[

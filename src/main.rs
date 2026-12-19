@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 const HELP: &str = "Usage: ./probe --live fortuneo [--verify-balance]
 Attempt one private, direct sign-in and compare two current account reads.
-No browser. Additional verification ends the attempt.";
+No browser. If offered, confirm one sign-in SMS and enter its code privately. No retries.";
 const TERMINAL: &str = "Use a private interactive terminal. No connection made.";
 
 fn hidden(label: &str) -> Result<Zeroizing<String>, Failure> {
