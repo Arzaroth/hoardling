@@ -18,6 +18,9 @@ const SITE: &str = "https://mabanque.fortuneo.fr";
 const API: &str = "https://api.fortuneo.fr";
 const CHALLENGE: &str =
     "Possible additional verification. Hoardling cannot complete it. Check Fortuneo directly.";
+const SCA: &str =
+    "Fortuneo requires strong customer authentication. Hoardling cannot complete this step.";
+const SCA_SMS: &str = "Fortuneo requires strong customer authentication and offers SMS. Hoardling stopped without requesting a code.";
 const DENIED: &str = "Fortuneo denied the request. No verification step recognized. Check Fortuneo directly before retrying.";
 const UNEXPECTED: &str = "Unexpected bank response. No further requests will be made.";
 const CONFIG: &str = "The public site configuration is missing or has changed.";
@@ -29,18 +32,24 @@ struct Session<'a> {
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
-fn verification_signal(value: &Value) -> bool {
+fn verification_signal(value: &Value) -> Option<Failure> {
+    if value["error_code"] == "SCA_REQUESTED" {
+        let sms = value["sca_medias"]
+            .as_array()
+            .is_some_and(|media| media.iter().any(|entry| entry["type_media"] == "SMS_MFA2"));
+        return Some(if sms { SCA_SMS } else { SCA });
+    }
     let signal = match &value["challenge"] {
         Value::String(text) => !text.trim().is_empty(),
         Value::Object(object) => !object.is_empty(),
         other => other == true,
     };
-    signal || value["scaRequired"] == true
+    (signal || value["scaRequired"] == true).then_some(CHALLENGE)
 }
 
 fn check_verification(value: &Value) -> Result<()> {
-    if verification_signal(value) {
-        return Err(CHALLENGE);
+    if let Some(reason) = verification_signal(value) {
+        return Err(reason);
     }
     if value.get("challenge").is_some() {
         return Err(UNEXPECTED);
@@ -60,40 +69,40 @@ fn read_limited(response: Response, limit: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn denial(response: Response) -> Failure {
-    if auth::verification_callback(&response) {
-        return CHALLENGE;
-    }
+fn denial(response: Response, sca_header: bool) -> Failure {
+    let fallback = if sca_header || auth::verification_callback(&response) {
+        CHALLENGE
+    } else {
+        DENIED
+    };
     let Ok(data) = read_limited(response, MAX_DENIAL) else {
-        return DENIED;
+        return fallback;
     };
-    let signal = match data.iter().find(|c| !c.is_ascii_whitespace()) {
-        Some(b'{') => serde_json::from_slice(&data).is_ok_and(|value| verification_signal(&value)),
-        Some(b'<') => account::verification_form(&data),
-        _ => false,
-    };
-    if signal {
-        return CHALLENGE;
+    match data.iter().find(|c| !c.is_ascii_whitespace()) {
+        Some(b'{') => serde_json::from_slice(&data)
+            .ok()
+            .as_ref()
+            .and_then(verification_signal)
+            .unwrap_or(fallback),
+        Some(b'<') if account::verification_form(&data) => CHALLENGE,
+        _ => fallback,
     }
-    DENIED
 }
 
 impl Session<'_> {
     fn send(&mut self, request: RequestBuilder) -> Result<Response> {
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
-        if response
+        let sca_header = response
             .headers()
             .get("x-arkea-sca")
-            .is_some_and(|v| v == "1")
-        {
-            return Err(CHALLENGE);
-        }
+            .is_some_and(|v| v == "1");
         if !response.status().is_success() {
             eprintln!("Fortuneo HTTP status {}.", response.status().as_u16());
         }
         match response.status().as_u16() {
+            401 | 403 => Err(denial(response, sca_header)),
+            _ if sca_header => Err(CHALLENGE),
             200..=299 | 302 | 303 => Ok(response),
-            401 | 403 => Err(denial(response)),
             429 => Err("Fortuneo rate limit reached. Do not retry now."),
             500..=599 => Err("Fortuneo service unavailable."),
             _ => Err(UNEXPECTED),

@@ -234,6 +234,12 @@ fn denied_sign_in_never_continues() {
             .unwrap()
             .into()
     };
+    let sms = r#"{"error_code":"SCA_REQUESTED","sca_medias":[{"type_media":"SMS_MFA2"}],"error":"synthetic private detail"}"#;
+    assert_eq!(stop(2, refusal(403, sms)), SCA_SMS);
+    assert_eq!(
+        stop(2, refusal(403, r#"{"error_code":"SCA_REQUESTED"}"#)),
+        SCA
+    );
     for data in [
         r#"{"scaRequired":true,"message":"synthetic private detail"}"#,
         r#"{"challenge":{"id":"synthetic private detail"}}"#,
