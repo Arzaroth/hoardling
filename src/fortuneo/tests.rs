@@ -409,8 +409,15 @@ fn private_terminal_masks_and_restores_echo() {
     };
 
     if std::env::var_os("HOARDLING_TEST_PTY").is_some() {
-        let line = crate::prompt(Field::Password).unwrap();
-        assert_eq!(line.as_str(), "synthetic input");
+        for (field, expected) in [
+            (Field::CustomerId, "009821"),
+            (Field::Password, "synthetic input"),
+            (Field::ConfirmSms, "yes"),
+            (Field::SmsCode, "004290"),
+            (Field::Balance, "-12,40"),
+        ] {
+            assert_eq!(crate::prompt(field).unwrap().as_str(), expected);
+        }
         return;
     }
     let pty = openpty(None, None).unwrap();
@@ -433,17 +440,46 @@ fn private_terminal_masks_and_restores_echo() {
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while echo() && Instant::now() < deadline {
-        sleep(Duration::from_millis(10));
+    let master = std::fs::File::from(pty.master.try_clone().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        use std::io::{BufReader, Read};
+        for byte in BufReader::new(master)
+            .bytes()
+            .map_while(std::result::Result::ok)
+        {
+            if tx.send(byte).is_err() {
+                break;
+            }
+        }
+    });
+    let mut output = String::new();
+    let mut wait_for = |suffix: &str| {
+        while !output.ends_with(suffix) {
+            output.push(rx.recv_timeout(Duration::from_secs(3)).unwrap() as char);
+        }
+    };
+    for (label, text, visible) in [
+        ("customer ID (visible): ", "009821", true),
+        ("password (hidden): ", "synthetic input", false),
+        ("continue (hidden): ", "yes", false),
+        ("SMS code (visible, Enter cancels): ", "004290", true),
+        ("balance (hidden): ", "-12,40", false),
+    ] {
+        wait_for(label);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while echo() != visible && Instant::now() < deadline {
+            sleep(Duration::from_millis(5));
+        }
+        assert_eq!(echo(), visible);
+        write(&pty.master, text.as_bytes()).unwrap();
+        if visible {
+            wait_for(text);
+        }
+        write(&pty.master, b"\n").unwrap();
     }
-    if echo() {
-        let _ = child.kill();
-        let _ = child.wait();
-        panic!("no private prompt");
-    }
-    write(&pty.master, b"synthetic input\n").unwrap();
     assert!(child.wait().unwrap().success());
+    assert!(!output.contains("synthetic input"));
     assert!(echo());
 }
 
@@ -453,6 +489,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "single_interactive_session",
         "interactive_sms_session",
         "sms_attempt_ends_on_cancellation_or_failure",
+        "sms_success_still_requires_one_valid_callback",
         "sms_stops_at_untrusted_or_incomplete_responses",
         "stop_on_protocol_changes",
         "denied_sign_in_never_continues",
@@ -540,22 +577,43 @@ fn sms_challenge(data: &str) -> Response {
 
 #[test]
 fn interactive_sms_session() {
+    for (status, reply) in [
+        (200, ""),
+        (200, r#"{"success":true}"#),
+        (302, ""),
+        (303, ""),
+    ] {
+        let response = http::Response::builder()
+            .status(status)
+            .header("Location", format!("{RETURN}#code=T%3D%2B"))
+            .body(reply)
+            .unwrap();
+        complete_sms_session(response.into());
+    }
+}
+
+fn complete_sms_session(grant: Response) {
     let mut responses = replies();
+    responses[2] = grant;
     responses.insert(2, sms_challenge(SIGN_IN_PROMPT));
     responses.insert(3, body(r#"{"success":true}"#));
     let mut replies = responses.into_iter();
     let mut answers = [
-        "session owner",
-        "synthetic-passphrase",
-        "yes",
-        "004290",
-        "-12,40",
+        (Field::CustomerId, "session owner"),
+        (Field::Password, "synthetic-passphrase"),
+        (Field::ConfirmSms, "yes"),
+        (Field::SmsCode, "004290"),
+        (Field::Balance, "-12,40"),
     ]
     .into_iter();
     let mut step = 0;
     let result = run(
         true,
-        |_| crate::input(Ok(answers.next().unwrap().into())),
+        |field| {
+            let (expected, answer) = answers.next().unwrap();
+            assert_eq!(field, expected);
+            crate::input(Ok(answer.into()))
+        },
         |builder| {
             let request = builder.build().unwrap();
             let data = request
@@ -735,4 +793,46 @@ fn sms_stops_at_untrusted_or_incomplete_responses() {
             &["yes", "001234"],
         );
     }
+}
+
+#[test]
+fn sms_success_still_requires_one_valid_callback() {
+    let verify = |response| stop_sms(vec![body(""), response], &["yes", "001234"]);
+    for (content, kind) in [
+        ("  ", "empty"),
+        (r#"{"code":"synthetic-result"}"#, "JSON"),
+        ("<html>synthetic private detail</html>", "markup"),
+        ("synthetic private detail", "unknown"),
+    ] {
+        let reason = verify(body(content));
+        assert!(reason.contains(kind));
+        assert!(reason.contains("without an authorization callback"));
+    }
+    assert_eq!(verify(body(SIGN_IN_PROMPT)), SCA_SMS);
+    assert!(verify(body(r#"{"error":"synthetic private detail"}"#)).contains("error"));
+    let valid = format!("{RETURN}#code=synthetic-result");
+    let callback = || http::Response::builder().header("Location", &valid);
+    for response in [
+        callback().header("Location", &valid).body("").unwrap(),
+        callback().body(SIGN_IN_PROMPT).unwrap(),
+        callback().body(r#"{"success":false}"#).unwrap(),
+        callback()
+            .body(r#"{"error":"synthetic private detail"}"#)
+            .unwrap(),
+        callback().body("synthetic private detail").unwrap(),
+        http::Response::builder()
+            .header("Location", "https://example.invalid/#code=synthetic-result")
+            .body("")
+            .unwrap(),
+        http::Response::builder()
+            .header("Location", format!("{valid}&challenge=1"))
+            .body("")
+            .unwrap(),
+    ] {
+        verify(response.into());
+    }
+    let oversized = callback()
+        .body(vec![b' '; MAX_DENIAL as usize + 1])
+        .unwrap();
+    assert_eq!(verify(oversized.into()), "Response too large.");
 }
