@@ -14,7 +14,7 @@
 
 **Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs`, `probe`
 
-**Tests** `tests/account.rs` tests exact cents, ambiguity, account matching, duplicate retention and origin checks.
+**Tests** `tests/account.rs` tests exact cents, ambiguity, account matching, duplicate retention and origin checks. `src/browser_tests.rs` and `tests/cli.rs` cover browser and launcher behavior.
 
 **Evidence** The previous offline experiment found identical payments without stable IDs. The page layouts in these tests are synthetic.
 

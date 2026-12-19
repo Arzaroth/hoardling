@@ -90,3 +90,10 @@ fn ambiguous_or_incomplete_pages_are_inconclusive() {
     }
     assert!(Snapshot::from_page(&format!("{PAGE}{A}"), Some(0)).is_err());
 }
+
+#[test]
+fn separate_account_number_must_be_numeric() {
+    let page = format!("Compte courant\n123456\nSolde : 1 234,50 €\n{A}");
+    assert!(Snapshot::from_page(&page, None).is_ok());
+    assert!(Snapshot::from_page(&page.replace("123456", "X123Y"), None).is_err());
+}

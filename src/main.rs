@@ -61,6 +61,8 @@ fn run(verify: bool, open: fn(&WebView)) -> ExitCode {
 struct Ui {
     view: WebView,
     success: Rc<Cell<bool>>,
+    #[cfg(test)]
+    controls: (gtk::Window, gtk::Button, gtk::Entry, gtk::Label),
 }
 
 fn build(verify: bool, open: fn(&WebView)) -> Ui {
@@ -210,7 +212,12 @@ fn build(verify: bool, open: fn(&WebView)) -> Ui {
         }
     });
     window.show_all();
-    Ui { view, success }
+    Ui {
+        view,
+        success,
+        #[cfg(test)]
+        controls: (window, capture, balance, status),
+    }
 }
 
 struct Reader {
@@ -254,3 +261,6 @@ impl Reader {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod browser_tests;
