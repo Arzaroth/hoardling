@@ -287,6 +287,38 @@ fn denied_sign_in_never_continues() {
 }
 
 #[test]
+fn sms_requires_explicit_sca_and_a_listed_method() {
+    for (code, media, expected) in [
+        (
+            "SCA_REQUESTED",
+            r#"[null,{"type_media":"SMS_MFA2"}]"#,
+            SCA_SMS,
+        ),
+        ("SCA_REQUESTED", r#"[{"type_media":"OTHER"}]"#, SCA),
+        ("SCA_REQUESTED", r#"{"type_media":"SMS_MFA2"}"#, SCA),
+        ("SCA_REQUESTED", "null", SCA),
+        ("OTHER", r#"[{"type_media":"SMS_MFA2"}]"#, DENIED),
+    ] {
+        let data = format!(r#"{{"error_code":"{code}","sca_medias":{media}}}"#);
+        let response = http::Response::builder().status(403).body(data).unwrap();
+        assert_eq!(stop(2, response.into()), expected);
+    }
+    let response = http::Response::builder()
+        .status(403)
+        .header("X-Arkea-sca", "1")
+        .body(r#"{"error_code":"SCA_REQUESTED","sca_medias":[{"type_media":"SMS_MFA2"}]}"#)
+        .unwrap();
+    assert_eq!(stop(2, response.into()), SCA_SMS);
+    let response = http::Response::builder()
+        .status(403)
+        .header("X-Arkea-sca", "1")
+        .body("")
+        .unwrap();
+    assert_eq!(stop(2, response.into()), CHALLENGE);
+    assert_eq!(stop(3, body(r#"{"error_code":"SCA_REQUESTED"}"#)), SCA);
+}
+
+#[test]
 fn reject_ambiguous_accounts_and_financial_data() {
     for page in [
         body(vec![0xe9]),
