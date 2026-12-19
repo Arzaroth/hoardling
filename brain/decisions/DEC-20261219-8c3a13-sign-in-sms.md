@@ -18,12 +18,12 @@
 
 **Tests** `src/fortuneo/tests.rs` exercises the full synthetic session, including SMS, cancellation, ambiguity and denial. `tests/cli.rs` checks interactive-only input. `tests/account.rs` checks balance and history comparisons. `.repo/test` enforces 98% application line coverage.
 
-**Evidence** The maintainer observed a separate SMS delivery request and code verification in the web client. The earlier independent reader established the base sign-in and read contract. The new fixtures use invented data. Live SMS compatibility is unverified.
+**Evidence** The maintainer observed a separate SMS delivery request and code verification in the web client. The earlier independent reader established the base sign-in and read contract. The maintainer later received a sign-in SMS and reached the former redirect-only check, which rejected all HTTP 2xx replies. The callback format in that response is unknown. The fixtures use invented data. Live completion is unverified.
 
-**Limits** Use the two fixed Fortuneo origins with TLS verification, an in-memory cookie jar and no automatic redirects or proxy discovery. Reject oversized challenges and delivery replies above 64 KiB. Only a fresh bank authorization callback can lead to token exchange. Do not log, persist or accept externally supplied challenge data.
+**Limits** Use the two fixed Fortuneo origins with TLS verification, an in-memory cookie jar and no automatic redirects or proxy discovery. Limit challenges, delivery replies and 2xx verification bodies to 64 KiB. Only one validated bank callback in the Location header can lead to token exchange. Accept that header on 302, 303 or 2xx, checking 2xx bodies for conflicting signals first. Do not log, persist or accept externally supplied challenge data.
 
 **Alternatives** Unconditional delivery would have side effects on a generic denial. Ending every sign-in on an SMS challenge prevents testing the requested flow.
 
-**Consequences** A confirmed private run can send a real SMS. The client assumes a successful delivery response is empty or a JSON object without error markers, and verification returns an authorization redirect. Changes to the website may interrupt the flow. Licensing and publication remain undecided.
+**Consequences** A confirmed private run can send a real SMS. The client assumes a successful delivery response is empty or a JSON object without error markers, and verification returns a callback in the same format as the initial sign-in. An HTTP success status alone is insufficient. Changes to the website may interrupt the flow. Licensing and publication remain undecided.
 
 **Revisit** Before supporting another method, multiple destinations, resending, storing a session or releasing the client.

@@ -24,17 +24,25 @@ recipient change for this test.
 ```
 
 The client checks the site configuration and authorization response before
-displaying the hidden customer ID and password prompts. Empty input cancels.
-It submits the password once. If Fortuneo offers one usable SMS destination
+asking for the customer ID and password. **The customer ID and SMS code
+are visible as you type.** The probe tries to clear each line after Enter.
+A terminal recording can still capture both. The password, SMS confirmation
+and expected balance stay hidden. Empty input cancels.
+
+The probe submits the password once. If Fortuneo offers one usable SMS destination
 for this sign-in, type `yes` at the hidden confirmation prompt to request
 one SMS. Check that the message refers to the sign-in you just initiated.
-Enter the digits only at the separate hidden SMS prompt. Press Enter on
+Enter the digits only at the separate SMS prompt. Press Enter on
 an empty line to cancel. A request already sent cannot be recalled.
 
 The probe never resends a message or retries a code. A second challenge,
 an unrecognized response or a refusal ends the session. A 403 alone does
 not tell you whether the password was accepted. Check access directly with
 the bank before trying again. Never share codes or authorization data.
+
+An HTTP 2xx after SMS entry still requires a valid authorization callback.
+If it is missing, the probe reports the status and a fixed description of
+the response. It never prints the bank’s reply.
 
 After a first read, enter the expected balance privately, for example
 `1234,56`. This comparison stays local. Omit `--verify-balance` to skip it.

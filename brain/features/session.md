@@ -1,7 +1,12 @@
 # Interpreting results
 
 The live command requires an interactive terminal for both input and
-diagnostics. Use empty input to cancel. A rejection ends the attempt.
+diagnostics. The customer ID and SMS code are visible while typing.
+The probe tries to clear each line after Enter. Use a private, unrecorded
+terminal because scrollback and recordings can retain visible input. The
+password, confirmation and balance stay hidden. See the [terminal rule](../decisions/DEC-20261219-f8ada5-terminal-visibility.md).
+
+Use empty input to cancel. A rejection ends the attempt.
 Check directly with Fortuneo before any subsequent attempt.
 
 | Exit | Meaning |
@@ -19,7 +24,7 @@ indicate an additional sign-in step. The status alone does not establish
 whether the password was accepted.
 
 If the initial challenge qualifies for SMS, the terminal asks for confirmation.
-Type `yes` to request one message. All input is hidden. Enter the code only
+Type `yes` to request one message. Enter the code only
 at the separate SMS prompt and only if the message describes this sign-in.
 A code can start with zero. Cancel if the message concerns a payment,
 recipient, account change or any action you did not initiate.
@@ -28,6 +33,12 @@ A confirmation prompt means no SMS request has been sent yet. A code
 prompt means the bank responded to the delivery request. It does not
 establish receipt. Cancelling after confirmation ends the local attempt
 without submitting a code. There are no automatic retries or resends.
+
+After SMS entry, an HTTP 2xx indicates that the server responded. It does
+not prove code acceptance. A missing callback stops the probe before token
+exchange. The diagnostic distinguishes an empty body, JSON, markup, an
+unknown format and recognized verification requests without showing the
+body. The next stage after a valid callback is `Completing authorization.`
 
 Other verification messages mean the probe could not continue. A refusal
 without a recognized verification step leaves the reason unknown.
@@ -45,7 +56,7 @@ remain separate. Results may include pending activity. There is no
 pagination, freshness guarantee or proof of cross-session access.
 
 Automated tests supply synthetic transport responses and check the outgoing
-requests. They also test terminal masking with a local pseudo-terminal.
+requests. They also test visible and hidden prompts with a local pseudo-terminal.
 They establish neither real cookie behavior nor live bank compatibility.
 
 ## Sources

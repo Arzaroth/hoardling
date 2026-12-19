@@ -43,10 +43,14 @@ to 64 KiB. An accepted response cannot prove that the SMS arrived.
 
 One numeric code can be submitted in the same sign-in session. The probe
 assumes the original customer ID, authorization session and customer space
-apply to the second factor. A bank redirect to the expected landing page
-with one authorization result is required before token exchange. Errors,
-conflicting markers and repeated challenges end the attempt. There is no
-SMS handling during account reads.
+apply to the second factor. HTTP 2xx, 302 and 303 verification responses
+must have exactly one `Location` header for the fixed landing page with
+one nonempty authorization code in the fragment. The client never follows
+that URL. For 2xx it also checks the body, allowing up to 64 KiB of empty
+content or a JSON object without error or challenge markers. No code is
+extracted from the body. A missing callback, conflicting markers or
+repeated challenge ends the attempt. There is no SMS handling during
+account reads.
 
 ## Account reads
 
