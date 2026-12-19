@@ -2,6 +2,6 @@
 
 ## Unreleased
 
-- Replaced the Woob terminal probe with a local Rust and WebKitGTK experiment for Fortuneo.
-- Added user-triggered comparison of two rendered account pages, a masked balance check and stage-specific errors.
-- Removed the Caisse d’Épargne probe pending a separate direct-access experiment.
+- Removed browser-based sign-in, WebKitGTK and the graphical test environment.
+- Live Fortuneo commands now report that direct authentication is unavailable.
+- Retained standalone Rust comparisons of synthetic balances and payment history.

@@ -5,7 +5,7 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 
 ## M1 - Direct read feasibility
 
-- [x] Run a standalone Rust probe with a private WebKit session.
+- [ ] Establish browser-free sign-in directly from Rust with normal bank verification.
 - [x] Compare two synthetic account reads and retain identical transactions in the comparison.
 - [ ] Verify Fortuneo privately and compare the balance to the bank.
 - [ ] Verify independent discovery of a Caisse d’Épargne Livret A and its history.

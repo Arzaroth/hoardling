@@ -1,6 +1,6 @@
 # Hoardling
 
-- [How does Hoardling access Fortuneo?](architecture/connectors.md)
-- [What does a successful read prove?](features/session.md)
+- [What blocks direct Fortuneo access?](architecture/connectors.md)
+- [What can the probe verify today?](features/session.md)
 - [Which terms do we use?](glossary.md)
 - [Why these constraints?](decisions/README.md)
