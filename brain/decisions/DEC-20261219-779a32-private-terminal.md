@@ -14,7 +14,7 @@
 
 **Where** `probe` and `hoardling/terminal.py#run`
 
-**Tests** `tests/test_terminal.py` exercises the prompts, approval boundaries, failure cases and output filtering with synthetic data.
+**Tests** `tests/test_session.py` exercises the signed backend configurations with synthetic histories. `tests/test_terminal.py` exercises the prompts, approval boundaries, failure cases and output filtering with synthetic data.
 
 **Evidence** The two connector configurations require login credentials. The account holder must trust that code before choosing live mode.
 
