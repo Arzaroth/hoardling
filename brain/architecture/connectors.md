@@ -35,6 +35,12 @@ It discards oversized or unreadable bodies. Only
 fixed messages and the numeric status can appear in diagnostics. Both a
 possible challenge and an unexplained denial end the session.
 
+The account holder observed a separate SMS verification step after delivery
+in the web client. The password field has different meanings in the two
+stages. The user-entered SMS code is proof for that challenge. Only the bank
+can issue the authorization result. A pending challenge takes precedence
+over a code in a redirect. The probe has no SMS continuation.
+
 The client requests the account overview, selects one current account link
 on the expected origin and path, and reads an opaque identifier from the
 detail page without executing JavaScript. It uses portal cookies for the

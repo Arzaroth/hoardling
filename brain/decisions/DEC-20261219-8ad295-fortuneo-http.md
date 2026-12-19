@@ -18,7 +18,7 @@
 
 **Tests** `src/fortuneo/tests.rs` exercises the HTTP contract, stopping conditions and terminal echo with synthetic input. `tests/cli.rs` checks the terminal boundary and `tests/account.rs` checks exact cents, ambiguity and duplicate payments. `.repo/test` enforces 98% application line coverage.
 
-**Evidence** An independent reader described observable message fields from the signed Fortuneo module dated 2026-05-01 (archive SHA-256 37c28efa6d278986a5f06542ecb408c337df9f2119c232fcc3debe56826c6d26) and Woob 3.7. The implementer received facts only. A subsequent private run reached HTTP 403 after sign-in submission. The original client discarded the error body, so its cause is unknown. A separate web sign-in confirmed that HTTP 403 can carry an explicit strong authentication requirement and that SMS delivery is requested separately.
+**Evidence** An independent reader described observable message fields from the signed Fortuneo module dated 2026-05-01 (archive SHA-256 37c28efa6d278986a5f06542ecb408c337df9f2119c232fcc3debe56826c6d26) and Woob 3.7. The implementer received facts only. A subsequent private run reached HTTP 403 after sign-in submission. The original client discarded the error body, so its cause is unknown. A separate web sign-in confirmed that HTTP 403 can carry an explicit strong authentication requirement and that SMS delivery and verification are separate steps. The account holder observed the second factor being checked in a distinct authorization exchange. The probe has not completed that exchange.
 
 **Alternatives** A mobile application inspection was unnecessary. The older form-based authentication flow is a separate protocol whose challenges cannot be assumed compatible with OAuth.
 

@@ -20,7 +20,9 @@ whether the password was accepted. Hoardling distinguishes three outcomes.
 
 - **Strong customer authentication required** means Fortuneo explicitly
   requested verification. If SMS is listed as an option the probe says so.
-  The website requests delivery separately. Hoardling stops before that step.
+  The website requests delivery separately and then checks the one-time
+  code. Hoardling stops before delivery. Its password prompt is only for
+  the initial sign-in. Never enter an SMS code there.
 - **Possible additional verification** means a less specific marker was found.
 - **No verification step recognized** leaves the cause unknown.
 
