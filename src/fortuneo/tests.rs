@@ -336,3 +336,63 @@ fn private_terminal_masks_and_restores_echo() {
     assert!(child.wait().unwrap().success());
     assert!(echo());
 }
+
+#[test]
+fn diagnostics_keep_private_fields_out_of_both_streams() {
+    for case in ["single_interactive_session", "stop_on_protocol_changes"] {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                &format!("fortuneo::tests::{case}"),
+                "--nocapture",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let messages = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+        assert!(messages.contains("Starting authorization."));
+        if case == "single_interactive_session" {
+            assert!(messages.contains("3 returned rows"));
+        }
+        for sensitive in [
+            "example&?",
+            "local user",
+            "example%26",
+            "Market",
+            "-12.40",
+            "-12,40",
+            "item-3",
+            "sample",
+            "test+1",
+            "synthetic private detail",
+            "https://",
+        ] {
+            assert!(!messages.contains(sensitive));
+        }
+    }
+}
+
+#[test]
+fn compare_all_dates_amounts_and_multiplicities() {
+    for changed in [
+        ROW.replace("2026-03-16", "2026-03-15"),
+        ROW.replace("2026-03-17", "2026-03-16"),
+        ROW.replace("2026-03-18", "2026-03-17"),
+        ROW.replace("Market", "Other"),
+        ROW.replace("-9.60", "-9.61"),
+    ] {
+        assert!(stop(16, body(format!("[{ROW},{changed},{PENDING}]"))).contains("changed"));
+    }
+    let mut scenario = replies();
+    scenario[14] = body(BALANCE.replace("-12.40", "-12.41"));
+    let mut scenario = scenario.into_iter();
+    assert!(
+        run(
+            false,
+            |_| Ok(Zeroizing::new("synthetic".into())),
+            |_| Ok(scenario.next().unwrap())
+        )
+        .unwrap_err()
+        .contains("changed")
+    );
+}
