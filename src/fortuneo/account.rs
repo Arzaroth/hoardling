@@ -236,7 +236,7 @@ impl Session<'_> {
         eprintln!("Reading the current account and balance.");
         let request = self
             .client
-            .post(format!("{API}/front-bff-api/graphql"))
+            .post(format!("{API}/account-items-bff/graphql"))
             .header("apikey", key)
             .json(&json!({"operationName":"Equipment", "variables":{}, "query":EQUIPMENT}));
         let body = self.json(request)?;

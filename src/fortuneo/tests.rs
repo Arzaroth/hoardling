@@ -114,7 +114,7 @@ fn single_interactive_session() {
                         "query Equipment { equipment { banking { current { accounts { id balance { amount currency } } } } } }"
                     );
                     assert_eq!(query["variables"], serde_json::json!({}));
-                    (API, "/front-bff-api/graphql")
+                    (API, "/account-items-bff/graphql")
                 }
                 FIRST_HISTORY | SECOND_HISTORY => {
                     assert_eq!(query["transactionType"], "CAV,PENDING");
