@@ -3,7 +3,10 @@ mod auth;
 mod local;
 mod sms;
 
-use hoardling::{Failure, cents};
+use hoardling::{
+    Failure, cents,
+    provider::{Ask, Info, Options, Provider, Question, compare_reads},
+};
 use reqwest::{
     blocking::{Client, RequestBuilder, Response},
     header::{HeaderValue, REFERER},
@@ -14,7 +17,7 @@ use std::{io::Read, sync::Arc, time::Duration};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Field {
+enum Field {
     CustomerId,
     Password,
     ConfirmSms,
@@ -22,7 +25,47 @@ pub(super) enum Field {
     Balance,
 }
 
-pub(super) fn send(request: RequestBuilder) -> Result<Response> {
+impl Field {
+    fn question(self) -> Question {
+        match self {
+            Self::CustomerId => Question::Visible("Fortuneo customer ID (visible): "),
+            Self::Password => Question::Hidden("Fortuneo password (hidden): "),
+            Self::ConfirmSms => Question::Hidden(
+                "Request one Fortuneo sign-in SMS? Type yes to continue (hidden): ",
+            ),
+            Self::SmsCode => Question::Visible("Sign-in SMS code (visible, Enter cancels): "),
+            Self::Balance => Question::Hidden("Expected EUR balance (hidden): "),
+        }
+    }
+}
+
+pub(super) struct Fortuneo<T>(pub(super) T);
+
+impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
+    fn info(&self) -> &'static Info {
+        &Info {
+            id: "fortuneo",
+            name: "Fortuneo",
+            help: "One EUR current account. Customer ID and SMS code are visible while typing. Password and balance stay hidden. Confirm at most one sign-in SMS. The optional Linux session lasts up to five minutes from sign-in.",
+            forget: Some(forget),
+        }
+    }
+
+    fn probe(&mut self, options: Options, ask: &mut Ask<'_>) -> Result<usize> {
+        let prompt = |field: Field| ask(field.question());
+        if options.reuse_session {
+            persistent(options.verify_balance, prompt, &mut self.0)
+        } else {
+            run(options.verify_balance, prompt, &mut self.0)
+        }
+    }
+}
+
+pub(super) fn provider() -> impl Provider {
+    Fortuneo(send)
+}
+
+fn send(request: RequestBuilder) -> Result<Response> {
     request
         .send()
         .map_err(|_| "HTTPS request failed. Check connectivity and TLS. No automatic retry.")
@@ -202,11 +245,11 @@ impl Session<'_> {
     }
 }
 
-pub(super) fn forget() -> Result<()> {
+fn forget() -> Result<()> {
     local::Vault::open()?.forget()
 }
 
-pub(super) fn run(
+fn run(
     verify: bool,
     prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
     exchange: impl FnMut(RequestBuilder) -> Result<Response>,
@@ -214,7 +257,7 @@ pub(super) fn run(
     run_session(verify, prompt, exchange, None, Arc::default())
 }
 
-pub(super) fn persistent(
+fn persistent(
     verify: bool,
     prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
     exchange: impl FnMut(RequestBuilder) -> Result<Response>,
@@ -283,14 +326,15 @@ impl Session<'_> {
                 "Comparing the paged card and ATM view. Other transaction types may be absent."
             );
         }
-        let first = self.read(key, history, None)?;
-        if verify && !first.matches_balance(cents(&prompt(Field::Balance)?)?) {
-            return Err("Balance differs from the expected amount. Comparison stopped.");
-        }
-        eprintln!("Repeating account and history reads in the same session.");
-        let second = self.read(key, history, Some(&first))?;
-        first.compare(&second)?;
-        Ok(first.count())
+        compare_reads(
+            |previous| {
+                if previous.is_some() {
+                    eprintln!("Repeating account and history reads in the same session.");
+                }
+                self.read(key, history, previous)
+            },
+            || verify.then(|| cents(&prompt(Field::Balance)?)).transpose(),
+        )
     }
 }
 

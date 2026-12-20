@@ -2,6 +2,7 @@
 
 #[path = "fortuneo/legacy.rs"]
 mod legacy;
+pub mod provider;
 
 use regex::Regex;
 use std::sync::LazyLock;

@@ -3,37 +3,28 @@
 mod fortuneo;
 
 use console::Term;
-use fortuneo::{Field, send};
-use hoardling::Failure;
-use reqwest::blocking::{RequestBuilder, Response};
+use hoardling::{
+    Failure,
+    provider::{Ask, Options, Provider, Question},
+};
 use std::{
+    ffi::OsString,
     io::{self, IsTerminal},
     process::ExitCode,
 };
 use zeroize::Zeroizing;
 
-const HELP: &str = "Usage: ./probe --live fortuneo [--session] [--verify-balance]
-       ./probe --forget-session
---session reuses a Linux keyring session for at most five minutes from sign-in.
---forget-session clears only the local copy.
-Attempt one private, direct sign-in and compare two current account reads.
-Customer ID and SMS code are visible while typing. Password and balance stay hidden.
-No browser. Confirm at most one sign-in SMS. No retries.";
 const TERMINAL: &str = "Use a private interactive terminal. No connection made.";
 
-fn prompt(field: Field) -> Result<Zeroizing<String>, Failure> {
-    let label = match field {
-        Field::CustomerId => "Fortuneo customer ID (visible): ",
-        Field::Password => "Fortuneo password (hidden): ",
-        Field::ConfirmSms => "Request one Fortuneo sign-in SMS? Type yes to continue (hidden): ",
-        Field::SmsCode => "Sign-in SMS code (visible, Enter cancels): ",
-        Field::Balance => "Expected EUR balance (hidden): ",
+fn prompt(question: Question) -> Result<Zeroizing<String>, Failure> {
+    let label = match question {
+        Question::Visible(label) | Question::Hidden(label) => label,
     };
     let terminal = Term::stderr();
     terminal
         .write_str(label)
         .map_err(|_| "Cannot write to terminal.")?;
-    if matches!(field, Field::CustomerId | Field::SmsCode) {
+    if matches!(question, Question::Visible(_)) {
         let mut line = String::new();
         let read = io::stdin().read_line(&mut line);
         let _ = terminal.clear_last_lines(1);
@@ -53,72 +44,106 @@ fn input(line: io::Result<String>) -> Result<Zeroizing<String>, Failure> {
 }
 
 fn live(
-    verify: bool,
+    options: Options,
     interactive: bool,
-    reuse: bool,
-    prompt: impl FnMut(Field) -> Result<Zeroizing<String>, Failure>,
-    transport: impl FnMut(RequestBuilder) -> Result<Response, Failure>,
+    ask: &mut Ask<'_>,
+    provider: &mut dyn Provider,
 ) -> Result<(), Failure> {
     if !interactive {
         return Err(TERMINAL);
     }
+    let info = provider.info();
+    if options.reuse_session && info.forget.is_none() {
+        return Err("This provider does not support local sessions.");
+    }
     eprintln!(
-        "Hoardling / Fortuneo / single read-only session. Press Enter on an empty field to cancel."
+        "Hoardling / {} / single read-only session. Press Enter on an empty field to cancel.",
+        info.name
     );
-    let count = if reuse {
-        fortuneo::persistent(verify, prompt, transport)?
-    } else {
-        fortuneo::run(verify, prompt, transport)?
-    };
+    let count = provider.probe(options, ask)?;
     eprintln!(
         "Both reads agree on the account, balance and {count} returned rows. Pending activity may be included."
     );
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    match args.as_slice() {
+fn help(providers: &[&mut dyn Provider]) -> String {
+    let mut usage = String::from(
+        "Usage: ./probe --live <provider> [--session] [--verify-balance]\n       ./probe --forget-session [provider]\nCompare two read-only snapshots. No automatic retries.\n",
+    );
+    for provider in providers {
+        let info = provider.info();
+        usage.push_str(&format!("\n  {}  {}\n", info.id, info.help));
+    }
+    usage
+}
+
+fn execute(
+    args: &[OsString],
+    providers: &mut [&mut dyn Provider],
+    interactive: bool,
+    ask: &mut Ask<'_>,
+) -> ExitCode {
+    let result = match args {
         [flag] if flag == "-h" || flag == "--help" => {
-            println!("{HELP}");
-            ExitCode::SUCCESS
+            print!("{}", help(providers));
+            return ExitCode::SUCCESS;
         }
-        [flag] if flag == "--forget-session" => match fortuneo::forget() {
-            Ok(()) => {
-                eprintln!("Local Fortuneo session cleared. No bank request made.");
-                ExitCode::SUCCESS
+        [flag, selector @ ..] if flag == "--forget-session" && selector.len() <= 1 => {
+            let mut candidates = providers
+                .iter()
+                .map(|p| p.info())
+                .filter(|p| selector.first().is_none_or(|id| id == p.id))
+                .filter_map(|info| info.forget.map(|forget| (info.name, forget)));
+            let Some((name, forget)) = candidates.next() else {
+                eprint!("{}", help(providers));
+                return ExitCode::from(2);
+            };
+            if candidates.next().is_some() {
+                eprintln!("Specify which provider's session to clear.");
+                return ExitCode::from(2);
             }
-            Err(reason) => {
-                eprintln!("{reason}");
-                ExitCode::FAILURE
-            }
-        },
+            forget().map(|()| {
+                eprintln!("Local {name} session cleared. No bank request made.");
+            })
+        }
         [mode, bank, flags @ ..]
             if mode == "--live"
-                && bank == "fortuneo"
                 && flags.len() <= 2
                 && flags
                     .iter()
                     .all(|f| f == "--verify-balance" || f == "--session")
                 && !matches!(flags, [a,b] if a == b) =>
         {
-            match live(
-                flags.iter().any(|f| f == "--verify-balance"),
-                io::stdin().is_terminal() && io::stderr().is_terminal(),
-                flags.iter().any(|f| f == "--session"),
-                prompt,
-                send,
-            ) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(reason) => {
-                    eprintln!("{reason}");
-                    ExitCode::FAILURE
-                }
-            }
+            let Some(provider) = providers.iter_mut().find(|p| bank == p.info().id) else {
+                eprint!("{}", help(providers));
+                return ExitCode::from(2);
+            };
+            let options = Options {
+                verify_balance: flags.iter().any(|f| f == "--verify-balance"),
+                reuse_session: flags.iter().any(|f| f == "--session"),
+            };
+            live(options, interactive, ask, *provider)
         }
         _ => {
-            eprintln!("{HELP}");
-            ExitCode::from(2)
+            eprint!("{}", help(providers));
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(reason) => {
+            eprintln!("{reason}");
+            ExitCode::FAILURE
         }
     }
+}
+
+fn main() -> ExitCode {
+    execute(
+        &std::env::args_os().skip(1).collect::<Vec<_>>(),
+        &mut [&mut fortuneo::provider()],
+        io::stdin().is_terminal() && io::stderr().is_terminal(),
+        &mut prompt,
+    )
 }

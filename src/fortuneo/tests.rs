@@ -68,11 +68,13 @@ fn single_interactive_session() {
     let mut challenge = String::new();
     let mut step = 0;
     let result = crate::live(
+        Options {
+            verify_balance: true,
+            reuse_session: false,
+        },
         true,
-        true,
-        false,
-        |_| crate::input(Ok(asks.next().unwrap().into())),
-        |builder| {
+        &mut |_| crate::input(Ok(asks.next().unwrap().into())),
+        &mut Fortuneo(|builder: RequestBuilder| {
             let request = builder.build().unwrap();
             let url = request.url();
             let query = url.query_pairs().collect::<BTreeMap<_, _>>();
@@ -145,7 +147,7 @@ fn single_interactive_session() {
             }
             step += 1;
             Ok(responses.next().unwrap())
-        },
+        }),
     );
     assert_eq!(result, Ok(()));
     assert_eq!(step, SECOND_HISTORY + 1);
@@ -401,7 +403,7 @@ fn cancellation_and_balance_mismatch_stop_early() {
     )
     .unwrap_err();
     assert_eq!(scenario.len(), SECOND_HISTORY - 1);
-    assert!(crate::send(Client::new().get("invalid url")).is_err());
+    assert!(send(Client::new().get("invalid url")).is_err());
 }
 
 #[test]
@@ -425,7 +427,7 @@ fn private_terminal_masks_and_restores_echo() {
             (Field::SmsCode, "004290"),
             (Field::Balance, "-12,40"),
         ] {
-            assert_eq!(crate::prompt(field).unwrap().as_str(), expected);
+            assert_eq!(crate::prompt(field.question()).unwrap().as_str(), expected);
         }
         return;
     }
@@ -1317,18 +1319,20 @@ fn separate_process_resumes_only_the_synthetic_session() {
             .enumerate()
             .filter(|(stage, _)| *stage == 0 || *stage >= FORMAT);
         crate::live(
-            false,
+            Options {
+                verify_balance: false,
+                reuse_session: true,
+            },
             true,
-            true,
-            |_| panic!("unexpected sign-in"),
-            |builder| {
+            &mut |_| panic!("unexpected sign-in"),
+            &mut Fortuneo(|builder: RequestBuilder| {
                 let (stage, reply) = replies.next().unwrap();
                 let request = builder.build().unwrap();
                 if stage == FORMAT {
                     assert!(request.url().path().starts_with("/flag-bff/"));
                 }
                 Ok(reply)
-            },
+            }),
         )
         .unwrap();
         assert!(replies.next().is_none());
