@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the same challenge operation reference for SMS delivery and verification.
+- Distinguish callback errors without printing bank messages or sign-in data.
 - Added one user-confirmed SMS sign-in attempt with no automatic resend.
 - Show the customer ID and SMS code during entry and try to clear each line on Enter.
 - Validate SMS authorization callbacks on HTTP 2xx as well as 302 and 303. Report missing callbacks without printing bank data.

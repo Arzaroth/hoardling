@@ -40,6 +40,12 @@ exchange. The diagnostic distinguishes an empty body, JSON, markup, an
 unknown format and recognized verification requests without showing the
 body. The next stage after a valid callback is `Completing authorization.`
 
+If a callback includes an error, the probe reports a fixed category when
+it recognizes the value. For example, `session_expired` indicates an expired
+sign-in session. An `access_denied` response alone cannot establish that the
+digits were mistyped. An empty error field, repeated errors or an error
+alongside a result also stop the session. No code is retried.
+
 Other verification messages mean the probe could not continue. A refusal
 without a recognized verification step leaves the reason unknown.
 
@@ -61,6 +67,6 @@ They establish neither real cookie behavior nor live bank compatibility.
 
 ## Sources
 
-[Terminal](../../src/main.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
+[Terminal](../../src/main.rs), [callback](../../src/fortuneo/auth.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
 [account data](../../src/fortuneo/account.rs), [synthetic sessions](../../src/fortuneo/tests.rs)
 and [CLI tests](../../tests/cli.rs).

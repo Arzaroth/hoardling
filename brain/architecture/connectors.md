@@ -41,16 +41,27 @@ must be successful and either empty or a JSON object without error or
 challenge markers. The probe limits both challenge and delivery bodies
 to 64 KiB. An accepted response cannot prove that the SMS arrived.
 
-One numeric code can be submitted in the same sign-in session. The probe
-assumes the original customer ID, authorization session and customer space
-apply to the second factor. HTTP 2xx, 302 and 303 verification responses
+One numeric code can be submitted in the same sign-in session. Both SMS
+delivery and code verification carry the operation reference from the
+original challenge. Only the reference survives the delivery step in the
+SMS handler. The form builder takes a copy before the local reference is
+cleared. The temporary bearer credential is never sent with the code.
+
+Static inspection of the [public web client](https://mabanque.assets.fortuneo.fr/front-authentication/8953217d/assets/C8z624h3.js)
+showed the same operation reference in both steps. This establishes a
+request difference in the earlier probe. The cause of the bank's error
+remains unknown. See the [evidence and limits](../decisions/DEC-20261219-8c3a13-sign-in-sms.md).
+
+The probe assumes the original customer ID, authorization session and
+customer space apply to the second factor. HTTP 2xx, 302 and 303 verification responses
 must have exactly one `Location` header for the fixed landing page with
 one nonempty authorization code in the fragment. The client never follows
 that URL. For 2xx it also checks the body, allowing up to 64 KiB of empty
 content or a JSON object without error or challenge markers. No code is
 extracted from the body. A missing callback, conflicting markers or
-repeated challenge ends the attempt. There is no SMS handling during
-account reads.
+repeated challenge ends the attempt. Callback errors map to fixed local
+messages. Even an empty error field stops the probe. Arbitrary error
+descriptions are never printed. There is no SMS handling during account reads.
 
 ## Account reads
 
