@@ -3,7 +3,6 @@ mod auth;
 mod local;
 mod sms;
 
-use crate::Field;
 use hoardling::{Failure, cents};
 use reqwest::{
     blocking::{Client, RequestBuilder, Response},
@@ -13,6 +12,21 @@ use reqwest::{
 use serde_json::Value;
 use std::{io::Read, sync::Arc, time::Duration};
 use zeroize::Zeroizing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Field {
+    CustomerId,
+    Password,
+    ConfirmSms,
+    SmsCode,
+    Balance,
+}
+
+pub(super) fn send(request: RequestBuilder) -> Result<Response> {
+    request
+        .send()
+        .map_err(|_| "HTTPS request failed. Check connectivity and TLS. No automatic retry.")
+}
 
 type Result<T> = std::result::Result<T, Failure>;
 type Prompt<'a> = dyn FnMut(Field) -> Result<Zeroizing<String>> + 'a;

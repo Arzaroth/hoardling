@@ -3,6 +3,7 @@
 mod fortuneo;
 
 use console::Term;
+use fortuneo::{Field, send};
 use hoardling::Failure;
 use reqwest::blocking::{RequestBuilder, Response};
 use std::{
@@ -19,15 +20,6 @@ Attempt one private, direct sign-in and compare two current account reads.
 Customer ID and SMS code are visible while typing. Password and balance stay hidden.
 No browser. Confirm at most one sign-in SMS. No retries.";
 const TERMINAL: &str = "Use a private interactive terminal. No connection made.";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Field {
-    CustomerId,
-    Password,
-    ConfirmSms,
-    SmsCode,
-    Balance,
-}
 
 fn prompt(field: Field) -> Result<Zeroizing<String>, Failure> {
     let label = match field {
@@ -58,12 +50,6 @@ fn input(line: io::Result<String>) -> Result<Zeroizing<String>, Failure> {
         return Err("Cancelled.");
     }
     Ok(value)
-}
-
-fn send(request: RequestBuilder) -> Result<Response, Failure> {
-    request
-        .send()
-        .map_err(|_| "HTTPS request failed. Check connectivity and TLS. No automatic retry.")
 }
 
 fn live(
