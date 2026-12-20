@@ -1,5 +1,6 @@
 use super::{API, CHALLENGE, Result, Session};
 use hoardling::{Snapshot, cents};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
 use reqwest::header::HeaderValue;
 use scraper::{Html, Selector};
@@ -146,20 +147,28 @@ pub(super) enum HistoryFormat {
     Paged,
 }
 
+const ACCOUNT_ID_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
 impl HistoryFormat {
     fn url(self, id: &str) -> Url {
         let version = match self {
             Self::List => "v1",
             Self::Paged => "v2",
         };
+        let id = utf8_percent_encode(id, ACCOUNT_ID_ENCODE_SET);
         let mut url = Url::parse(API).unwrap();
-        url.path_segments_mut().unwrap().extend([
-            "fto-transaction-api",
-            version,
-            "accounts",
-            id,
-            "transactions",
-        ]);
+        url.set_path(&format!(
+            "/fto-transaction-api/{version}/accounts/{id}/transactions"
+        ));
         url.query_pairs_mut()
             .append_pair("transactionType", "CAV,PENDING")
             .append_pair("metadata", "true");
