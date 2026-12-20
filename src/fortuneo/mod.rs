@@ -33,7 +33,7 @@ const MAX_BODY: u64 = 4 * 1024 * 1024;
 
 struct Session<'a> {
     client: Client,
-    missing_route: bool,
+    retain_session: bool,
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
@@ -132,7 +132,7 @@ impl Session<'_> {
 
     fn dispatch(&mut self, request: RequestBuilder) -> Result<Response> {
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
-        self.missing_route = response.status() == 404 && !sca_header(&response);
+        self.retain_session = response.status() == 404 && !sca_header(&response);
         if !response.status().is_success() {
             eprintln!("Fortuneo HTTP status {}.", response.status().as_u16());
         }
@@ -233,7 +233,7 @@ fn run_session(
     .map_err(|_| "Cannot initialize HTTPS.")?;
     let mut session = Session {
         client,
-        missing_route: false,
+        retain_session: false,
         exchange: &mut exchange,
     };
     eprintln!("Checking Fortuneo site configuration.");
@@ -248,7 +248,7 @@ fn run_session(
     let history = session.history_format()?;
     let result = session.compare_reads(&key, history, verify, &mut prompt);
     if let Some(vault) = vault
-        && (result.is_ok() || session.missing_route)
+        && (result.is_ok() || session.retain_session)
     {
         vault.save(&cookies, signed_in)?;
     }
