@@ -14,7 +14,7 @@
 
 **Why** The customer sign-in can return a challenge before any message has been requested. Treating every 403 as a rejection prevents legitimate second-factor verification. Treating every challenge as permission to send a message would allow unintended deliveries.
 
-**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs#live`, `src/fortuneo/mod.rs#Session`, `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/sms.rs#verify_sign_in_sms`, `src/fortuneo/account.rs#read`, `probe`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
+**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/terminal.rs#live`, `src/fortuneo/mod.rs#Session`, `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/sms.rs#verify_sign_in_sms`, `src/fortuneo/account.rs#read`, `probe`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
 
 **Tests** `src/fortuneo/tests.rs` exercises the full synthetic session, including SMS, cancellation, ambiguity and denial. `tests/cli.rs` checks interactive-only input. `tests/account.rs` checks balance and history comparisons. `.repo/test` enforces 98% application line coverage.
 

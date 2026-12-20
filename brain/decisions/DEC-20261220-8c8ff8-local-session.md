@@ -12,7 +12,7 @@
 
 **Why** Testing the modern reader may take several launches. The original rule saved after agreement or a missing route. A subsequent run received history JSON but failed a local parser check. The maintainer requested retention after this failure because sign-in had succeeded. Keeping a short session available avoids repeating SMS verification while diagnosing the route.
 
-**Where** `Cargo.toml`, `Cargo.lock`, `src/main.rs#live`, `src/fortuneo/mod.rs#run_session`, `src/fortuneo/account.rs#read_json`, `src/fortuneo/local.rs#Vault`, `src/fortuneo/local.rs#Cookies`
+**Where** `Cargo.toml`, `Cargo.lock`, `src/terminal.rs#live`, `src/fortuneo/mod.rs#run_session`, `src/fortuneo/account.rs#read_json`, `src/fortuneo/local.rs#Vault`, `src/fortuneo/local.rs#Cookies`
 
 **Tests** `src/fortuneo/local.rs` exercises cookie scope, expiry, rotation, invalidation and locking. `src/fortuneo/tests.rs` exercises reuse in a child process with a distinct synthetic key, 404 handling, reuse across decoding errors, balance verification and rejection. `tests/cli.rs` checks flags and terminal requirements.
 

@@ -16,7 +16,13 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [x] Exercise a second provider offline with synthetic savings data.
 - [ ] Measure reauthentication requirements and distinguish repeatable access from cached results.
 
-## M2 - Phone feasibility
+## M2 - Account reads and phone feasibility
+
+- [x] Separate explicit sign-in, a single refresh and a timestamped in-memory reading.
+- [x] Test expiry, account isolation and incomplete refreshes offline.
+- [x] Build the Rust library for Android ARM64.
+- [ ] Build the Rust library with the iPhone SDK.
+- [ ] Connect a Flutter account screen to the engine with synthetic data.
 
 - [ ] Prove the direct read path on Android and iOS before choosing the permanent engine.
 - [ ] Test safe cancellation, expiry and device-local protection of any retained snapshot.

@@ -12,7 +12,7 @@
 
 **Why** Login methods, supported account types and session lifetimes differ. A provider for a savings account should be able to reuse the verification procedure without inheriting Fortuneo's SMS, EUR current-account query or cookie storage.
 
-**Where** `src/provider.rs#Provider`, `src/provider.rs#compare_reads`, `src/main.rs#execute`, `src/main.rs#live`, `src/lib.rs#Snapshot`, `src/fortuneo/mod.rs#Fortuneo`, `src/fortuneo/legacy.rs#from_page`, `brain/impact.json`
+**Where** `src/provider.rs#Provider`, `src/provider.rs#compare_reads`, `src/main.rs#execute`, `src/terminal.rs#live`, `src/lib.rs#Snapshot`, `src/fortuneo/mod.rs#Fortuneo`, `src/fortuneo/legacy.rs#from_page`, `brain/impact.json`
 
 **Tests** `src/provider_tests.rs` exercises a synthetic savings provider, session selection and account changes. `src/fortuneo/tests.rs` runs the real implementation with invented responses. `tests/cli.rs` checks the terminal boundary and arguments.
 

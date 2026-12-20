@@ -1,0 +1,69 @@
+# Reading an account
+
+Use `Provider::connect` on a worker thread. It may prompt and block on
+network I/O. Return a cancellation error from the input callback to stop.
+Fortuneo also treats empty input as cancellation. A successful connection
+holds the provider's session. No account data has been requested yet.
+
+| Call | Bank access | Result |
+| --- | --- | --- |
+| `refresh()` | One explicit read, possibly multiple pages | Complete reading or a typed error |
+| `cached()` | None | Last successful reading on this connection, if any |
+| `disconnect()` | None | Drops the local reader and cached data |
+
+A reading includes the time this process received it. That time says
+nothing about when the bank last updated its ledger. Show it alongside
+cached data, including after a failed refresh. Never update it on a cache hit.
+Disconnect ends local access. It does not revoke a remote session.
+
+## What is in a reading
+
+One connection covers one account. Its first successful refresh pins the
+account reference, product, currency code and scale. Never join references
+across connections. Amounts use signed integer minor units with the
+account's scale. Zero and duplicate entries are valid. A returned empty
+list and a missing list have different meanings. The latter fails the read.
+
+Fortuneo supplies one EUR current account. Transactions retain bank order
+and four optional dates. ISO values preserve the bank's representation.
+Numeric timestamps are Unix milliseconds. The label preference is display,
+simplified, then original. Pending activity may be included. The paged
+view is marked `CardsAndAtms`. Neither history view promises full coverage.
+The [probe](../features/session.md) still checks all supported labels
+and dates across two reads and rejects empty history.
+
+## Refresh failures
+
+- `Unavailable` leaves the reader available for a later explicit refresh.
+  Fortuneo uses it for a read-stage 404 without a challenge or a local
+  decoding failure on a checked JSON response.
+- `SignInRequired` means the reader cannot continue. This includes expiry,
+  refusal and verification requests. Never start a new login automatically.
+- `AccountChanged` stops the reader before publishing mismatched data.
+- `Stopped` ends the reader on other failures, such as a transport error.
+
+In each case the last good reading keeps its timestamp. A new connection
+starts empty. No balance, transaction, password or SMS code goes to disk.
+
+The Fortuneo reader uses a new in-memory HTTP client. It checks a fixed
+five-minute limit before each read request. Either elapsed time or a
+backward wall clock can stop it. A response already in flight can finish.
+Refresh cannot invoke the sign-in callback. The reader never touches the
+probe's saved cookies. See [mobile authentication](fortuneo-mobile.md)
+for the current limits.
+
+## Verification
+
+The Rust library built for `aarch64-linux-android` with NDK 28.2 and
+the API 28 Clang toolchain. This checks compilation only. On the Linux
+host the iOS dependency build requires Apple's SDK tools. Neither phone
+runtime has been tested. Application storage, biometric unlock and the
+Flutter bridge remain future work.
+
+## Sources
+
+[Provider](../../src/provider.rs), [connection and data model](../../src/engine.rs),
+[Fortuneo session](../../src/fortuneo/mod.rs), [mapping](../../src/fortuneo/account.rs),
+[identity tests](../../tests/engine.rs), [Fortuneo tests](../../src/fortuneo/tests.rs),
+[synthetic savings](../../src/provider_tests.rs) and
+[design decision](../decisions/DEC-20261220-50ac20-read-engine.md).

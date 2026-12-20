@@ -55,6 +55,23 @@ connects the screens to the following behavior.
   Its presence is evidence of a possible way to study screens without
   a bank account. Availability on this emulator was never tested.
 
+## Assessment for Hoardling
+
+Fortuneo's [mobile terms](https://www.fortuneo.fr/mentions-legales-avertissement-legal)
+describe biometric sign-in for its own application and reserve the option
+to require a password again. Its [strong authentication guide](https://www.fortuneo.fr/securite/proteger-operations-et-donnees/double-securite)
+says the bank requests strong authentication at least every 90 days on
+sign-in. That frequency gives no guaranteed session lifetime. The separate
+[third-party account access terms, article 8](https://www.fortuneo.fr/datas/files/fortuneo_cg.pdf#page=20)
+describe registered or approved providers.
+
+The reviewed sources give no procedure for enrolling Hoardling as an
+independent biometric client. Keep web sign-in explicit. On expiry the
+[engine](read-engine.md) stops requests and lets the caller distinguish
+the last successful reading from a new bank read. No mobile enrollment or
+biometric authorization is implemented. Revisit this finding if Fortuneo
+documents an independent enrollment path.
+
 ## Unknowns
 
 Static inspection cannot establish which bank requests follow a biometric

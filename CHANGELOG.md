@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a Rust account feed with explicit sign-in, prompt-free refresh and a timestamped in-memory cache.
+- Isolated Linux keyring support so the library also builds for Android ARM64.
+
 - Fixed the destination for both current account reads to use the account-list GraphQL service.
 - Replaced legacy HTML and portal reads with the modern current account list and both transaction formats.
 - Compare up to 16 pages per read when the paged card and ATM view is selected. Stop on unfinished history.

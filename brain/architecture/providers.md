@@ -1,8 +1,8 @@
 # Adding a bank provider
 
-A provider owns one bank integration. The current public interface serves
-the read-only probe. It returns a count after comparing two snapshots.
-It does not yet expose a transaction feed for a mobile UI.
+A provider owns one bank integration. The [read engine](read-engine.md)
+returns one account and its activity to the caller. The separate probe
+returns a count after comparing two snapshots.
 
 ## Implement a provider
 
@@ -15,13 +15,17 @@ It does not yet expose a transaction feed for a mobile UI.
 3. If the provider supports session reuse, give it an isolated keyring
    namespace and a local-only forget function. Otherwise leave `forget`
    empty. The CLI rejects unsupported reuse before asking for input.
-4. Select one account unambiguously, pin its currency and convert amounts
+4. Implement `connect` for the application. Finish authentication before
+   returning a connection. Map a single read to the shared account model
+   with explicit currency, scale and coverage. Check the pinned reference
+   before requesting history. Keep refresh free of input prompts.
+5. For the probe, select one account unambiguously, pin its currency and convert amounts
    to exact minor units. Keep the provider's row type orderable. Call
    `compare_reads` with a reader and an optional expected balance callback.
    Check the previous account before fetching the second history. Fail
    incomplete pages and unsupported rows. Never discard unknown rows to
    make a comparison pass.
-5. The snapshot comparison ignores ordering and preserves duplicates.
+6. The snapshot comparison ignores ordering and preserves duplicates.
    Keep comparisons within a provider. A future multi-account store will
    need provider, connection and account identifiers plus currency and
    scale. Local biometric unlock and bank authorization need separate

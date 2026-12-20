@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
 
-A local Rust experiment for comparing read-only bank data. Fortuneo
+A local, read-only Rust banking library and terminal probe. Fortuneo
 is the first live [provider](brain/architecture/providers.md).
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
@@ -14,6 +14,14 @@ Fortuneo provider uses the customer website’s protocol. Fortuneo may change it
 additional verification or reject the session. This project has no
 established personal API entitlement. The [web client review](brain/architecture/fortuneo-web.md)
 describes the differences between the current interfaces and this probe.
+
+## Application library
+
+The [read engine](brain/architecture/read-engine.md) exposes a single
+account, balance and transactions. Sign-in is explicit. Refresh uses the
+active session without prompting. The last successful reading stays in
+memory until disconnect or drop. The library has synthetic tests and an
+Android ARM64 build. A mobile UI and durable storage are still pending.
 
 ## Private trial
 

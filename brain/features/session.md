@@ -1,5 +1,8 @@
 # Interpreting results
 
+The rules below apply to the CLI. The [library](../architecture/read-engine.md)
+separates sign-in and single reads and keeps a timestamped result in memory.
+
 The CLI lists registered providers with `./probe --help`. A live run
 selects one provider by ID. The following sign-in prompts and session
 limits apply to Fortuneo. Other providers can request different input
@@ -125,6 +128,6 @@ option only on a trusted machine.
 
 ## Sources
 
-[Terminal](../../src/main.rs), [callback](../../src/fortuneo/auth.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
+[Terminal](../../src/terminal.rs), [CLI](../../src/main.rs), [callback](../../src/fortuneo/auth.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
 [local session](../../src/fortuneo/local.rs), [account data](../../src/fortuneo/account.rs), [synthetic sessions](../../src/fortuneo/tests.rs)
 and [CLI tests](../../tests/cli.rs).

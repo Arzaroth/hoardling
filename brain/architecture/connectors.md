@@ -19,6 +19,14 @@ The [web client review](fortuneo-web.md) compares the full read-only flow
 against published scripts. It documents the interface split after sign-in.
 The tests use invented session data.
 
+## Library and terminal
+
+The [read engine](read-engine.md) and terminal probe share the same
+sign-in, current account and history parsers. Both require a EUR balance
+and reject a conflicting transaction currency. The library accepts an
+empty list and reads once per refresh. The rest of this page describes
+the terminal probe and its separate Linux keyring option.
+
 ## Session boundary
 
 The CLI permits one interactive sign-in. It requests the public site
@@ -134,7 +142,7 @@ No background process runs.
 
 ## Sources
 
-[Launcher](../../probe), [terminal boundary](../../src/main.rs),
+[Launcher](../../probe), [terminal boundary](../../src/terminal.rs),
 [session](../../src/fortuneo/mod.rs), [keyring](../../src/fortuneo/local.rs), [sign-in](../../src/fortuneo/auth.rs),
 [SMS verification](../../src/fortuneo/sms.rs),
 [read operations](../../src/fortuneo/account.rs) and
