@@ -6,15 +6,19 @@ use url::form_urlencoded;
 
 const ENV: &str = r#"{"apigeeUrl":"https://api.fortuneo.fr/","apigeeApiKey":"fixture"}"#;
 const RETURN: &str = "https://mabanque.fortuneo.fr/mon-espace";
-const DETAIL: &str = "/fr/prive/mes-comptes/compte-courant/consulter-situation/consulter-solde.jsp";
-const PORTAL: &str = "/oauth/portal-sso";
-const SUMMARY: &str = r#"<div class="compte"><ul><li>
-<a id="historique">No link</a>
-<a id="historique" href="/autre.jsp">Other</a>
-<a id="consulter_solde_1" href="/fr/prive/mes-comptes/compte-courant/consulter-situation/consulter-solde.jsp?index=2&amp;section=active">Balance</a>
-</li></ul></div>"#;
-const ACCOUNT: &str = "<script>const item = {accountId: 'item-3'};</script>";
-const BALANCE: &str = r#"{"currency":"EUR","balances":[{"amount":{"value":"-12.40"}}]}"#;
+const FORMAT: usize = 4;
+const FIRST_ACCOUNT: usize = 5;
+const FIRST_HISTORY: usize = 6;
+const SECOND_ACCOUNT: usize = 7;
+const SECOND_HISTORY: usize = 8;
+const ACCOUNT: &str = r#"{"id":"item-3","balance":{"amount":"-12.40","currency":"EUR"}}"#;
+
+fn equipment(accounts: &str) -> Response {
+    body(format!(
+        r#"{{"data":{{"equipment":{{"banking":{{"current":{{"accounts":[{accounts}]}}}}}}}}}}"#
+    ))
+}
+
 const ROW: &str = r#"{"transactionDate":"2026-03-16","bookingDate":"2026-03-17","valueDate":"2026-03-18","label":{"originalLabel":"Market"},"amount":{"value":"-9.60"}}"#;
 const PENDING: &str =
     r#"{"transactionDate":"2026-03-21","label":{"simplifiedLabel":"Order"},"amount":{"value":0}}"#;
@@ -45,21 +49,14 @@ fn replies() -> Vec<Response> {
         body(ENV),
         redirect(&format!("{RETURN}#session_id=test%2B1")),
         redirect(&format!("{RETURN}#code=T%3D%2B")),
-        body(r#"{"access_token":"sample"}"#),
-        body(""),
+        body(r#"{"firstAccess":"false","redirection":false}"#),
+        body(r#"{"enabled":false}"#),
     ];
     for rows in [
         format!("[{ROW},{ROW},{PENDING}]"),
         format!("[{PENDING},{ROW},{ROW}]"),
     ] {
-        replies.extend([
-            body(SUMMARY),
-            body(ACCOUNT),
-            body(""),
-            body(BALANCE),
-            body(""),
-            body(rows),
-        ]);
+        replies.extend([equipment(ACCOUNT), body(rows)]);
     }
     replies
 }
@@ -108,15 +105,18 @@ fn single_interactive_session() {
                     );
                     (API, "/oauth-pkce/token")
                 }
-                4 => (SITE, "/checkacces"),
-                5 | 11 => (SITE, "/fr/prive/default.jsp"),
-                6 | 12 => {
-                    assert_eq!(query["section"], "active");
-                    (SITE, DETAIL)
+                FORMAT => (API, "/flag-bff/flags/RESTIT_SOLDE_DISTRI"),
+                FIRST_ACCOUNT | SECOND_ACCOUNT => {
+                    let query: Value = serde_json::from_slice(data).unwrap();
+                    assert_eq!(query["operationName"], "Equipment");
+                    assert_eq!(
+                        query["query"],
+                        "query Equipment { equipment { banking { current { accounts { id balance { amount currency } } } } } }"
+                    );
+                    assert_eq!(query["variables"], serde_json::json!({}));
+                    (API, "/front-bff-api/graphql")
                 }
-                7 | 9 | 13 | 15 => (SITE, PORTAL),
-                8 | 14 => (API, "/account-api/v2/accounts/item-3"),
-                10 | 16 => {
+                FIRST_HISTORY | SECOND_HISTORY => {
                     assert_eq!(query["transactionType"], "CAV,PENDING");
                     assert_eq!(query["metadata"], "true");
                     (API, "/fto-transaction-api/v1/accounts/item-3/transactions")
@@ -128,7 +128,7 @@ fn single_interactive_session() {
             assert_eq!(request.headers()["referer"], format!("{SITE}/"));
             assert_eq!(
                 request.method(),
-                if (2..=4).contains(&step) {
+                if matches!(step, 2 | 3 | FIRST_ACCOUNT | SECOND_ACCOUNT) {
                     "POST"
                 } else {
                     "GET"
@@ -136,7 +136,7 @@ fn single_interactive_session() {
             );
             assert_eq!(
                 request.headers().contains_key("apikey"),
-                path == PORTAL || (step >= 5 && origin == API)
+                step >= FIRST_ACCOUNT
             );
             if step != 2 {
                 assert!(!fields.contains_key("password"));
@@ -146,7 +146,7 @@ fn single_interactive_session() {
         },
     );
     assert_eq!(result, Ok(()));
-    assert_eq!(step, 17);
+    assert_eq!(step, SECOND_HISTORY + 1);
     assert!(asks.next().is_none());
 }
 
@@ -196,15 +196,22 @@ fn stop_on_protocol_changes() {
         stop(1, redirect(url));
     }
     stop(2, status(200));
+    assert!(stop(3, body(r#"{"redirection":true}"#)).contains("legacy"));
+    assert_eq!(stop(3, body(r#"{"redirection":"unknown"}"#)), UNEXPECTED);
+    stop(FORMAT, body(r#"{"enabled":"false"}"#));
+    stop(FIRST_ACCOUNT, body(r#"{"hasNext":true}"#));
     stop(3, body(r#"{"error":"rejected"}"#));
-    stop(4, redirect("https://example.invalid/"));
+    stop(FORMAT, redirect("https://example.invalid/"));
     assert_eq!(stop(3, body(r#"{"challenge":"required"}"#)), CHALLENGE);
-    assert_eq!(stop(4, body(r#"{"scaRequired":true}"#)), CHALLENGE);
+    assert_eq!(stop(FORMAT, body(r#"{"scaRequired":true}"#)), CHALLENGE);
     assert_eq!(
-        stop(7, body("<form><input type=password></form>")),
+        stop(SECOND_ACCOUNT, body("<form><input type=password></form>")),
         CHALLENGE
     );
-    assert_eq!(stop(7, body(r#"{"error":"rejected"}"#)), DENIED);
+    assert_eq!(
+        stop(SECOND_ACCOUNT, body(r#"{"error":"rejected"}"#)),
+        DENIED
+    );
     stop(
         1,
         http::Response::builder()
@@ -220,7 +227,7 @@ fn stop_on_protocol_changes() {
         .unwrap();
     assert_eq!(stop(2, sca.into()), CHALLENGE);
     assert_eq!(
-        stop(5, body("<div id=div_secu_forte_otp></div>")),
+        stop(FIRST_ACCOUNT, body("<div id=div_secu_forte_otp></div>")),
         CHALLENGE
     );
 }
@@ -337,35 +344,35 @@ fn pending_verification_cannot_authorize_a_session() {
 
 #[test]
 fn reject_ambiguous_accounts_and_financial_data() {
-    for page in [
-        body(vec![0xe9]),
-        body(SUMMARY.repeat(2)),
-        body(SUMMARY.replace(DETAIL, &format!("https://example.invalid{DETAIL}"))),
-        body(SUMMARY.replace("compte\"", "compte selected\"")),
+    for response in [
+        body(b"<html>\xe9</html>".to_vec()),
+        equipment(""),
+        equipment(&format!("{ACCOUNT},{ACCOUNT}")),
+        equipment(&ACCOUNT.replace("item-3", "..")),
+        equipment(&ACCOUNT.replace("item-3", "a/b")),
+        equipment(&ACCOUNT.replace("EUR", "GBP")),
+        equipment(r#"{"id":"item-3"}"#),
+        equipment(r#"{"id":"item-3","balance":{"currency":"EUR"}}"#),
     ] {
-        stop(5, page);
+        stop(FIRST_ACCOUNT, response);
     }
-    stop(6, body(ACCOUNT.replace("item-3", "..")));
-    stop(
-        6,
-        body(format!("{ACCOUNT}{}", ACCOUNT.replace("item-3", "item-4"))),
-    );
-    stop(8, body(BALANCE.replace("EUR", "GBP")));
-    stop(8, body(r#"{"currency":"EUR"}"#));
     for rows in [
         "[]",
         "{}",
         r#"[{"label":{"originalLabel":"No dates"}}]"#,
         "[{}]",
     ] {
-        stop(10, body(rows));
+        stop(FIRST_HISTORY, body(rows));
     }
     stop(
-        10,
+        FIRST_HISTORY,
         body(format!("[{}]", ROW.replace("2026-03-17", "invalid"))),
     );
-    stop(16, body(format!("[{ROW},{PENDING}]")));
-    stop(12, body(ACCOUNT.replace("item-3", "item-4")));
+    stop(SECOND_HISTORY, body(format!("[{ROW},{PENDING}]")));
+    stop(
+        SECOND_ACCOUNT,
+        equipment(&ACCOUNT.replace("item-3", "item-4")),
+    );
 }
 
 #[test]
@@ -383,7 +390,7 @@ fn cancellation_and_balance_mismatch_stop_early() {
         },
     );
     assert!(check.unwrap_err().starts_with("Balance differs"));
-    assert_eq!(calls, 11);
+    assert_eq!(calls, SECOND_ACCOUNT);
     let mut scenario = replies().into_iter();
     run(
         false,
@@ -391,7 +398,7 @@ fn cancellation_and_balance_mismatch_stop_early() {
         |_| Ok(scenario.next().unwrap()),
     )
     .unwrap_err();
-    assert_eq!(scenario.len(), 15);
+    assert_eq!(scenario.len(), SECOND_HISTORY - 1);
     assert!(crate::send(Client::new().get("invalid url")).is_err());
 }
 
@@ -529,6 +536,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
             "synthetic-private-grant",
             "synthetic-passphrase",
             "synthetic-operation",
+            "synthetic-cursor",
             "synthetic-destination",
             "004290",
             "001234",
@@ -548,10 +556,12 @@ fn compare_all_dates_amounts_and_multiplicities() {
         ROW.replace("Market", "Other"),
         ROW.replace("-9.60", "-9.61"),
     ] {
-        assert!(stop(16, body(format!("[{ROW},{changed},{PENDING}]"))).contains("changed"));
+        assert!(
+            stop(SECOND_HISTORY, body(format!("[{ROW},{changed},{PENDING}]"))).contains("changed")
+        );
     }
     let mut scenario = replies();
-    scenario[14] = body(BALANCE.replace("-12.40", "-12.41"));
+    scenario[SECOND_ACCOUNT] = equipment(&ACCOUNT.replace("-12.40", "-12.41"));
     let mut scenario = scenario.into_iter();
     assert!(
         run(
@@ -600,6 +610,21 @@ fn interactive_sms_session() {
 fn complete_sms_session(grant: Response, operation: &str) {
     let mut responses = replies();
     responses[2] = grant;
+    responses[FORMAT] = body(r#"{"enabled":true}"#);
+    responses[FIRST_HISTORY] = body(format!(
+        r#"{{"transactions":[{ROW}],"nextCursor":"synthetic-cursor+&="}}"#
+    ));
+    responses[SECOND_HISTORY] = body(format!(
+        r#"{{"transactions":[{PENDING},{ROW}],"nextCursor":42}}"#
+    ));
+    responses.insert(
+        SECOND_HISTORY + 1,
+        body(format!(r#"{{"transactions":[{ROW}],"nextCursor":null}}"#)),
+    );
+    responses.insert(
+        FIRST_HISTORY + 1,
+        body(format!(r#"{{"transactions":[{ROW},{PENDING}]}}"#)),
+    );
     let challenge = SIGN_IN_PROMPT.replace("synthetic-operation", operation);
     responses.insert(2, sms_challenge(&challenge));
     responses.insert(3, body(r#"{"success":true}"#));
@@ -679,6 +704,25 @@ fn complete_sms_session(grant: Response, operation: &str) {
                     );
                 }
                 5 => assert_eq!(fields["code"], "T=+"),
+                8 | 9 | 11 | 12 => {
+                    let url = request.url();
+                    assert_eq!(url.origin().ascii_serialization(), API);
+                    assert_eq!(
+                        url.path(),
+                        "/fto-transaction-api/v2/accounts/item-3/transactions"
+                    );
+                    assert_eq!(request.method(), "GET");
+                    assert_eq!(request.headers()["apikey"], "fixture");
+                    let query = url.query_pairs().collect::<BTreeMap<_, _>>();
+                    assert_eq!(query["transactionType"], "CAV,PENDING");
+                    assert_eq!(query["breakDownLevel"], "TRANSACTIONS");
+                    let cursor = match step {
+                        9 => Some("synthetic-cursor+&="),
+                        12 => Some("42"),
+                        _ => None,
+                    };
+                    assert_eq!(query.get("nextCursor").map(|v| v.as_ref()), cursor);
+                }
                 _ => assert!(!fields.contains_key("password")),
             }
             step += 1;
@@ -686,7 +730,7 @@ fn complete_sms_session(grant: Response, operation: &str) {
         },
     );
     assert_eq!(result, Ok(3));
-    assert_eq!(step, 19);
+    assert_eq!(step, 13);
     assert_eq!(replies.len(), 0);
     assert_eq!(answers.len(), 0);
 }
@@ -752,7 +796,16 @@ fn only_one_unambiguous_sign_in_destination_can_be_used() {
     ] {
         stop(2, sms_challenge(&data));
     }
-    for stage in [0, 1, 3, 4, 5, 7, 10] {
+    for stage in [
+        0,
+        1,
+        3,
+        FORMAT,
+        FIRST_ACCOUNT,
+        FIRST_HISTORY,
+        SECOND_ACCOUNT,
+        SECOND_HISTORY,
+    ] {
         assert_eq!(stop(stage, sms_challenge(SIGN_IN_PROMPT)), SCA_SMS);
     }
 }
@@ -896,7 +949,7 @@ fn setup_or_incomplete_responses_stop_before_another_request() {
     for reply in ["{}", "null", r#"{"firstAccess":0}"#, r#"{"success":false}"#] {
         stop(3, body(reply));
     }
-    for stage in [4, 7, 9] {
+    for stage in [FORMAT, FIRST_ACCOUNT, FIRST_HISTORY] {
         for reply in [
             "unrecognized",
             r#"{"success":false}"#,
@@ -905,7 +958,11 @@ fn setup_or_incomplete_responses_stop_before_another_request() {
             stop(stage, body(reply));
         }
     }
-    for (stage, data) in [(3, r#"{"firstAccess":false}"#), (8, BALANCE), (10, "[]")] {
+    for (stage, data) in [
+        (3, r#"{"firstAccess":false}"#),
+        (FIRST_ACCOUNT, ACCOUNT),
+        (FIRST_HISTORY, "[]"),
+    ] {
         let partial = http::Response::builder().status(206).body(data).unwrap();
         assert_eq!(stop(stage, partial.into()), UNEXPECTED);
     }
@@ -913,17 +970,11 @@ fn setup_or_incomplete_responses_stop_before_another_request() {
 
 #[test]
 fn history_and_balance_ambiguity_stop_the_read() {
-    for balances in ["[]", r#"[{"amount":{"value":15}},{"amount":{"value":18}}]"#] {
-        assert!(
-            stop(
-                8,
-                body(format!(r#"{{"currency":"EUR","balances":{balances}}}"#))
-            )
-            .contains("exactly one")
-        );
+    for accounts in ["".to_owned(), format!("{ACCOUNT},{ACCOUNT}")] {
+        assert!(stop(FIRST_ACCOUNT, equipment(&accounts)).contains("exactly one"));
     }
     let partial = format!(r#"{{"transactions":[{ROW}],"nextCursor":"synthetic private detail"}}"#);
-    for stage in [10, 16] {
+    for stage in [FIRST_HISTORY, SECOND_HISTORY] {
         assert!(stop(stage, body(partial.clone())).contains("partial page"));
     }
     for reply in [
@@ -932,15 +983,14 @@ fn history_and_balance_ambiguity_stop_the_read() {
         format!(r#"{{"transactions":[{ROW}],"errors":["synthetic private detail"]}}"#),
         format!(r#"{{"transactions":[{ROW}],"challenge":"pending"}}"#),
     ] {
-        stop(10, body(reply));
+        stop(FIRST_HISTORY, body(reply));
     }
 }
 
 fn compare_history(first: String, second: String) -> Result<usize> {
     let mut scenario = replies();
-    scenario[3] = body(r#"{"firstAccess":"false","redirection":true}"#);
-    scenario[10] = body(first);
-    scenario[16] = body(second);
+    scenario[FIRST_HISTORY] = body(first);
+    scenario[SECOND_HISTORY] = body(second);
     let mut responses = scenario.into_iter();
     let result = run(
         false,

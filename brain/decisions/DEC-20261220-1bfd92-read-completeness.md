@@ -2,7 +2,7 @@
 
 **Kind** Rule
 
-**Status** active
+**Status** superseded
 
 **Who** The maintainer requested an end-to-end web client review. The implementer chose the stopping conditions and comparison fields.
 

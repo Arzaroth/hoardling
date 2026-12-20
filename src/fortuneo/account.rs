@@ -1,17 +1,18 @@
-use super::{API, CHALLENGE, Result, SITE, Session};
+use super::{API, CHALLENGE, Result, Session};
 use hoardling::{Snapshot, cents};
 use regex::Regex;
 use reqwest::header::HeaderValue;
 use scraper::{Html, Selector};
-use serde_json::Value;
-use std::sync::LazyLock;
+use serde_json::{Value, json};
+use std::{collections::HashSet, sync::LazyLock};
 use url::Url;
 
-const OVERVIEW: &str = "/fr/prive/default.jsp?ANav=1";
-const CURRENT: &str =
-    "/fr/prive/mes-comptes/compte-courant/consulter-situation/consulter-solde.jsp";
-const SELECTION: &str = "Expected exactly one current account with a balance link.";
-const ID: &str = "Could not identify one account on the balance page.";
+const EQUIPMENT: &str = "query Equipment { equipment { banking { current { accounts { id balance { amount currency } } } } } }";
+const SELECTION: &str = "Expected exactly one current account in the modern account list.";
+const ID: &str = "Missing or invalid current account identifier.";
+const PARTIAL: &str = "Fortuneo returned incomplete account information. No comparison made.";
+const CONTINUATION: &str = "Cannot compare a partial page of transaction history.";
+const MAX_PAGES: usize = 16;
 const BALANCE: &str = "No recognized EUR balance.";
 const HISTORY: &str = "Unrecognized transaction response. No comparison made.";
 const MONEY: &str = "Missing or invalid amount.";
@@ -42,23 +43,6 @@ fn date(field: &Value) -> Result<Option<String>> {
         Value::String(s) if ISO.is_match(s) => Ok(Some(s.clone())),
         _ => Err(HISTORY),
     }
-}
-
-fn payments(body: &Value) -> Result<Vec<Payment>> {
-    let list = match body {
-        Value::Array(rows) => rows,
-        Value::Object(_) => {
-            let rows = body["transactions"].as_array().ok_or(HISTORY)?;
-            if !body["nextCursor"].is_null() {
-                return Err(
-                    "Fortuneo returned a history continuation. Cannot compare a partial page.",
-                );
-            }
-            rows
-        }
-        _ => return Err(HISTORY),
-    };
-    payment_rows(list)
 }
 
 fn payment_rows(list: &[Value]) -> Result<Vec<Payment>> {
@@ -127,97 +111,141 @@ pub(super) fn page(bytes: &[u8]) -> Result<Html> {
     Ok(html)
 }
 
-fn current_account(page: &Html) -> Result<Url> {
-    let accounts = selector("div.compte:not(.aut):not(.gdc):not(.selected)");
-    let links = selector("ul li a[id*=consulter_solde], ul li a[id*=historique]");
-    let base = Url::parse(&format!("{SITE}{OVERVIEW}")).unwrap();
-    let mut current = None;
-    for group in page.select(&accounts) {
-        for link in group.select(&links) {
-            let Some(href) = link.attr("href") else {
-                continue;
-            };
-            let url = base.join(href).map_err(|_| SELECTION)?;
-            if url.path() != CURRENT {
-                continue;
-            }
-            if url.origin() != base.origin()
-                || !url.username().is_empty()
-                || url.password().is_some()
-                || current.is_some()
-            {
-                return Err(SELECTION);
-            }
-            current = Some(url);
-        }
+fn current_account(body: &Value) -> Result<(&str, i64)> {
+    if body.get("hasNext").is_some_and(|flag| flag != false)
+        || body.get("incremental").is_some()
+        || body.get("pending").is_some()
+    {
+        return Err(PARTIAL);
     }
-    current.ok_or(SELECTION)
+    let accounts = body["data"]["equipment"]["banking"]["current"]["accounts"]
+        .as_array()
+        .ok_or(SELECTION)?;
+    let [account] = accounts.as_slice() else {
+        return Err(SELECTION);
+    };
+    let id = account["id"].as_str().ok_or(ID)?;
+    if id.is_empty()
+        || id.len() > 512
+        || matches!(id, "." | "..")
+        || !id.bytes().all(|c| c.is_ascii_graphic())
+        || id.contains(['/', '\\', '%', '?', '#'])
+    {
+        return Err(ID);
+    }
+    let balance = &account["balance"];
+    if balance["currency"] != "EUR" {
+        return Err(BALANCE);
+    }
+    Ok((id, amount(&balance["amount"])?))
 }
 
-fn account_id(page: &Html) -> Result<String> {
-    static HANDLE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?m)(?:^|[,{ \t])['"]?accountId['"]?\s*:\s*['"]([^'"\s/]{1,512})['"]"#)
-            .unwrap()
-    });
-    let mut found = None;
-    for script in page.select(&selector("script")) {
-        for part in script.text() {
-            for capture in HANDLE.captures_iter(part) {
-                let id = &capture[1];
-                if matches!(id, "." | "..") || found.as_deref().is_some_and(|other| other != id) {
-                    return Err(ID);
-                }
-                found = Some(id.to_owned());
-            }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum HistoryFormat {
+    List,
+    Paged,
+}
+
+impl HistoryFormat {
+    fn url(self, id: &str) -> Url {
+        let version = match self {
+            Self::List => "v1",
+            Self::Paged => "v2",
+        };
+        let mut url = Url::parse(API).unwrap();
+        url.path_segments_mut().unwrap().extend([
+            "fto-transaction-api",
+            version,
+            "accounts",
+            id,
+            "transactions",
+        ]);
+        url.query_pairs_mut()
+            .append_pair("transactionType", "CAV,PENDING")
+            .append_pair("metadata", "true");
+        if self == Self::Paged {
+            url.query_pairs_mut()
+                .append_pair("breakDownLevel", "TRANSACTIONS")
+                .append_pair("state", "INITIATED,RESERVED,PENDING,PREBOOKED,BOOKED")
+                .append_pair(
+                    "expands",
+                    concat!(
+                        "BOOKED_TRANSACTION,LABELS,MERCHANT_METADATA,MARKETING_METADATA,",
+                        "PRODUCT_CONTEXT,SCHEDULED_TRANSACTION,INITIATED_TRANSACTION",
+                    ),
+                )
+                .append_pair("family", "CARD_PAYMENT_IMM,CARD_REFUND_IMM,ATM_WITHDRAWAL");
         }
+        url
     }
-    found.ok_or(ID)
 }
 
 impl Session<'_> {
-    fn resource(&mut self, key: &HeaderValue, url: Url) -> Result<Value> {
-        self.synchronize(
+    pub(super) fn history_format(&mut self) -> Result<HistoryFormat> {
+        let reply = self.json(
             self.client
-                .get(format!("{SITE}/oauth/portal-sso"))
-                .header("apikey", key),
+                .get(format!("{API}/flag-bff/flags/RESTIT_SOLDE_DISTRI")),
         )?;
-        self.json(self.client.get(url).header("apikey", key))
+        match reply["enabled"].as_bool() {
+            Some(true) => Ok(HistoryFormat::Paged),
+            Some(false) => Ok(HistoryFormat::List),
+            None => Err("Fortuneo did not specify a supported history format."),
+        }
+    }
+
+    fn payments(
+        &mut self,
+        key: &HeaderValue,
+        id: &str,
+        format: HistoryFormat,
+    ) -> Result<Vec<Payment>> {
+        let base = format.url(id);
+        let mut url = base.clone();
+        let mut seen = HashSet::new();
+        let mut rows = Vec::new();
+        for _ in 0..MAX_PAGES {
+            let body = self.json(self.client.get(url).header("apikey", key))?;
+            let list = match (&body, format) {
+                (Value::Array(list), HistoryFormat::List) => list,
+                _ => body["transactions"].as_array().ok_or(HISTORY)?,
+            };
+            rows.extend(payment_rows(list)?);
+            let cursor = match &body["nextCursor"] {
+                Value::Null => return Ok(rows),
+                Value::String(value) if !value.trim().is_empty() && value.len() <= 2048 => {
+                    value.clone()
+                }
+                Value::Number(n) if n.is_u64() => n.to_string(),
+                _ => return Err(CONTINUATION),
+            };
+            if format != HistoryFormat::Paged || list.is_empty() || !seen.insert(cursor.clone()) {
+                return Err(CONTINUATION);
+            }
+            url = base.clone();
+            url.query_pairs_mut().append_pair("nextCursor", &cursor);
+        }
+        Err("History page limit reached. No comparison made.")
     }
 
     pub(super) fn read(
         &mut self,
         key: &HeaderValue,
+        format: HistoryFormat,
         previous: Option<&Snapshot<Payment>>,
     ) -> Result<Snapshot<Payment>> {
-        let overview = self.body(self.client.get(format!("{SITE}{OVERVIEW}")))?;
-        let url = current_account(&page(&overview)?)?;
-        let detail = self.body(self.client.get(url))?;
-        let id = account_id(&page(&detail)?)?;
+        eprintln!("Reading the current account and balance.");
+        let request = self
+            .client
+            .post(format!("{API}/front-bff-api/graphql"))
+            .header("apikey", key)
+            .json(&json!({"operationName":"Equipment", "variables":{}, "query":EQUIPMENT}));
+        let body = self.json(request)?;
+        let (id, balance) = current_account(&body)?;
         if let Some(first) = previous {
-            first.check_account(&id)?;
+            first.check_account(id)?;
         }
-        let mut account = Url::parse(&format!("{API}/account-api/v2/accounts")).unwrap();
-        account.path_segments_mut().unwrap().push(&id);
-        eprintln!("Checking account balance.");
-        let body = self.resource(key, account)?;
-        if body["currency"] != "EUR" {
-            return Err(BALANCE);
-        }
-        let [entry] = body["balances"].as_array().ok_or(BALANCE)?.as_slice() else {
-            return Err("Expected exactly one current account balance. Comparison stopped.");
-        };
-        let balance = amount(&entry["amount"]["value"])?;
         eprintln!("Reading transaction history.");
-        let mut history = Url::parse(&format!("{API}/fto-transaction-api/v1/accounts")).unwrap();
-        history
-            .path_segments_mut()
-            .unwrap()
-            .extend([id.as_str(), "transactions"]);
-        history
-            .query_pairs_mut()
-            .append_pair("transactionType", "CAV,PENDING")
-            .append_pair("metadata", "true");
-        let rows = payments(&self.resource(key, history)?)?;
-        Snapshot::new(id, balance, rows)
+        let rows = self.payments(key, id, format)?;
+        Snapshot::new(id.to_owned(), balance, rows)
     }
 }

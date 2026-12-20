@@ -160,26 +160,14 @@ impl Session<'_> {
 
     fn json(&mut self, request: RequestBuilder) -> Result<Value> {
         let data = self.body(request)?;
+        if data.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'<') {
+            account::page(&data)?;
+            return Err("Fortuneo returned a web page where JSON was expected. Stopped.");
+        }
         let value: Value =
             serde_json::from_slice(&data).map_err(|_| "Expected a JSON response from Fortuneo.")?;
         check_result(&value)?;
         Ok(value)
-    }
-
-    fn synchronize(&mut self, request: RequestBuilder) -> Result<()> {
-        let data = self.body(request)?;
-        match data.iter().find(|c| !c.is_ascii_whitespace()) {
-            Some(b'<') => {
-                account::page(&data)?;
-            }
-            Some(b'{') => {
-                let value = serde_json::from_slice(&data).map_err(|_| UNEXPECTED)?;
-                check_result(&value)?;
-            }
-            None => (),
-            _ => return Err(UNEXPECTED),
-        }
-        Ok(())
     }
 
     fn configuration(&mut self) -> Result<HeaderValue> {
@@ -219,13 +207,17 @@ pub(super) fn run(
     eprintln!("Checking Fortuneo site configuration.");
     let key = session.configuration()?;
     session.sign_in(&key, &mut prompt)?;
-    eprintln!("Reading current account.");
-    let first = session.read(&key, None)?;
+    eprintln!("Checking the modern account history format.");
+    let history = session.history_format()?;
+    if history == account::HistoryFormat::Paged {
+        eprintln!("Comparing the paged card and ATM view. Other transaction types may be absent.");
+    }
+    let first = session.read(&key, history, None)?;
     if verify && !first.matches_balance(cents(&prompt(Field::Balance)?)?) {
         return Err("Balance differs from the expected amount. Comparison stopped.");
     }
     eprintln!("Repeating account and history reads in the same session.");
-    let second = session.read(&key, Some(&first))?;
+    let second = session.read(&key, history, Some(&first))?;
     first.compare(&second)?;
     Ok(first.count())
 }

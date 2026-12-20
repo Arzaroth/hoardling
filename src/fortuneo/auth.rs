@@ -1,4 +1,4 @@
-use super::{CHALLENGE, Failure, Field, Prompt, Result, SITE, Session, UNEXPECTED};
+use super::{CHALLENGE, Failure, Field, Prompt, Result, Session, UNEXPECTED};
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -163,8 +163,12 @@ impl Session<'_> {
             Some(flag) if flag == false || flag == "false" => (),
             _ => return Err(UNEXPECTED),
         }
-        eprintln!("Checking access to the customer area.");
-        self.synchronize(self.client.post(format!("{SITE}/checkacces")).body(""))?;
-        Ok(())
+        match token.get("redirection") {
+            None | Some(serde_json::Value::Bool(false)) => Ok(()),
+            Some(serde_json::Value::Bool(true)) => Err(
+                "Fortuneo requested the legacy interface. Stopped without opening the customer portal.",
+            ),
+            _ => Err(UNEXPECTED),
+        }
     }
 }
