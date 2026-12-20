@@ -21,24 +21,49 @@ identifies the production iOS bundle as `com.fortuneo.fortuneo`.
 These files describe links handled by the apps, without explaining
 their authentication logic.
 
-The [Exodus Privacy package report](https://reports.exodus-privacy.eu.org/en/reports/com.fortuneo.android/latest/)
-consulted for version 15.0.2 (27706) lists the Android biometric and
-fingerprint permissions. Its reported APK SHA-256 is
-`594f3169f29f7da5cddee135080ff0dca7a56c470404edd793d4314acde61776`.
-The link follows the latest report and can change. This is third-party
-manifest evidence. No APK or IPA was available for direct REA inspection.
+On 2026-12-20, a fresh Android 16 emulator downloaded Fortuneo 17.0.1
+(28742) from Google Play through [Aurora Store](https://f-droid.org/packages/com.aurora.store/)
+in anonymous mode. Android installed a base APK and the x86_64 and
+xxhdpi splits. For each file, Android SDK `apksigner` verified the
+signature and the signer matched Fortuneo's App Links declaration.
+The base APK SHA-256 was
+`cdd22e8576417d98799a5aabf262c6f645399f31441401a6f9e8f354484fc687`.
+The APKs and analysis output stay outside the repository. The banking
+app was never launched.
+
+## What the Android build shows
+
+REA with JADX found separate `BiometryLoginCommand` and
+`ClassicLoginCommand` destinations. The former names a
+`BiometryLoginFragment`. Android SDK resource and DEX inspection
+connects the screens to the following behavior.
+
+- **Device association.** The enrollment copy describes linking the phone
+  to the customer through email. Separate prompts cover enabling biometric
+  sign-in and confirming a change to the phone's registered biometrics
+  with a password (`fingerprint_database_changed`).
+- **Session expiry.** The same UI class references both
+  `fingerprint_scan_proposal_expire` and `disconnected_auto_message`.
+  One asks for a fingerprint after expiry, the other for a password.
+  A user who only sees a fingerprint prompt may already have timed out.
+- **Inactivity.** The settings code references the inactivity duration
+  and the 1, 2 and 10 minute labels. A separate setting describes signing
+  out when the app enters the background. These are app controls. The
+  default selection and the server's session lifetime remain unknown.
+- **Demo.** The app contains a demo dialog, describes fictional account
+  data and has messages for unavailable or unimplemented actions.
+  Its presence is evidence of a possible way to study screens without
+  a bank account. Availability on this emulator was never tested.
 
 ## Unknowns
 
-These sources cannot establish whether the app resumes a session, starts
-a new one or displays cached data after biometric unlock. They cannot
-establish how authentication state is protected, its lifetime, or whether
-an independent provider can use the same enrollment mechanism. No iOS
-implementation has been inspected.
+Static inspection cannot establish which bank requests follow a biometric
+prompt, whether a session is renewed or replaced, or whether an independent
+provider can enroll. No iOS implementation has been inspected.
 
 Keep local access to cached information separate from permission to fetch
-new data. The existing provider uses the web session only. Mobile support
-remains unverified.
+new data. The existing provider uses the web session only. Its five-minute
+local reuse limit is independent of the Android inactivity setting.
 
 ## Sources
 

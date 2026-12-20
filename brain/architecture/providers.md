@@ -36,6 +36,7 @@ can have verified current-account reads and unknown savings support.
 | Evidence | What it establishes | What remains open |
 | --- | --- | --- |
 | Published documentation or client resources | Candidate features and formats | Server behavior and actual entitlements |
+| Bank-provided demo with fictional data, when available | Navigation, visible product types and example screens | Live authentication, real account coverage and response formats |
 | Synthetic transport fixtures | Parsing, cancellation, error handling, duplicate rows and session isolation | Production compatibility |
 | Official sandbox, when available | How the provider handles the bank's test scenarios | Product and production parity |
 | Voluntary account-holder run | The tested feature worked on that build, product and access method | Other products, regions and future versions |
@@ -59,6 +60,8 @@ synthetic data. Leave untested features marked unverified.
   runs verified the expected EUR balance, matching history reads and
   short-term session reuse in a new process. This does not establish
   complete coverage, mobile enrollment or long-term session renewal.
+  [Android package inspection](fortuneo-mobile.md) found a demo entry
+  point and distinct biometric and password prompts for expired sessions.
 - **Synthetic savings**. Test-only. It uses a different row type and
   needs no HTTP connection or SMS. It provides no evidence about BPCE.
 - **Caisse d’Épargne**. [BPCE's regulated API catalogue](https://apistore.groupebpce.com/fr/solution/apis-reglementaires-dsp2)
