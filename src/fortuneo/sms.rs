@@ -83,7 +83,7 @@ impl Session<'_> {
         response: Response,
         key: &HeaderValue,
         prompt: &mut Prompt<'_>,
-    ) -> Result<()> {
+    ) -> Result<Zeroizing<String>> {
         let fallback = denial_fallback(&response);
         let data = Zeroizing::new(read_limited(response, MAX_DENIAL).map_err(|_| fallback)?);
         let challenge: Challenge<'_> =
@@ -113,7 +113,8 @@ impl Session<'_> {
             return Err(DELIVERY);
         }
         let reply = read_limited(response, MAX_DENIAL)?;
-        check_sms_reply(&reply, DELIVERY)
+        check_sms_reply(&reply, DELIVERY)?;
+        Ok(Zeroizing::new(challenge.operation.to_owned()))
     }
 
     pub(super) fn verify_sign_in_sms(
@@ -124,11 +125,11 @@ impl Session<'_> {
         login: &str,
         prompt: &mut Prompt<'_>,
     ) -> Result<Response> {
-        self.request_sign_in_sms(challenge, key, prompt)?;
-        eprintln!(
-            "Only continue if the SMS is for this sign-in. Cancel for any payment, recipient change or unexpected action."
-        );
         let submit = {
+            let operation = self.request_sign_in_sms(challenge, key, prompt)?;
+            eprintln!(
+                "Only continue if the SMS is for this sign-in. Cancel for any payment, recipient change or unexpected action."
+            );
             let code = prompt(Field::SmsCode)?;
             if code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err("Expected a numeric sign-in code. Nothing submitted.");
@@ -138,6 +139,7 @@ impl Session<'_> {
                 ("password", code.as_str()),
                 ("space", "PART"),
                 ("authenticationMethod", SMS),
+                ("operationId", operation.as_str()),
             ])
         };
         eprintln!("Verifying the sign-in code once.");
