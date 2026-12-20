@@ -2,7 +2,7 @@ use super::{API, CHALLENGE, Result, Session};
 use hoardling::{Snapshot, cents};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
-use reqwest::header::HeaderValue;
+use reqwest::{blocking::RequestBuilder, header::HeaderValue};
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
 use std::{collections::HashSet, sync::LazyLock};
@@ -112,7 +112,7 @@ pub(super) fn page(bytes: &[u8]) -> Result<Html> {
     Ok(html)
 }
 
-fn current_account(body: &Value) -> Result<(&str, i64)> {
+fn current_account(body: &Value) -> Result<(String, i64)> {
     if body.get("hasNext").is_some_and(|flag| flag != false)
         || body.get("incremental").is_some()
         || body.get("pending").is_some()
@@ -138,7 +138,7 @@ fn current_account(body: &Value) -> Result<(&str, i64)> {
     if balance["currency"] != "EUR" {
         return Err(BALANCE);
     }
-    Ok((id, amount(&balance["amount"])?))
+    Ok((id.to_owned(), amount(&balance["amount"])?))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -190,16 +190,25 @@ impl HistoryFormat {
 }
 
 impl Session<'_> {
+    fn read_json<T>(
+        &mut self,
+        request: RequestBuilder,
+        decode: impl FnOnce(&Value) -> Result<T>,
+    ) -> Result<T> {
+        let body = self.json(request)?;
+        decode(&body).inspect_err(|_| self.retain_session = true)
+    }
+
     pub(super) fn history_format(&mut self) -> Result<HistoryFormat> {
-        let reply = self.json(
+        self.read_json(
             self.client
                 .get(format!("{API}/flag-bff/flags/RESTIT_SOLDE_DISTRI")),
-        )?;
-        match reply["enabled"].as_bool() {
-            Some(true) => Ok(HistoryFormat::Paged),
-            Some(false) => Ok(HistoryFormat::List),
-            None => Err("Fortuneo did not specify a supported history format."),
-        }
+            |reply| match reply["enabled"].as_bool() {
+                Some(true) => Ok(HistoryFormat::Paged),
+                Some(false) => Ok(HistoryFormat::List),
+                None => Err("Fortuneo did not specify a supported history format."),
+            },
+        )
     }
 
     fn payments(
@@ -213,23 +222,29 @@ impl Session<'_> {
         let mut seen = HashSet::new();
         let mut rows = Vec::new();
         for _ in 0..MAX_PAGES {
-            let body = self.json(self.client.get(url).header("apikey", key))?;
-            let list = match (&body, format) {
-                (Value::Array(list), HistoryFormat::List) => list,
-                _ => body["transactions"].as_array().ok_or(HISTORY)?,
-            };
-            rows.extend(payment_rows(list)?);
-            let cursor = match &body["nextCursor"] {
-                Value::Null => return Ok(rows),
-                Value::String(value) if !value.trim().is_empty() && value.len() <= 2048 => {
-                    value.clone()
+            let cursor = self.read_json(self.client.get(url).header("apikey", key), |body| {
+                let list = match (body, format) {
+                    (Value::Array(list), HistoryFormat::List) => list,
+                    _ => body["transactions"].as_array().ok_or(HISTORY)?,
+                };
+                rows.extend(payment_rows(list)?);
+                let cursor = match &body["nextCursor"] {
+                    Value::Null => return Ok(None),
+                    Value::String(value) if !value.trim().is_empty() && value.len() <= 2048 => {
+                        value.clone()
+                    }
+                    Value::Number(n) if n.is_u64() => n.to_string(),
+                    _ => return Err(CONTINUATION),
+                };
+                if format != HistoryFormat::Paged || list.is_empty() || !seen.insert(cursor.clone())
+                {
+                    return Err(CONTINUATION);
                 }
-                Value::Number(n) if n.is_u64() => n.to_string(),
-                _ => return Err(CONTINUATION),
+                Ok(Some(cursor))
+            })?;
+            let Some(cursor) = cursor else {
+                return Ok(rows);
             };
-            if format != HistoryFormat::Paged || list.is_empty() || !seen.insert(cursor.clone()) {
-                return Err(CONTINUATION);
-            }
             url = base.clone();
             url.query_pairs_mut().append_pair("nextCursor", &cursor);
         }
@@ -248,13 +263,12 @@ impl Session<'_> {
             .post(format!("{API}/account-items-bff/graphql"))
             .header("apikey", key)
             .json(&json!({"operationName":"Equipment", "variables":{}, "query":EQUIPMENT}));
-        let body = self.json(request)?;
-        let (id, balance) = current_account(&body)?;
+        let (id, balance) = self.read_json(request, current_account)?;
         if let Some(first) = previous {
-            first.check_account(id)?;
+            first.check_account(&id)?;
         }
         eprintln!("Reading transaction history.");
-        let rows = self.payments(key, id, format)?;
-        Snapshot::new(id.to_owned(), balance, rows)
+        let rows = self.payments(key, &id, format)?;
+        Snapshot::new(id, balance, rows)
     }
 }

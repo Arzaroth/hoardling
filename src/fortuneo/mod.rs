@@ -245,8 +245,9 @@ fn run_session(
     }
     let signed_in = local::now();
     eprintln!("Checking the modern account history format.");
-    let history = session.history_format()?;
-    let result = session.compare_reads(&key, history, verify, &mut prompt);
+    let result = session
+        .history_format()
+        .and_then(|history| session.compare_reads(&key, history, verify, &mut prompt));
     if let Some(vault) = vault
         && (result.is_ok() || session.retain_session)
     {
