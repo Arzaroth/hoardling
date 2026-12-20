@@ -20,8 +20,9 @@ const MONEY: &str = "Missing or invalid amount.";
 pub(super) struct Payment {
     transaction: Option<String>,
     booking: Option<String>,
+    accounting: Option<String>,
     value: Option<String>,
-    label: String,
+    labels: [Option<String>; 3],
     amount: i64,
 }
 
@@ -44,26 +45,44 @@ fn date(field: &Value) -> Result<Option<String>> {
 }
 
 fn payments(body: &Value) -> Result<Vec<Payment>> {
-    let list = body.as_array().ok_or(HISTORY)?;
+    let list = match body {
+        Value::Array(rows) => rows,
+        Value::Object(_) => {
+            let rows = body["transactions"].as_array().ok_or(HISTORY)?;
+            if !body["nextCursor"].is_null() {
+                return Err(
+                    "Fortuneo returned a history continuation. Cannot compare a partial page.",
+                );
+            }
+            rows
+        }
+        _ => return Err(HISTORY),
+    };
     let mut rows = Vec::with_capacity(list.len());
     for line in list {
         let label = &line["label"];
-        let label = [&label["originalLabel"], &label["simplifiedLabel"]]
-            .into_iter()
-            .filter_map(Value::as_str)
-            .find(|s| !s.trim().is_empty())
-            .ok_or(HISTORY)?;
+        let labels = ["originalLabel", "simplifiedLabel", "label"].map(|key| {
+            label[key]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_owned)
+        });
+        if labels.iter().all(Option::is_none) {
+            return Err(HISTORY);
+        }
         let transaction = date(&line["transactionDate"])?;
         let booking = date(&line["bookingDate"])?;
+        let accounting = date(&line["accountingDate"])?;
         let value = date(&line["valueDate"])?;
-        if transaction.is_none() && booking.is_none() && value.is_none() {
+        if transaction.is_none() && booking.is_none() && accounting.is_none() && value.is_none() {
             return Err(HISTORY);
         }
         rows.push(Payment {
             transaction,
             booking,
+            accounting,
             value,
-            label: label.to_owned(),
+            labels,
             amount: amount(&line["amount"]["value"])?,
         });
     }
@@ -180,7 +199,10 @@ impl Session<'_> {
         if body["currency"] != "EUR" {
             return Err(BALANCE);
         }
-        let balance = amount(&body["balances"][0]["amount"]["value"])?;
+        let [entry] = body["balances"].as_array().ok_or(BALANCE)?.as_slice() else {
+            return Err("Expected exactly one current account balance. Comparison stopped.");
+        };
+        let balance = amount(&entry["amount"]["value"])?;
         eprintln!("Reading transaction history.");
         let mut history = Url::parse(&format!("{API}/fto-transaction-api/v1/accounts")).unwrap();
         history
