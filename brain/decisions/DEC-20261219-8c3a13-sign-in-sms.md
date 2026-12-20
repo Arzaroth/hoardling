@@ -10,7 +10,7 @@
 
 **When** 2026-12-19
 
-**What** Allow a single SMS continuation only for an explicit, complete challenge from the initial password submission. Bind it to this process, authorization session and the same challenge operation for delivery and verification. Require one unambiguous SMS option, consent in the private terminal and a numeric code entered locally. All other challenges remain terminal. No payment actions, automatic retries, browser, intermediary, account store or saved sessions.
+**What** Allow a single SMS continuation only for an explicit, complete challenge from the initial password submission. Bind it to this process, authorization session and the same challenge operation for delivery and verification. Require one unambiguous SMS option, consent in the private terminal and a numeric code entered locally. All other challenges remain terminal. No payment actions, automatic retries, browser, intermediary, account store or saved challenges. The original process-only rule for authenticated sessions now has an [opt-in exception](DEC-20261220-8c8ff8-local-session.md).
 
 **Why** The customer sign-in can return a challenge before any message has been requested. Treating every 403 as a rejection prevents legitimate second-factor verification. Treating every challenge as permission to send a message would allow unintended deliveries.
 

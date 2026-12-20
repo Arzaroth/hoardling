@@ -97,14 +97,31 @@ count separately. The [modern reader decision](../decisions/DEC-20261220-c08ce2-
 records the assumptions and limits.
 
 The launcher disables core dumps. The CLI clears its input strings on drop
-and never saves a session or dumps a response. Copies may exist in process
-memory, network buffers or swap. Each process starts over. Normal bank-side
-logs and session lifetimes are outside its control.
+and never dumps a response. Copies may exist in process memory, network
+buffers or swap. Normal bank-side logs and session lifetimes are outside
+its control.
+
+## Local session reuse
+
+The default command ignores any saved entry and starts fresh. With
+`--session` the probe locks one slot per Linux session keyring using
+an abstract Unix socket. It consumes the entry before making requests.
+A resumed run checks public configuration separately and uses restored
+cookies only on the API origin. It skips authorization entirely.
+
+The [local session decision](../decisions/DEC-20261220-8c8ff8-local-session.md)
+limits storage to unexpired root-path Secure and HttpOnly cookies
+from token exchange and the modern reads. Sign-in challenges, token
+bodies, account details and expected balances never enter the slot.
+The kernel timeout and the stored deadline bound reuse to five minutes
+from authorization. Rotation preserves the deadline. The entry is
+replaced after agreement or a read-stage 404 without a verification
+header. Other failures leave no saved copy. No background process runs.
 
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/main.rs),
-[session](../../src/fortuneo/mod.rs), [sign-in](../../src/fortuneo/auth.rs),
+[session](../../src/fortuneo/mod.rs), [keyring](../../src/fortuneo/local.rs), [sign-in](../../src/fortuneo/auth.rs),
 [SMS verification](../../src/fortuneo/sms.rs),
 [read operations](../../src/fortuneo/account.rs) and
 [synthetic exchanges](../../src/fortuneo/tests.rs).

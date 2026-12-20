@@ -12,6 +12,7 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [x] Compare two synthetic account reads and retain identical transactions in the comparison.
 - [ ] Verify Fortuneo privately and compare the balance to the bank.
 - [ ] Verify independent discovery of a Caisse d’Épargne Livret A and its history.
+- [x] Support opt-in session reuse between Linux probe runs with synthetic tests.
 - [ ] Measure reauthentication requirements and distinguish repeatable access from cached results.
 
 ## M2 - Phone feasibility

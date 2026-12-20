@@ -88,8 +88,28 @@ Automated tests supply synthetic transport responses and check the outgoing
 requests. They also test visible and hidden prompts with a local pseudo-terminal.
 They establish neither real cookie behavior nor live bank compatibility.
 
+## Reusing a local session
+
+`--session` uses one slot in the Linux session keyring. Use it on both
+runs. With no entry, the probe prompts normally. A saved entry skips the
+customer ID, password and SMS prompts. The balance check still runs if
+requested. A rejected or malformed entry ends the run without another
+sign-in. If the kernel has already removed an expired entry the next
+run starts fresh.
+
+The five-minute deadline starts after authorization. A successful
+comparison or an account or history 404 can leave time for another
+run. The saved-session message gives an upper bound. The bank may
+end the session sooner or issue no eligible cookies. A saved entry
+alone does not establish that the bank will accept it.
+
+Use `./probe --forget-session` to remove the local copy in the same
+Linux session. This works offline and leaves the server session alone.
+Other processes sharing the keyring may access the cookies. Use this
+option only on a trusted machine.
+
 ## Sources
 
 [Terminal](../../src/main.rs), [callback](../../src/fortuneo/auth.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
-[account data](../../src/fortuneo/account.rs), [synthetic sessions](../../src/fortuneo/tests.rs)
+[local session](../../src/fortuneo/local.rs), [account data](../../src/fortuneo/account.rs), [synthetic sessions](../../src/fortuneo/tests.rs)
 and [CLI tests](../../tests/cli.rs).

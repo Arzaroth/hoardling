@@ -62,6 +62,26 @@ If a run fails, only the stage, HTTP status and fixed error message are
 useful for diagnosis. Keep credentials, bank messages, account details,
 screenshots and request traces private. See [interpreting results](brain/features/session.md).
 
+## Reuse a session on Linux
+
+Run the following command on each attempt to opt in.
+
+```sh
+./probe --live fortuneo --session --verify-balance
+```
+
+The first run signs in normally. Later runs in the same Linux session
+can reuse eligible cookies for up to five minutes from sign-in. Fortuneo
+may expire them earlier. Reuse never extends the deadline. Each run
+still fetches fresh data and asks for the expected balance if requested.
+A rejected session stops without a second sign-in.
+
+The Linux session keyring can be shared with other local processes.
+Only use this on a trusted machine. The probe saves no password, SMS
+code, balance or transaction history. Without `--session` it ignores
+the keyring. To clear the local copy without contacting the bank, run
+`./probe --forget-session`. This does not sign you out at Fortuneo.
+
 ## Build and test
 
 Install rustup and a C toolchain. Setup fetches locked Cargo dependencies.
