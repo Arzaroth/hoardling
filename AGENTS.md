@@ -10,6 +10,10 @@ on committed history. For a branch based on local master, run
 `BASE_REF=master mise run gate` before integrating it.
 
 Local project on master. Publication, licence and merge strategy remain undecided.
-No hosted OCR enrollment. For authorized PR work use the shared babysit-pr skill
-and the two-attempt review cap. Use a single approved local review unless enrolled.
+Use topic branches and integrate locally after checks. If hosting is authorized,
+use the shared babysit-pr skill and a ready PR for every change. Never push
+directly to the default branch. There is no hosted OCR enrollment. Keep the
+single approved local review limit. Continue fixing verified defects, especially
+High and Critical findings, even after that review. Verify corrections directly
+and respect all required checks and approvals.
 Release instructions live in [.claude/skills/release](.claude/skills/release/SKILL.md).
