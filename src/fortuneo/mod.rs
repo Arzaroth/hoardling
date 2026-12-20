@@ -1,5 +1,6 @@
 mod account;
 mod auth;
+#[cfg(target_os = "linux")]
 mod local;
 mod sms;
 
@@ -13,7 +14,9 @@ use reqwest::{
     redirect::Policy,
 };
 use serde_json::Value;
-use std::{io::Read, sync::Arc, time::Duration};
+#[cfg(target_os = "linux")]
+use std::sync::Arc;
+use std::{io::Read, time::Duration};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,17 +50,22 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
             id: "fortuneo",
             name: "Fortuneo",
             help: "One EUR current account. Customer ID and SMS code are visible while typing. Password and balance stay hidden. Confirm at most one sign-in SMS. The optional Linux session lasts up to five minutes from sign-in.",
+            #[cfg(target_os = "linux")]
             forget: Some(forget),
+            #[cfg(not(target_os = "linux"))]
+            forget: None,
         }
     }
 
     fn probe(&mut self, options: Options, ask: &mut Ask<'_>) -> Result<usize> {
         let prompt = |field: Field| ask(field.question());
         if options.reuse_session {
-            persistent(options.verify_balance, prompt, &mut self.0)
-        } else {
-            run(options.verify_balance, prompt, &mut self.0)
+            #[cfg(target_os = "linux")]
+            return persistent(options.verify_balance, prompt, &mut self.0);
+            #[cfg(not(target_os = "linux"))]
+            return Err("Saved sessions require Linux.");
         }
+        run(options.verify_balance, prompt, &mut self.0)
     }
 }
 
@@ -245,6 +253,7 @@ impl Session<'_> {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn forget() -> Result<()> {
     local::Vault::open()?.forget()
 }
@@ -294,6 +303,7 @@ fn run(
     session.compare_reads(&key, verify, &mut prompt)
 }
 
+#[cfg(target_os = "linux")]
 fn persistent(
     verify: bool,
     prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
@@ -304,6 +314,7 @@ fn persistent(
     run_session(verify, prompt, exchange, &vault, cookies)
 }
 
+#[cfg(target_os = "linux")]
 fn run_session(
     verify: bool,
     mut prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,

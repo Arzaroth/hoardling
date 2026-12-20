@@ -7,14 +7,11 @@ publish = false
 [dependencies]
 base64 = "0.22"
 console = { version = "0.16", default-features = false, features = ["std"] }
-cookie_store = "0.22.1"
 encoding_rs = "0.8"
 getrandom = "0.4"
-linux-keyutils = "0.2.6"
 percent-encoding = "2.3"
 regex = "1.13"
 reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "cookies", "rustls-tls", "gzip", "json"] }
-reqwest_cookie_store = "0.9.0"
 scraper = { version = "0.24", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision"] }
@@ -22,6 +19,11 @@ sha2 = "0.11"
 time = { version = "0.3.55", features = ["macros", "parsing"] }
 url = "2.5"
 zeroize = "1.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cookie_store = "0.22.1"
+linux-keyutils = "0.2.6"
+reqwest_cookie_store = "0.9.0"
 
 [profile.dev]
 debug = 0
