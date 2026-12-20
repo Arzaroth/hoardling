@@ -247,6 +247,7 @@ impl Session<'_> {
         id: &str,
         format: HistoryFormat,
     ) -> Result<Vec<Payment>> {
+        eprintln!("Reading transaction history.");
         let base = format.url(id);
         let mut url = base.clone();
         let mut seen = HashSet::new();
@@ -287,18 +288,21 @@ impl Session<'_> {
         format: HistoryFormat,
         previous: Option<&Snapshot<Payment>>,
     ) -> Result<Snapshot<Payment>> {
+        let (id, balance) = self.balance(key)?;
+        if let Some(first) = previous {
+            first.check_account(&id)?;
+        }
+        let rows = self.payments(key, &id, format)?;
+        Snapshot::new(id, balance, rows)
+    }
+
+    fn balance(&mut self, key: &HeaderValue) -> Result<(String, i64)> {
         eprintln!("Reading the current account and balance.");
         let request = self
             .client
             .post(format!("{API}/account-items-bff/graphql"))
             .header("apikey", key)
             .json(&json!({"operationName":"Equipment", "variables":{}, "query":EQUIPMENT}));
-        let (id, balance) = self.read_json(request, current_account)?;
-        if let Some(first) = previous {
-            first.check_account(&id)?;
-        }
-        eprintln!("Reading transaction history.");
-        let rows = self.payments(key, &id, format)?;
-        Snapshot::new(id, balance, rows)
+        self.read_json(request, current_account)
     }
 }

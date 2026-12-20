@@ -249,12 +249,49 @@ fn forget() -> Result<()> {
     local::Vault::open()?.forget()
 }
 
+fn client() -> reqwest::blocking::ClientBuilder {
+    Client::builder()
+        .user_agent(concat!("Hoardling/", env!("CARGO_PKG_VERSION")))
+        .no_proxy()
+        .https_only(true)
+        .redirect(Policy::none())
+        .retry(reqwest::retry::never())
+        .timeout(Duration::from_secs(25))
+}
+
+fn open_session<'a>(
+    client: reqwest::blocking::ClientBuilder,
+    exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
+    resumed: bool,
+    prompt: &mut Prompt<'_>,
+) -> Result<(Session<'a>, HeaderValue)> {
+    let mut session = Session {
+        client: client.build().map_err(|_| "Cannot initialize HTTPS.")?,
+        retain_session: false,
+        exchange,
+    };
+    eprintln!("Checking Fortuneo site configuration.");
+    let key = session.configuration()?;
+    if resumed {
+        eprintln!("Using the local Fortuneo session. No sign-in fallback.");
+    } else {
+        session.sign_in(&key, prompt)?;
+    }
+    Ok((session, key))
+}
+
 fn run(
     verify: bool,
-    prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
-    exchange: impl FnMut(RequestBuilder) -> Result<Response>,
+    mut prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
+    mut exchange: impl FnMut(RequestBuilder) -> Result<Response>,
 ) -> Result<usize> {
-    run_session(verify, prompt, exchange, None, Arc::default())
+    let (mut session, key) = open_session(
+        client().cookie_store(true),
+        &mut exchange,
+        false,
+        &mut prompt,
+    )?;
+    session.compare_reads(&key, verify, &mut prompt)
 }
 
 fn persistent(
@@ -264,50 +301,25 @@ fn persistent(
 ) -> Result<usize> {
     let vault = local::Vault::open()?;
     let cookies = Arc::new(vault.take()?);
-    run_session(verify, prompt, exchange, Some(&vault), cookies)
+    run_session(verify, prompt, exchange, &vault, cookies)
 }
 
 fn run_session(
     verify: bool,
     mut prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
     mut exchange: impl FnMut(RequestBuilder) -> Result<Response>,
-    vault: Option<&local::Vault>,
+    vault: &local::Vault,
     cookies: Arc<local::Cookies>,
 ) -> Result<usize> {
-    let client = Client::builder()
-        .user_agent(concat!("Hoardling/", env!("CARGO_PKG_VERSION")))
-        .no_proxy()
-        .https_only(true)
-        .redirect(Policy::none())
-        .retry(reqwest::retry::never())
-        .timeout(Duration::from_secs(25));
-    let client = if vault.is_some() {
-        client.cookie_provider(cookies.clone())
-    } else {
-        client.cookie_store(true)
-    }
-    .build()
-    .map_err(|_| "Cannot initialize HTTPS.")?;
-    let mut session = Session {
-        client,
-        retain_session: false,
-        exchange: &mut exchange,
-    };
-    eprintln!("Checking Fortuneo site configuration.");
-    let key = session.configuration()?;
-    if cookies.resumed() {
-        eprintln!("Using the local Fortuneo session. No sign-in fallback.");
-    } else {
-        session.sign_in(&key, &mut prompt)?;
-    }
+    let (mut session, key) = open_session(
+        client().cookie_provider(cookies.clone()),
+        &mut exchange,
+        cookies.resumed(),
+        &mut prompt,
+    )?;
     let signed_in = local::now();
-    eprintln!("Checking the modern account history format.");
-    let result = session
-        .history_format()
-        .and_then(|history| session.compare_reads(&key, history, verify, &mut prompt));
-    if let Some(vault) = vault
-        && (result.is_ok() || session.retain_session)
-    {
+    let result = session.compare_reads(&key, verify, &mut prompt);
+    if result.is_ok() || session.retain_session {
         vault.save(&cookies, signed_in)?;
     }
     result
@@ -317,10 +329,11 @@ impl Session<'_> {
     fn compare_reads(
         &mut self,
         key: &HeaderValue,
-        history: account::HistoryFormat,
         verify: bool,
         prompt: &mut Prompt<'_>,
     ) -> Result<usize> {
+        eprintln!("Checking the modern account history format.");
+        let history = self.history_format()?;
         if history == account::HistoryFormat::Paged {
             eprintln!(
                 "Comparing the paged card and ATM view. Other transaction types may be absent."

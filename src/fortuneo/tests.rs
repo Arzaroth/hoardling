@@ -1271,7 +1271,7 @@ fn local_session_survives_a_missing_route_and_stops_on_denial() {
                 reply
             })
         },
-        Some(&vault),
+        &vault,
         jar.clone(),
     );
     assert_eq!(result, Err(UNEXPECTED));
@@ -1301,7 +1301,7 @@ fn local_session_survives_a_missing_route_and_stops_on_denial() {
                     reply
                 })
             },
-            Some(&vault),
+            &vault,
             jar.clone(),
         );
         if denied {
@@ -1505,7 +1505,7 @@ fn authenticated_parse_failures_keep_the_session_without_retrying() {
                 }
                 Ok(response)
             },
-            Some(&vault),
+            &vault,
             jar.clone(),
         );
         assert!(result.is_err());
@@ -1557,7 +1557,7 @@ fn untrusted_responses_never_retain_an_authenticated_session() {
             false,
             |_| panic!("unexpected sign-in"),
             |_| Ok(steps.next().unwrap()),
-            Some(&vault),
+            &vault,
             restored,
         );
         assert!(result.is_err());
