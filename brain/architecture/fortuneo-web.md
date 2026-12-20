@@ -1,9 +1,9 @@
 # Fortuneo web client review, 20 December 2026
 
-**The largest unresolved difference is the transition from sign-in to account
-discovery.** The current web client chooses between interfaces after sign-in.
-Hoardling always expects the older account pages. A successful authorization
-alone cannot establish that the account reader will work.
+**Hoardling now uses the modern account interface exclusively.** The
+original review identified a mismatch between the web client and the old
+HTML reader. The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
+records the switch. Live session compatibility remains unverified.
 
 ## What the public client does
 
@@ -15,28 +15,29 @@ alone cannot establish that the account reader will work.
 | SMS verification | The code entry screen calls back into sign-in with the original customer context, selected method and challenge operation. | Both steps use the same operation in Rust. Synthetic tests cover leading zeros, encoding and cancellation. The previous live error cannot be attributed conclusively to a missing field. |
 | Callback | The sign-in UI checks for a result in the returned location and reads the fragment on the same-origin completion path. An error can be present even on HTTP 200. | Rust requires one result in the fragment at the fixed landing page. It refuses ambiguous, query-only or unexpected destinations and never follows a redirect. |
 | Token exchange | The sign-in UI consumes the authorization result and verifier. It checks for HTTP 200 and handles first access, temporary credentials and account setup separately. | Rust keeps sign-in transient. It stops for first access, malformed flags or an unsuccessful response. It cannot perform setup or change a password. |
-| Session establishment | The sign-in UI can offer an interface choice, submit a legacy navigation form, or return to the application. The [layout] observes session changes to select the signed-in interface. | The legacy handoff in this UI differs from the probe's unconditional access check. The published scripts do not establish which path or cookies a real session will receive. |
-| Account discovery | The [account list] groups current, savings and other accounts. It uses an account ID for selection and keeps the display number separate. | Rust expects one HTML current-account link and an identifier in the detail page. The scripts examined do not establish that the legacy page will contain those elements or that identifiers are interchangeable. |
-| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | Rust requires one EUR balance in the existing detail response. It never substitutes the forecast, a group total or zero for missing data. Mapping the legacy balance type to the amount shown in the current UI remains unverified. |
-| History | The transaction screen has two branches selected by a feature flag. One normalizes an array or a transactions object. The other appends additional pages using a cursor. Deferred cards and upcoming operations have separate views. | Rust understands both history containers. It stops on a non-null continuation and makes no follow-up page requests. Two matching reads cover the returned rows only. |
+| Session establishment | The sign-in UI can offer an interface choice, submit a legacy navigation form, or return to the application. The [layout] observes session changes to select the signed-in interface. | Rust keeps the in-memory session and stops on a required legacy handoff. There is no legacy fallback. Static analysis cannot establish live cookie behavior. |
+| Account discovery | The [account list] groups current, savings and other accounts. It uses an account ID for selection and keeps the display number separate. | Rust requests only the current account ID and balance and accepts a single current account. The same ID must be returned on the second read. |
+| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | The probe requests the balance in the same response, without deferred delivery. It requires an amount and EUR currency. Whether the service accepts this smaller selection remains unverified. |
+| History | The transaction screen has two branches selected by a feature flag. One normalizes an array or a transactions object. The other appends additional pages using a cursor. Deferred cards and upcoming operations have separate views. | Rust reads the setting once and uses the selected format twice. It follows up to 16 pages per read in the paged card and ATM view. Agreement applies only to returned rows. |
 | Comparison | The transaction screen uses transaction dates, accounting dates and different labels for different views. | Rust compares all available supported dates and labels, signed cents and duplicate counts. It does not infer posting status from a date or establish freshness. The second read is a Hoardling check. |
 
 ## How to interpret a failure
 
 - An authorization error after SMS is still a sign-in failure. A later
   failure in the customer area cannot establish that the SMS was wrong.
-- Reaching the account reader establishes only that the preceding local
-  checks passed. An absent account link can mean the interface differs.
-- A continuation means more history may exist. The probe does not claim
-  agreement from two identical first pages when it sees this signal.
+- A missing or ambiguous account, incomplete balance or unsupported history
+  setting ends the comparison. No account is chosen by display number.
+- An unfinished page sequence cannot produce a successful comparison.
 
 ## Evidence and limits
 
 The review used public, versioned web assets with no credentials, signed-in
 pages, intercepted traffic or execution of bank code. It followed the
 published shell, layout and relevant UI modules. It did not inspect the
-mobile app. The earlier independent Woob description remains the source
-for the legacy reader.
+mobile app. The implementation follow-up also checked the [transaction
+client](https://mabanque.assets.fortuneo.fr/front-account-transactions/45461713/assets/BVrEqkK6.js)
+imported by the transaction screen. Its digest is recorded in the modern
+reader decision. That follow-up was separate from the REA run below.
 
 REA 7.0.0 analyzed 34 focused JavaScript extracts from the five files below
 with zero parse failures. The extracts were selected from syntax trees and
@@ -68,4 +69,4 @@ digests identify the original files independently of the temporary extracts.
 [Session](../../src/fortuneo/mod.rs), [sign-in](../../src/fortuneo/auth.rs),
 [SMS](../../src/fortuneo/sms.rs), [account reads](../../src/fortuneo/account.rs),
 [synthetic tests](../../src/fortuneo/tests.rs) and
-[read completeness rule](../decisions/DEC-20261220-1bfd92-read-completeness.md).
+[modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md).

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Reviewed the published Fortuneo web client from sign-in through history. The legacy handoff remains unverified.
+- Replaced legacy HTML and portal reads with the modern current account list and both transaction formats.
+- Compare up to 16 pages per read when the paged card and ATM view is selected. Stop on unfinished history.
 - Stop on first-time setup, ambiguous balances and explicit partial responses.
 - Compare both observed history formats, including accounting dates and alternate labels.
 - Keep the same challenge operation reference for SMS delivery and verification.

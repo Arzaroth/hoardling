@@ -67,19 +67,27 @@ descriptions are never printed. There is no SMS handling during account reads.
 
 ## Account reads
 
-The probe stops on first-time setup. It retains the earlier customer-area
-access check and HTML discovery path. The current web client can instead
-open a different interface and receive account balances separately.
+After sign-in the probe stops on first-time setup or a required legacy
+handoff. It keeps the same in-memory cookie jar and reads the modern
+history setting once. It makes no requests to the old customer portal.
+HTML is inspected only to detect sign-in or verification pages.
 
-The client requests the account overview, selects one current account link
-on the expected origin and path, and reads an opaque identifier from the
-detail page without executing JavaScript. It uses portal cookies for the
-balance and history reads. The second account identifier must match before
-requesting that account's data. The probe requires a single EUR balance
-entry. It reads a plain transaction array or the array in a transactions
-object and stops if a continuation is present. The [read completeness
-rule](../decisions/DEC-20261220-1bfd92-read-completeness.md) records these
-limits.
+For each read a fixed GraphQL query requests only the current account
+identifier, balance amount and currency. It omits deferred delivery so
+the probe can require one complete JSON reply. It rejects incremental
+results, errors, absent or multiple current accounts and missing or
+non-EUR balances. The second account ID must match the first before
+the probe requests any history for it.
+
+The modern transaction screen supports two formats. The list format
+accepts a plain array or a transactions object without a continuation.
+The paged format requests the web client's card and ATM view. It follows
+opaque cursors only on the same account with the same filters. Each
+read starts at the first page. A repeated or invalid cursor, an empty
+page with a continuation or a continuation after page 16 ends the run.
+Page boundaries and order may differ between reads. Duplicate rows
+count separately. The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
+records the assumptions and limits.
 
 The launcher disables core dumps. The CLI clears its input strings on drop
 and never saves a session or dumps a response. Copies may exist in process

@@ -52,21 +52,29 @@ without a recognized verification step leaves the reason unknown.
 Never collect a request trace, page contents, credentials or banking data
 for troubleshooting.
 
-First-time setup ends the attempt before account access. The probe cannot
-complete onboarding or change a password. A later account selection
-failure may reflect a different customer interface. See the [web client
-review](../architecture/fortuneo-web.md).
+First-time setup or a required legacy handoff ends the attempt. The
+probe cannot complete onboarding or change a password. It uses only the
+modern interface. See the [web client review](../architecture/fortuneo-web.md).
 
-Each read requires one account, a single EUR balance entry and nonempty
-history. The probe stops on HTTP partial content or a history continuation.
-It accepts a list or an object containing a transaction list.
+Each read requires exactly one current account, a complete EUR balance
+and nonempty history. The modern account list can load balances separately
+in the browser. The probe requests them together and stops if the response
+is partial. It makes no estimate from pending or forecast data.
+
+The probe uses Fortuneo's choice of history format for both reads. In
+paged mode, it warns that the web client's card and ATM view can omit
+other activity. It reads up to 16 pages each time. If more pages remain,
+a cursor repeats or a list response unexpectedly requires a continuation,
+the probe stops without reporting agreement.
+
 With `--verify-balance`, the first result must match the expected amount
 entered locally. The check compares exact signed cents. The second read
 must match the account reference, balance and all returned payment rows.
 Comparison uses the available transaction, booking, accounting and value
-dates, original, simplified and display labels, and amount. A different order is fine. Identical and zero-value entries
-remain separate. Results may include pending activity. There is no
-pagination, freshness guarantee or proof of cross-session access.
+dates, original, simplified and display labels, and amount. Order and page
+boundaries may change. Identical and zero-value entries remain separate.
+Results may include pending activity. Agreement cannot establish freshness,
+complete coverage of all transactions or cross-session access.
 
 Automated tests supply synthetic transport responses and check the outgoing
 requests. They also test visible and hidden prompts with a local pseudo-terminal.

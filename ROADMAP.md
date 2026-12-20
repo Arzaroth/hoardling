@@ -7,6 +7,7 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 
 - [x] Implement a browser-free Rust HTTP session and exercise it with synthetic responses.
 - [x] Support one confirmed SMS continuation in the same interactive session.
+- [x] Implement the modern current account reader and exercise both history formats offline.
 - [ ] Establish browser-free sign-in directly from Rust with normal bank verification.
 - [x] Compare two synthetic account reads and retain identical transactions in the comparison.
 - [ ] Verify Fortuneo privately and compare the balance to the bank.

@@ -48,9 +48,14 @@ the response. It never prints the bank’s reply.
 After a first read, enter the expected balance privately, for example
 `1234,56`. This comparison stays local. Omit `--verify-balance` to skip it.
 The probe repeats the read in the same session and reports agreement and a
-row count. Pending transactions may be included. The probe stops for first-time
-setup, multiple balance entries or a history response that indicates more
-pages. Matching results do not prove that the entire history was returned.
+row count. Pending transactions may be included.
+
+The probe uses only the modern account list. It requires one current account
+with a complete EUR balance. First-time setup or a required legacy handoff
+ends the run. The bank selects the history format. In the paged format,
+the probe compares the card and ATM view, up to 16 pages per read. An
+unfinished read stops the comparison. Agreement covers the returned rows
+only, and other transaction types may be absent.
 
 If a run fails, only the stage, HTTP status and fixed error message are
 useful for diagnosis. Keep credentials, bank messages, account details,
