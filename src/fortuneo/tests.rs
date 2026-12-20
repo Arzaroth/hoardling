@@ -502,6 +502,9 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "stop_on_protocol_changes",
         "setup_or_incomplete_responses_stop_before_another_request",
         "history_and_balance_ambiguity_stop_the_read",
+        "modern_account_requires_a_complete_current_balance",
+        "modern_reads_only_compare_returned_current_accounts",
+        "paged_history_never_compares_incomplete_data",
         "history_formats_preserve_dates_labels_and_duplicates",
         "denied_sign_in_never_continues",
         "pending_verification_cannot_authorize_a_session",
@@ -1025,4 +1028,119 @@ fn history_formats_preserve_dates_labels_and_duplicates() {
                 .contains("changed")
         );
     }
+}
+
+#[test]
+fn modern_account_requires_a_complete_current_balance() {
+    for reply in [
+        r#"{"data":{"equipment":{"banking":{"savings":{"accounts":[]}}}}}"#,
+        r#"{"data":{"equipment":{"banking":{"current":null}}}}"#,
+        r#"{"data":null,"errors":[{"message":"synthetic private detail"}]}"#,
+        r#"{"incremental":[]}"#,
+        r#"{"pending":[{"id":"item-3"}]}"#,
+    ] {
+        stop(FIRST_ACCOUNT, body(reply));
+    }
+    for account in [
+        r#"{"id":"item-3","balance":null}"#,
+        r#"{"id":"item-3","balance":{"currency":"EUR","amount":false}}"#,
+        r#"{"id":"item-3","balance":{"currency":"EUR","amount":"0.001"}}"#,
+        r#"{"accountNumber":"item-3","balance":{"currency":"EUR","amount":5}}"#,
+    ] {
+        stop(FIRST_ACCOUNT, equipment(account));
+    }
+    for id in [
+        "",
+        ".",
+        "..",
+        "%2e%2e",
+        "a#frag",
+        "a?b",
+        "a b",
+        "a\\\\b",
+        &"x".repeat(513),
+    ] {
+        assert!(
+            stop(FIRST_ACCOUNT, equipment(&ACCOUNT.replace("item-3", id))).contains("identifier")
+        );
+    }
+    let complete =
+        format!(r#""data":{{"equipment":{{"banking":{{"current":{{"accounts":[{ACCOUNT}]}}}}}}}}"#);
+    for marker in [
+        r#""hasNext":true"#,
+        r#""errors":[{"message":"synthetic private detail"}]"#,
+        r#""pending":[] "#,
+    ] {
+        stop(FIRST_ACCOUNT, body(format!("{{{complete},{marker}}}")));
+    }
+}
+
+fn paged_failure(pages: Vec<Response>) -> Failure {
+    let mut scenario = replies();
+    scenario[FORMAT] = body(r#"{"enabled":true}"#);
+    scenario.truncate(FIRST_HISTORY);
+    let mut responses = scenario.into_iter().chain(pages);
+    let reason = run(
+        false,
+        |_| Ok(Zeroizing::new("synthetic".into())),
+        |_| {
+            Ok(responses
+                .next()
+                .expect("continued after incomplete history"))
+        },
+    )
+    .unwrap_err();
+    assert!(responses.next().is_none());
+    reason
+}
+
+#[test]
+fn paged_history_never_compares_incomplete_data() {
+    let page = |cursor: &str| {
+        body(format!(
+            r#"{{"transactions":[{ROW}],"nextCursor":{cursor}}}"#
+        ))
+    };
+    for cursor in [
+        "true",
+        r#""""#,
+        r#"" ""#,
+        "{}",
+        "-1",
+        "1.5",
+        &format!(r#""{}""#, "x".repeat(2049)),
+    ] {
+        assert!(paged_failure(vec![page(cursor)]).contains("partial page"));
+    }
+    assert!(
+        paged_failure(vec![body(r#"{"transactions":[],"nextCursor":"abc"}"#)])
+            .contains("partial page")
+    );
+    assert!(paged_failure(vec![page("1"), page("2"), page("1")]).contains("partial page"));
+    assert_eq!(
+        paged_failure(vec![page("1"), body(r#"{"challenge":"required"}"#)]),
+        CHALLENGE
+    );
+    assert!(paged_failure(vec![body(format!("[{ROW}]"))]).contains("transaction response"));
+    assert!(paged_failure((1..=16).map(|n| page(&n.to_string())).collect()).contains("limit"));
+}
+
+#[test]
+fn modern_reads_only_compare_returned_current_accounts() {
+    let mut responses = replies();
+    responses[3] = body(r#"{"firstAccess":false}"#);
+    responses[FIRST_ACCOUNT] = body(format!(
+        r#"{{"hasNext":false,"data":{{"equipment":{{"banking":{{"current":{{"accounts":[{ACCOUNT}]}},"savings":{{"accounts":[{{"id":"synthetic private detail"}}]}}}}}}}}}}"#
+    ));
+    responses[SECOND_ACCOUNT] = equipment(&ACCOUNT.replace(r#""-12.40""#, "-12.4"));
+    let mut responses = responses.into_iter();
+    let mut answers = ["session owner", "synthetic-passphrase", "-12,40"].into_iter();
+    let result = run(
+        true,
+        |_| crate::input(Ok(answers.next().unwrap().into())),
+        |_| Ok(responses.next().unwrap()),
+    );
+    assert_eq!(result, Ok(3));
+    assert!(answers.next().is_none());
+    assert!(responses.next().is_none());
 }
