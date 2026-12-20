@@ -209,17 +209,31 @@ pub(super) fn run(
     session.sign_in(&key, &mut prompt)?;
     eprintln!("Checking the modern account history format.");
     let history = session.history_format()?;
-    if history == account::HistoryFormat::Paged {
-        eprintln!("Comparing the paged card and ATM view. Other transaction types may be absent.");
+    session.compare_reads(&key, history, verify, &mut prompt)
+}
+
+impl Session<'_> {
+    fn compare_reads(
+        &mut self,
+        key: &HeaderValue,
+        history: account::HistoryFormat,
+        verify: bool,
+        prompt: &mut Prompt<'_>,
+    ) -> Result<usize> {
+        if history == account::HistoryFormat::Paged {
+            eprintln!(
+                "Comparing the paged card and ATM view. Other transaction types may be absent."
+            );
+        }
+        let first = self.read(key, history, None)?;
+        if verify && !first.matches_balance(cents(&prompt(Field::Balance)?)?) {
+            return Err("Balance differs from the expected amount. Comparison stopped.");
+        }
+        eprintln!("Repeating account and history reads in the same session.");
+        let second = self.read(key, history, Some(&first))?;
+        first.compare(&second)?;
+        Ok(first.count())
     }
-    let first = session.read(&key, history, None)?;
-    if verify && !first.matches_balance(cents(&prompt(Field::Balance)?)?) {
-        return Err("Balance differs from the expected amount. Comparison stopped.");
-    }
-    eprintln!("Repeating account and history reads in the same session.");
-    let second = session.read(&key, history, Some(&first))?;
-    first.compare(&second)?;
-    Ok(first.count())
 }
 
 #[cfg(test)]
