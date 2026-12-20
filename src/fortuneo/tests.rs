@@ -509,6 +509,9 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "modern_reads_only_compare_returned_current_accounts",
         "paged_history_never_compares_incomplete_data",
         "history_formats_preserve_dates_labels_and_duplicates",
+        "transaction_timestamps_and_plain_labels_survive_both_reads",
+        "history_reports_the_failed_field_without_disclosing_the_value",
+        "authenticated_parse_failures_keep_the_session_without_retrying",
         "history_encodes_account_ids_once_for_both_formats",
         "denied_sign_in_never_continues",
         "pending_verification_cannot_authorize_a_session",
@@ -540,6 +543,8 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
             "sample",
             "test+1",
             "synthetic private detail",
+            "synthetic-only",
+            "1773619200123",
             "synthetic-result",
             "session owner",
             "synthetic-private-grant",
@@ -1357,4 +1362,196 @@ fn separate_process_resumes_only_the_synthetic_session() {
     assert!(diagnostics.contains("Using the local Fortuneo session."));
     assert!(diagnostics.contains("Both reads agree"));
     assert!(!diagnostics.contains("synthetic-only"));
+}
+
+#[test]
+fn transaction_timestamps_and_plain_labels_survive_both_reads() {
+    let entry = r#"{"transactionDate":1773619200123,"bookingDate":"2026-03-16T08:12:34.123Z","accountingDate":"2026-03-16T10:12:34+0200","valueDate":"2026-03-16T10:12:34","label":"synthetic private detail","amount":{"value":-1.23}}"#;
+    let first = format!("[{entry},{ROW},{entry}]");
+    let other = entry.replace(
+        r#""label":"synthetic private detail""#,
+        r#""label":{"label":"synthetic private detail"}"#,
+    );
+    assert_eq!(
+        compare_history(
+            first.clone(),
+            format!(r#"{{"transactions":[{other},{entry},{ROW}]}}"#)
+        ),
+        Ok(3)
+    );
+    for changed in [
+        entry.replace("1773619200123", "1773619200124"),
+        entry.replace(".123Z", ".124Z"),
+        entry.replace("+0200", "+0300"),
+        entry.replace("10:12:34\"", "10:12:35\""),
+        entry.replace("private detail", "changed"),
+    ] {
+        assert!(
+            compare_history(first.clone(), format!("[{entry},{ROW},{changed}]"))
+                .unwrap_err()
+                .contains("changed")
+        );
+    }
+    let mut scenario = replies();
+    scenario[FORMAT] = body(r#"{"enabled":true}"#);
+    let offset = entry
+        .replace("10:12:34+0200", "10:12:34+02:00")
+        .replace("10:12:34\"", "10:12:34.567\"");
+    for stage in [FIRST_HISTORY, SECOND_HISTORY] {
+        scenario[stage] = body(format!(r#"{{"transactions":[{offset}]}}"#));
+    }
+    let mut responses = scenario.into_iter();
+    assert_eq!(
+        run(
+            false,
+            |_| crate::input(Ok("synthetic".into())),
+            |_| Ok(responses.next().unwrap())
+        ),
+        Ok(1)
+    );
+    assert!(responses.next().is_none());
+}
+
+#[test]
+fn history_reports_the_failed_field_without_disclosing_the_value() {
+    let blank = ROW.replace("2026-03-17", " ");
+    assert_eq!(
+        compare_history(format!("[{blank}]"), format!("[{blank}]")),
+        Ok(1)
+    );
+    for (field, invalid) in [
+        ("transactionDate", serde_json::json!("2026-02-29")),
+        ("bookingDate", serde_json::json!("synthetic private detail")),
+        ("accountingDate", serde_json::json!("2026-03-16T33:00:00Z")),
+        ("valueDate", serde_json::json!(i64::MAX)),
+        ("transactionDate", serde_json::json!(1.5)),
+        ("transactionDate", serde_json::json!({})),
+    ] {
+        let mut row: Value = serde_json::from_str(ROW).unwrap();
+        row[field] = invalid;
+        let error = stop(FIRST_HISTORY, body(format!("[{ROW},{row}]")));
+        assert!(error.contains(field));
+    }
+    for (bad, expected) in [
+        ("null", "transaction object"),
+        (r#"{"label":" ","transactionDate":"2026-01-01"}"#, "label"),
+        (
+            r#"{"label":"synthetic private detail","valueDate":""}"#,
+            "no date",
+        ),
+    ] {
+        assert!(stop(FIRST_HISTORY, body(format!("[{ROW},{bad}]"))).contains(expected));
+    }
+}
+
+#[test]
+fn authenticated_parse_failures_keep_the_session_without_retrying() {
+    use reqwest::cookie::CookieStore;
+    let vault = local::Vault::isolated();
+    let mut signed_in = false;
+    for (stage, response) in [
+        (
+            FIRST_HISTORY,
+            body(format!(
+                "[{}]",
+                ROW.replace("2026-03-17", "synthetic private detail")
+            )),
+        ),
+        (FORMAT, body("{}")),
+        (FIRST_ACCOUNT, equipment("{}")),
+        (FIRST_HISTORY, body(r#"{"transactions":{}}"#)),
+        (SECOND_HISTORY, body("[{}]")),
+    ] {
+        let jar = Arc::new(vault.take().unwrap());
+        assert_eq!(jar.resumed(), signed_in);
+        let mut scenario = replies();
+        scenario[stage] = response;
+        let mut responses = scenario
+            .into_iter()
+            .enumerate()
+            .take(stage + 1)
+            .filter(|(i, _)| !signed_in || *i == 0 || *i >= FORMAT);
+        let result = run_session(
+            false,
+            |_| {
+                assert!(!signed_in);
+                crate::input(Ok("synthetic".into()))
+            },
+            |builder| {
+                let (i, response) = responses.next().expect("continued after parse error");
+                let request = builder.build().unwrap();
+                if i == 3 {
+                    jar.set_cookies(
+                        &mut [&HeaderValue::from_static(
+                            "test=synthetic-only; Secure; HttpOnly; Path=/",
+                        )]
+                        .into_iter(),
+                        request.url(),
+                    );
+                }
+                if signed_in && i >= FORMAT {
+                    assert!(!request.url().path().contains("oauth"));
+                    assert_eq!(jar.cookies(request.url()).unwrap(), "test=synthetic-only");
+                }
+                Ok(response)
+            },
+            Some(&vault),
+            jar.clone(),
+        );
+        assert!(result.is_err());
+        assert!(responses.next().is_none());
+        signed_in = true;
+    }
+    assert!(vault.take().unwrap().resumed());
+}
+
+#[test]
+fn untrusted_responses_never_retain_an_authenticated_session() {
+    use reqwest::cookie::CookieStore;
+    let vault = local::Vault::isolated();
+    for response in [
+        status(401),
+        status(403),
+        redirect(RETURN),
+        body("<input type=password>"),
+        body(r#"{"challenge":"required"}"#),
+        body(r#"{"errors":[{}]}"#),
+        body("broken"),
+        http::Response::builder()
+            .status(404)
+            .header("X-Arkea-sca", "1")
+            .body("")
+            .unwrap()
+            .into(),
+    ] {
+        let jar = Arc::new(vault.take().unwrap());
+        let mut steps = [
+            body(ENV),
+            body(r#"{"enabled":false}"#),
+            equipment(ACCOUNT),
+            response,
+        ]
+        .into_iter();
+        let url = url::Url::parse(&format!("{API}/oauth-pkce/token")).unwrap();
+        jar.set_cookies(
+            &mut [&HeaderValue::from_static(
+                "test=synthetic-only; Secure; HttpOnly; Path=/",
+            )]
+            .into_iter(),
+            &url,
+        );
+        vault.save(&jar, local::now()).unwrap();
+        let restored = Arc::new(vault.take().unwrap());
+        assert!(restored.resumed());
+        let result = run_session(
+            false,
+            |_| panic!("unexpected sign-in"),
+            |_| Ok(steps.next().unwrap()),
+            Some(&vault),
+            restored,
+        );
+        assert!(result.is_err());
+        assert!(steps.next().is_none());
+        assert!(!vault.take().unwrap().resumed());
+    }
 }
