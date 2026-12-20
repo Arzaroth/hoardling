@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
 mod fortuneo;
+#[cfg(test)]
+mod provider_tests;
 
 use console::Term;
 use hoardling::{
