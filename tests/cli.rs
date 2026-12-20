@@ -12,7 +12,13 @@ fn probe(args: &str) -> Output {
 
 #[test]
 fn live_commands_exit_without_a_display_or_input() {
-    for args in ["--live fortuneo", "--live fortuneo --verify-balance"] {
+    for args in [
+        "--live fortuneo",
+        "--live fortuneo --verify-balance",
+        "--live fortuneo --session",
+        "--live fortuneo --session --verify-balance",
+        "--live fortuneo --verify-balance --session",
+    ] {
         let out = probe(args);
         assert_eq!(out.status.code(), Some(1));
         assert!(out.stdout.is_empty());
@@ -36,6 +42,10 @@ fn help_and_invalid_arguments_are_distinct() {
         "--live other",
         "--live fortuneo --browser",
         "--live fortuneo extra",
+        "--live fortuneo --session --session",
+        "--live fortuneo --verify-balance --verify-balance",
+        "--live fortuneo --forget-session",
+        "--forget-session --session",
     ] {
         let out = probe(args);
         assert_eq!(out.status.code(), Some(2));

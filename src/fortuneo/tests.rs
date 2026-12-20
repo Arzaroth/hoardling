@@ -1230,3 +1230,131 @@ fn modern_reads_only_compare_returned_current_accounts() {
     assert!(answers.next().is_none());
     assert!(responses.next().is_none());
 }
+
+#[test]
+fn local_session_survives_a_missing_route_and_stops_on_denial() {
+    use reqwest::cookie::CookieStore;
+    let vault = local::Vault::isolated();
+    let jar = Arc::new(vault.take().unwrap());
+    let mut replies = replies().into_iter().enumerate();
+    let result = run_session(
+        false,
+        |_| crate::input(Ok("synthetic".into())),
+        |builder| {
+            let (stage, reply) = replies.next().unwrap();
+            let request = builder.build().unwrap();
+            if stage == 3 {
+                jar.set_cookies(
+                    &mut [&HeaderValue::from_static(
+                        "test=synthetic; Secure; HttpOnly; Path=/",
+                    )]
+                    .into_iter(),
+                    request.url(),
+                );
+            }
+            Ok(if stage == FIRST_ACCOUNT {
+                status(404)
+            } else {
+                reply
+            })
+        },
+        Some(&vault),
+        jar.clone(),
+    );
+    assert_eq!(result, Err(UNEXPECTED));
+    for denied in [false, true] {
+        let jar = Arc::new(vault.take().unwrap());
+        assert!(jar.resumed());
+        let mut responses = self::replies()
+            .into_iter()
+            .enumerate()
+            .filter(|(stage, _)| *stage == 0 || *stage >= FORMAT);
+        let result = run_session(
+            true,
+            |field| {
+                assert_eq!(field, Field::Balance);
+                crate::input(Ok("-12,40".into()))
+            },
+            |builder| {
+                let (stage, reply) = responses.next().unwrap();
+                let request = builder.build().unwrap();
+                assert!(!request.url().path().contains("oauth"));
+                if stage != 0 {
+                    assert_eq!(jar.cookies(request.url()).unwrap(), "test=synthetic");
+                }
+                Ok(if denied && stage == FIRST_ACCOUNT {
+                    status(401)
+                } else {
+                    reply
+                })
+            },
+            Some(&vault),
+            jar.clone(),
+        );
+        if denied {
+            assert_eq!(result, Err(DENIED));
+            assert_eq!(responses.next().unwrap().0, FIRST_HISTORY);
+        } else {
+            assert_eq!(result, Ok(3));
+            assert!(responses.next().is_none());
+        }
+    }
+    assert!(!vault.take().unwrap().resumed());
+}
+
+#[test]
+fn separate_process_resumes_only_the_synthetic_session() {
+    use reqwest::cookie::CookieStore;
+    const CHILD: &str = "HOARDLING_SYNTHETIC_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let mut replies = replies()
+            .into_iter()
+            .enumerate()
+            .filter(|(stage, _)| *stage == 0 || *stage >= FORMAT);
+        crate::live(
+            false,
+            true,
+            true,
+            |_| panic!("unexpected sign-in"),
+            |builder| {
+                let (stage, reply) = replies.next().unwrap();
+                let request = builder.build().unwrap();
+                if stage == FORMAT {
+                    assert!(request.url().path().starts_with("/flag-bff/"));
+                }
+                Ok(reply)
+            },
+        )
+        .unwrap();
+        assert!(replies.next().is_none());
+        return;
+    }
+    {
+        let vault = local::Vault::open().unwrap();
+        let jar = local::Cookies::default();
+        let url = url::Url::parse(&format!("{API}/oauth-pkce/token")).unwrap();
+        jar.set_cookies(
+            &mut [&HeaderValue::from_static(
+                "test=synthetic-only; Secure; HttpOnly; Path=/",
+            )]
+            .into_iter(),
+            &url,
+        );
+        vault.save(&jar, local::now()).unwrap();
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .env(CHILD, "1")
+        .args([
+            "--exact",
+            "fortuneo::tests::separate_process_resumes_only_the_synthetic_session",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    forget().unwrap();
+    assert!(output.status.success());
+    let diagnostics = String::from_utf8([output.stdout, output.stderr].concat()).unwrap();
+    assert!(diagnostics.contains("Using the local Fortuneo session."));
+    assert!(diagnostics.contains("Both reads agree"));
+    assert!(!diagnostics.contains("synthetic-only"));
+}
