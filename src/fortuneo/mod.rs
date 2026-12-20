@@ -1,5 +1,6 @@
 mod account;
 mod auth;
+mod local;
 mod sms;
 
 use crate::Field;
@@ -10,7 +11,7 @@ use reqwest::{
     redirect::Policy,
 };
 use serde_json::Value;
-use std::{io::Read, time::Duration};
+use std::{io::Read, sync::Arc, time::Duration};
 use zeroize::Zeroizing;
 
 type Result<T> = std::result::Result<T, Failure>;
@@ -32,6 +33,7 @@ const MAX_BODY: u64 = 4 * 1024 * 1024;
 
 struct Session<'a> {
     client: Client,
+    missing_route: bool,
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
@@ -130,6 +132,7 @@ impl Session<'_> {
 
     fn dispatch(&mut self, request: RequestBuilder) -> Result<Response> {
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
+        self.missing_route = response.status() == 404 && !sca_header(&response);
         if !response.status().is_success() {
             eprintln!("Fortuneo HTTP status {}.", response.status().as_u16());
         }
@@ -185,10 +188,34 @@ impl Session<'_> {
     }
 }
 
+pub(super) fn forget() -> Result<()> {
+    local::Vault::open()?.forget()
+}
+
 pub(super) fn run(
+    verify: bool,
+    prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
+    exchange: impl FnMut(RequestBuilder) -> Result<Response>,
+) -> Result<usize> {
+    run_session(verify, prompt, exchange, None, Arc::default())
+}
+
+pub(super) fn persistent(
+    verify: bool,
+    prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
+    exchange: impl FnMut(RequestBuilder) -> Result<Response>,
+) -> Result<usize> {
+    let vault = local::Vault::open()?;
+    let cookies = Arc::new(vault.take()?);
+    run_session(verify, prompt, exchange, Some(&vault), cookies)
+}
+
+fn run_session(
     verify: bool,
     mut prompt: impl FnMut(Field) -> Result<Zeroizing<String>>,
     mut exchange: impl FnMut(RequestBuilder) -> Result<Response>,
+    vault: Option<&local::Vault>,
+    cookies: Arc<local::Cookies>,
 ) -> Result<usize> {
     let client = Client::builder()
         .user_agent(concat!("Hoardling/", env!("CARGO_PKG_VERSION")))
@@ -196,20 +223,36 @@ pub(super) fn run(
         .https_only(true)
         .redirect(Policy::none())
         .retry(reqwest::retry::never())
-        .cookie_store(true)
-        .timeout(Duration::from_secs(25))
-        .build()
-        .map_err(|_| "Cannot initialize HTTPS.")?;
+        .timeout(Duration::from_secs(25));
+    let client = if vault.is_some() {
+        client.cookie_provider(cookies.clone())
+    } else {
+        client.cookie_store(true)
+    }
+    .build()
+    .map_err(|_| "Cannot initialize HTTPS.")?;
     let mut session = Session {
         client,
+        missing_route: false,
         exchange: &mut exchange,
     };
     eprintln!("Checking Fortuneo site configuration.");
     let key = session.configuration()?;
-    session.sign_in(&key, &mut prompt)?;
+    if cookies.resumed() {
+        eprintln!("Using the local Fortuneo session. No sign-in fallback.");
+    } else {
+        session.sign_in(&key, &mut prompt)?;
+    }
+    let signed_in = local::now();
     eprintln!("Checking the modern account history format.");
     let history = session.history_format()?;
-    session.compare_reads(&key, history, verify, &mut prompt)
+    let result = session.compare_reads(&key, history, verify, &mut prompt);
+    if let Some(vault) = vault
+        && (result.is_ok() || session.missing_route)
+    {
+        vault.save(&cookies, signed_in)?;
+    }
+    result
 }
 
 impl Session<'_> {

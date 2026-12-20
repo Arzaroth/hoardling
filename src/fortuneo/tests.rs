@@ -70,6 +70,7 @@ fn single_interactive_session() {
     let result = crate::live(
         true,
         true,
+        false,
         |_| crate::input(Ok(asks.next().unwrap().into())),
         |builder| {
             let request = builder.build().unwrap();

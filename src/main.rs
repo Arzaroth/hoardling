@@ -11,7 +11,10 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-const HELP: &str = "Usage: ./probe --live fortuneo [--verify-balance]
+const HELP: &str = "Usage: ./probe --live fortuneo [--session] [--verify-balance]
+       ./probe --forget-session
+--session reuses a Linux keyring session for at most five minutes from sign-in.
+--forget-session clears only the local copy.
 Attempt one private, direct sign-in and compare two current account reads.
 Customer ID and SMS code are visible while typing. Password and balance stay hidden.
 No browser. Confirm at most one sign-in SMS. No retries.";
@@ -66,6 +69,7 @@ fn send(request: RequestBuilder) -> Result<Response, Failure> {
 fn live(
     verify: bool,
     interactive: bool,
+    reuse: bool,
     prompt: impl FnMut(Field) -> Result<Zeroizing<String>, Failure>,
     transport: impl FnMut(RequestBuilder) -> Result<Response, Failure>,
 ) -> Result<(), Failure> {
@@ -75,7 +79,11 @@ fn live(
     eprintln!(
         "Hoardling / Fortuneo / single read-only session. Press Enter on an empty field to cancel."
     );
-    let count = fortuneo::run(verify, prompt, transport)?;
+    let count = if reuse {
+        fortuneo::persistent(verify, prompt, transport)?
+    } else {
+        fortuneo::run(verify, prompt, transport)?
+    };
     eprintln!(
         "Both reads agree on the account, balance and {count} returned rows. Pending activity may be included."
     );
@@ -89,14 +97,29 @@ fn main() -> ExitCode {
             println!("{HELP}");
             ExitCode::SUCCESS
         }
+        [flag] if flag == "--forget-session" => match fortuneo::forget() {
+            Ok(()) => {
+                eprintln!("Local Fortuneo session cleared. No bank request made.");
+                ExitCode::SUCCESS
+            }
+            Err(reason) => {
+                eprintln!("{reason}");
+                ExitCode::FAILURE
+            }
+        },
         [mode, bank, flags @ ..]
             if mode == "--live"
                 && bank == "fortuneo"
-                && (flags.is_empty() || matches!(flags, [flag] if flag == "--verify-balance")) =>
+                && flags.len() <= 2
+                && flags
+                    .iter()
+                    .all(|f| f == "--verify-balance" || f == "--session")
+                && !matches!(flags, [a,b] if a == b) =>
         {
             match live(
-                !flags.is_empty(),
+                flags.iter().any(|f| f == "--verify-balance"),
                 io::stdin().is_terminal() && io::stderr().is_terminal(),
+                flags.iter().any(|f| f == "--session"),
                 prompt,
                 send,
             ) {
