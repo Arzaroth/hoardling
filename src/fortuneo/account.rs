@@ -1,11 +1,14 @@
 use super::{API, CHALLENGE, Result, Session};
 use hoardling::{Snapshot, cents};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use regex::Regex;
 use reqwest::{blocking::RequestBuilder, header::HeaderValue};
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
-use std::{collections::HashSet, sync::LazyLock};
+use std::collections::HashSet;
+use time::{
+    Date, OffsetDateTime, PrimitiveDateTime, format_description::well_known::Rfc3339,
+    macros::format_description,
+};
 use url::Url;
 
 const EQUIPMENT: &str = "query Equipment { equipment { banking { current { accounts { id balance { amount currency } } } } } }";
@@ -15,7 +18,7 @@ const PARTIAL: &str = "Fortuneo returned incomplete account information. No comp
 const CONTINUATION: &str = "Cannot compare a partial page of transaction history.";
 const MAX_PAGES: usize = 16;
 const BALANCE: &str = "No recognized EUR balance.";
-const HISTORY: &str = "Unrecognized transaction response. No comparison made.";
+const HISTORY: &str = "Missing transactions array in the transaction response. No comparison made.";
 const MONEY: &str = "Missing or invalid amount.";
 
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
@@ -36,35 +39,62 @@ fn amount(value: &Value) -> Result<i64> {
     }
 }
 
-fn date(field: &Value) -> Result<Option<String>> {
-    static ISO: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").unwrap());
+fn valid_date(text: &str) -> bool {
+    if text.len() == 10 {
+        return Date::parse(text, format_description!("[year]-[month]-[day]")).is_ok();
+    }
+    OffsetDateTime::parse(text, &Rfc3339).is_ok()
+        || PrimitiveDateTime::parse(text, format_description!(
+            "[year]-[month]-[day]T[hour]:[minute][optional [:[second][optional [.[subsecond]]]]]"
+        )).is_ok()
+        || OffsetDateTime::parse(text, format_description!(
+            "[year]-[month]-[day]T[hour]:[minute]:[second][optional [.[subsecond]]][offset_hour sign:mandatory][offset_minute]"
+        )).is_ok()
+}
+
+fn date(field: &Value, error: &'static str) -> Result<Option<String>> {
     match field {
         Value::Null => Ok(None),
-        Value::String(s) if ISO.is_match(s) => Ok(Some(s.clone())),
-        _ => Err(HISTORY),
+        Value::String(s) if s.trim().is_empty() => Ok(None),
+        Value::String(s) if valid_date(s) => Ok(Some(s.clone())),
+        Value::Number(n) => {
+            let millis = n.as_i64().ok_or(error)?;
+            OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * 1_000_000)
+                .map_err(|_| error)?;
+            Ok(Some(millis.to_string()))
+        }
+        _ => Err(error),
     }
 }
 
 fn payment_rows(list: &[Value]) -> Result<Vec<Payment>> {
     let mut rows = Vec::with_capacity(list.len());
     for line in list {
-        let label = &line["label"];
-        let labels = ["originalLabel", "simplifiedLabel", "label"].map(|key| {
-            label[key]
-                .as_str()
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_owned)
-        });
-        if labels.iter().all(Option::is_none) {
-            return Err(HISTORY);
+        if !line.is_object() {
+            return Err("Expected a transaction object in the history list.");
         }
-        let transaction = date(&line["transactionDate"])?;
-        let booking = date(&line["bookingDate"])?;
-        let accounting = date(&line["accountingDate"])?;
-        let value = date(&line["valueDate"])?;
+        let label = &line["label"];
+        let labels = [
+            label["originalLabel"].as_str(),
+            label["simplifiedLabel"].as_str(),
+            label["label"].as_str().or_else(|| label.as_str()),
+        ]
+        .map(|text| text.filter(|s| !s.trim().is_empty()).map(str::to_owned));
+        if labels.iter().all(Option::is_none) {
+            return Err("Transaction has no recognized nonempty label.");
+        }
+        let transaction = date(
+            &line["transactionDate"],
+            "Unsupported transactionDate format.",
+        )?;
+        let booking = date(&line["bookingDate"], "Unsupported bookingDate format.")?;
+        let accounting = date(
+            &line["accountingDate"],
+            "Unsupported accountingDate format.",
+        )?;
+        let value = date(&line["valueDate"], "Unsupported valueDate format.")?;
         if transaction.is_none() && booking.is_none() && accounting.is_none() && value.is_none() {
-            return Err(HISTORY);
+            return Err("Transaction has no date in any supported field.");
         }
         rows.push(Payment {
             transaction,
