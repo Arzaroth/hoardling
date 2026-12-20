@@ -495,6 +495,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
     for case in [
         "single_interactive_session",
         "interactive_sms_session",
+        "account_not_found_after_sms_stops_without_fallback",
         "sms_attempt_ends_on_cancellation_or_failure",
         "sms_success_still_requires_one_valid_callback",
         "sms_callback_errors_are_private_and_terminal",
@@ -707,6 +708,17 @@ fn complete_sms_session(grant: Response, operation: &str) {
                     );
                 }
                 5 => assert_eq!(fields["code"], "T=+"),
+                7 | 10 => {
+                    assert_eq!(request.method(), "POST");
+                    assert_eq!(
+                        request.url().as_str(),
+                        "https://api.fortuneo.fr/account-items-bff/graphql"
+                    );
+                    assert_eq!(request.headers()["apikey"], "fixture");
+                    assert_eq!(request.headers()["content-type"], "application/json");
+                    let query: Value = serde_json::from_slice(data).unwrap();
+                    assert_eq!(query["operationName"], "Equipment");
+                }
                 8 | 9 | 11 | 12 => {
                     let url = request.url();
                     assert_eq!(url.origin().ascii_serialization(), API);
@@ -755,6 +767,27 @@ fn stop_sms(replies_after_challenge: Vec<Response>, responses: &[&str]) -> Failu
     assert!(replies.next().is_none());
     assert!(answers.next().is_none());
     result.unwrap_err()
+}
+
+#[test]
+fn account_not_found_after_sms_stops_without_fallback() {
+    let grant = http::Response::builder()
+        .status(200)
+        .header("Location", format!("{RETURN}#code=synthetic-result"))
+        .body("")
+        .unwrap();
+    let reply = stop_sms(
+        vec![
+            body(""),
+            grant.into(),
+            body(r#"{"firstAccess":false,"redirection":false}"#),
+            body(r#"{"enabled":false}"#),
+            status(404),
+        ],
+        &["yes", "001234"],
+    );
+    assert_eq!(reply, UNEXPECTED);
+    assert_eq!(stop(SECOND_ACCOUNT, status(404)), UNEXPECTED);
 }
 
 #[test]
