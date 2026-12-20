@@ -18,7 +18,7 @@
 
 **Tests** `src/fortuneo/tests.rs` exercises both request sequences, SMS entry, rejected continuations, partial data, changed accounts, balance mismatch and duplicate rows.
 
-**Evidence** The [web review](../architecture/fortuneo-web.md) and its retained static analysis establish the current-account data shape and both history branches. The published transaction module imports the [read client](https://mabanque.assets.fortuneo.fr/front-account-transactions/45461713/assets/BVrEqkK6.js) with SHA-256 `f24ea92b94b06bdfa8129ca48fc9a3b188d7b5a9a257b8ef873442686f8fcfb7`. Live compatibility remains unverified.
+**Evidence** The [web review](../architecture/fortuneo-web.md) and its retained static analysis establish the current-account data shape and both history branches. The published transaction module imports the [read client](https://mabanque.assets.fortuneo.fr/front-account-transactions/45461713/assets/BVrEqkK6.js) with SHA-256 `f24ea92b94b06bdfa8129ca48fc9a3b188d7b5a9a257b8ef873442686f8fcfb7`. A private run reached a 404 on account discovery. The follow-up review traced the account-list provider to its dedicated GraphQL destination. Use that destination for both reads without fallback to the shared default. The corrected account read remains unverified live.
 
 **Revisit** If Fortuneo changes the interface selector, requires incremental responses, or provides a documented way to select multiple accounts or obtain a broader history.
 

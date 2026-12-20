@@ -3,7 +3,9 @@
 **Hoardling now uses the modern account interface exclusively.** The
 original review identified a mismatch between the web client and the old
 HTML reader. The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
-records the switch. Live session compatibility remains unverified.
+records the switch. One private run reached account discovery after SMS
+verification, token exchange and history format selection. It stopped at
+HTTP 404 before retrieving a balance or history.
 
 ## What the public client does
 
@@ -28,6 +30,23 @@ records the switch. Live session compatibility remains unverified.
 - A missing or ambiguous account, incomplete balance or unsupported history
   setting ends the comparison. No account is chosen by display number.
 - An unfinished page sequence cannot produce a successful comparison.
+
+## Account-list routing correction
+
+The [account list] mounts inside a [provider](https://mabanque.assets.fortuneo.fr/front-account-items/16d863ba/assets/ChJraeLm.js)
+that supplies a dedicated GraphQL client. For the embedded list the provider
+takes the configured API origin and selects `/account-items-bff/graphql`.
+The original probe used the shared client's default, `/front-bff-api/graphql`.
+That mismatch is consistent with the reported 404. The corrected destination
+has been tested against synthetic responses only.
+
+A follow-up REA analysis parsed the account list and four dependencies.
+Alias analysis was partial. Manual inspection followed the provider passed
+to the mounted component and the [client factory](https://mabanque.assets.fortuneo.fr/front-account-items/16d863ba/assets/CmBYkwv3.js)
+that receives the override. The provider SHA-256 is
+`9b8772af19d1ad44a0dbcc23765e4feff34e021dcb7aee086fdb0d2cf75ecf26`.
+The follow-up evidence ID is
+`ev_80b795a18941bbfa28fcdb5ff3290edf42549ab6c59915cf91576a78b4fb4fb2`.
 
 ## Evidence and limits
 

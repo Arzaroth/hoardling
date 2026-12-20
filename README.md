@@ -6,8 +6,9 @@ A local Rust experiment for reading a Fortuneo current account over HTTPS.
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
 
-**Experimental.** Live sign-in remains unverified. The client
-uses the customer website’s protocol. Fortuneo may change it, require
+**Experimental.** A private run passed SMS verification and token exchange
+and reached the account-list request. Live balance and transaction reads
+remain unverified. The client uses the customer website’s protocol. Fortuneo may change it, require
 additional verification or reject the session. This project has no
 established personal API entitlement. The [web client review](brain/architecture/fortuneo-web.md)
 describes the differences between the current interfaces and this probe.

@@ -25,8 +25,9 @@ page. Only HTTPS requests to the customer and API hosts are constructed.
 
 The probe uses a fresh random PKCE verifier and the observed padded Base64
 challenge format. It requests no remembered login. The reference used a
-longer verifier and requested a remembered login. Acceptance of these choices
-is unverified. The client never retries the password.
+longer verifier and requested a remembered login. A private run reached
+account discovery with the probe's settings. The client never retries the
+password.
 
 ## SMS verification
 
@@ -71,6 +72,10 @@ After sign-in the probe stops on first-time setup or a required legacy
 handoff. It keeps the same in-memory cookie jar and reads the modern
 history setting once. It makes no requests to the old customer portal.
 HTML is inspected only to detect sign-in or verification pages.
+
+The account list supplies its own GraphQL address when the web client
+mounts it. The probe uses this address on the fixed API origin for both
+reads. A 404 ends the run without trying another service.
 
 For each read a fixed GraphQL query requests only the current account
 identifier, balance amount and currency. It omits deferred delivery so

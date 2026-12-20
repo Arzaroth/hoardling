@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the destination for both current account reads to use the account-list GraphQL service.
 - Replaced legacy HTML and portal reads with the modern current account list and both transaction formats.
 - Compare up to 16 pages per read when the paged card and ATM view is selected. Stop on unfinished history.
 - Stop on first-time setup, ambiguous balances and explicit partial responses.

@@ -56,6 +56,11 @@ First-time setup or a required legacy handoff ends the attempt. The
 probe cannot complete onboarding or change a password. It uses only the
 modern interface. See the [web client review](../architecture/fortuneo-web.md).
 
+A 404 immediately after `Reading the current account and balance.`
+comes from account discovery. At that point the probe has accepted the
+authorization response and history setting. The first history request
+still requires a valid account ID and balance.
+
 Each read requires exactly one current account, a complete EUR balance
 and nonempty history. The modern account list can load balances separately
 in the browser. The probe requests them together and stops if the response
