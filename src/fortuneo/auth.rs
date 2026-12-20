@@ -150,8 +150,18 @@ impl Session<'_> {
             ("rememberMe", "false"),
         ]);
         let token = self.json(exchange)?;
-        if token.get("error").is_some() || !token.is_object() {
+        if token.as_object().is_none_or(|fields| fields.is_empty()) {
             return Err("Fortuneo did not complete the token exchange.");
+        }
+        match token.get("firstAccess") {
+            None => (),
+            Some(flag) if flag == true || flag == "true" => {
+                return Err(
+                    "Fortuneo requires first-time setup. Complete it directly with the bank.",
+                );
+            }
+            Some(flag) if flag == false || flag == "false" => (),
+            _ => return Err(UNEXPECTED),
         }
         eprintln!("Checking access to the customer area.");
         self.synchronize(self.client.post(format!("{SITE}/checkacces")).body(""))?;

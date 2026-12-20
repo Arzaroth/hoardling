@@ -60,6 +60,21 @@ fn check_verification(value: &Value) -> Result<()> {
     Ok(())
 }
 
+fn check_result(value: &Value) -> Result<()> {
+    check_verification(value)?;
+    if value.get("error").is_some() {
+        return Err(DENIED);
+    }
+    let errors = &value["errors"];
+    if !value["error_code"].is_null()
+        || (!errors.is_null() && !errors.as_array().is_some_and(Vec::is_empty))
+        || value["success"] == false
+    {
+        return Err("Fortuneo reported an error. No further requests will be made.");
+    }
+    Ok(())
+}
+
 fn read_limited(response: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     response
@@ -134,8 +149,11 @@ impl Session<'_> {
 
     fn body(&mut self, request: RequestBuilder) -> Result<Vec<u8>> {
         let response = self.send(request)?;
-        if !response.status().is_success() {
+        if response.status().is_redirection() {
             return Err("Unexpected redirect. Session expired or additional sign-in required.");
+        }
+        if !matches!(response.status().as_u16(), 200 | 204) {
+            return Err(UNEXPECTED);
         }
         read_limited(response, MAX_BODY)
     }
@@ -144,7 +162,7 @@ impl Session<'_> {
         let data = self.body(request)?;
         let value: Value =
             serde_json::from_slice(&data).map_err(|_| "Expected a JSON response from Fortuneo.")?;
-        check_verification(&value)?;
+        check_result(&value)?;
         Ok(value)
     }
 
@@ -156,12 +174,10 @@ impl Session<'_> {
             }
             Some(b'{') => {
                 let value = serde_json::from_slice(&data).map_err(|_| UNEXPECTED)?;
-                check_verification(&value)?;
-                if value.get("error").is_some() {
-                    return Err(DENIED);
-                }
+                check_result(&value)?;
             }
-            _ => (),
+            None => (),
+            _ => return Err(UNEXPECTED),
         }
         Ok(())
     }
