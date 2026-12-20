@@ -1565,3 +1565,144 @@ fn untrusted_responses_never_retain_an_authenticated_session() {
         assert!(!vault.take().unwrap().resumed());
     }
 }
+
+fn synthetic_answer(_: Question) -> Result<Zeroizing<String>> {
+    Ok(Zeroizing::new("synthetic".into()))
+}
+
+#[test]
+fn one_sign_in_can_refresh_without_reprompting_or_mixing_cache_and_live_results() {
+    use crate::engine::{HistoryScope, Product, TransactionDate};
+    let mut replies = replies().into_iter().take(FIRST_HISTORY + 1).chain([
+        body(r#"{"enabled":true}"#),
+        equipment(&ACCOUNT.replace("-12.40", "999.99")),
+        body(format!(r#"{{"transactions":[{ROW}],"nextCursor":"more"}}"#)),
+        body(r#"{"transactions":[{"valueDate":1773619200123,"label":{"originalLabel":"raw","simplifiedLabel":"short","label":"display"},"amount":{"value":0.04,"currency":"EUR"}}]}"#),
+        body(r#"{"enabled":false}"#),
+        equipment(ACCOUNT),
+        body("[]"),
+        status(401),
+    ]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(replies.next().expect("unexpected request")));
+    let mut prompts = 0;
+    let mut connection = bank
+        .connect(&mut |q| {
+            prompts += 1;
+            synthetic_answer(q)
+        })
+        .unwrap();
+    assert_eq!(connection.provider_id(), "fortuneo");
+    assert!(connection.cached().is_none());
+    let first = &connection.refresh().unwrap().account;
+    assert_eq!(first.balance_minor, -1240);
+    assert_eq!(first.currency.code, "EUR");
+    assert_eq!(first.currency.minor_digits, 2);
+    assert!(first.product == Product::Current);
+    assert!(first.scope == HistoryScope::ReturnedActivity);
+    assert_eq!(first.transactions.len(), 3);
+    for row in &first.transactions[..2] {
+        assert_eq!(row.label, "Market");
+        assert_eq!(row.amount_minor, -960);
+        assert!(row.transaction_date == Some(TransactionDate::Iso("2026-03-16".into())));
+        assert!(row.booking_date == Some(TransactionDate::Iso("2026-03-17".into())));
+        assert!(row.value_date == Some(TransactionDate::Iso("2026-03-18".into())));
+        assert!(row.accounting_date.is_none());
+    }
+    assert_eq!(first.transactions[2].label, "Order");
+    let second = &connection.refresh().unwrap().account;
+    assert!(second.scope == HistoryScope::CardsAndAtms);
+    assert_eq!(second.balance_minor, 99999);
+    assert_eq!(second.transactions.len(), 2);
+    assert_eq!(second.transactions[1].label, "display");
+    assert_eq!(second.transactions[1].amount_minor, 4);
+    assert!(second.transactions[1].value_date == Some(TransactionDate::UnixMillis(1773619200123)));
+    let last = connection.refresh().unwrap();
+    assert!(last.account.transactions.is_empty());
+    let received_at = last.received_at;
+    for _ in 0..2 {
+        assert!(matches!(
+            connection.refresh(),
+            Err(ReadError::SignInRequired)
+        ));
+        assert_eq!(connection.cached().unwrap().received_at, received_at);
+    }
+    connection.disconnect();
+    assert!(connection.cached().is_none());
+    drop(connection);
+    assert_eq!(prompts, 2);
+    assert!(replies.next().is_none());
+}
+
+#[test]
+fn an_incomplete_refresh_cannot_replace_the_last_good_reading() {
+    let foreign = ROW.replace(r#""value":"#, r#""currency":"USD","value":"#);
+    let mut replies = replies().into_iter().take(FIRST_HISTORY + 1).chain([
+        body(r#"{"enabled":true}"#),
+        equipment(&ACCOUNT.replace("-12.40", "999.99")),
+        body(format!(r#"{{"transactions":[{ROW}],"nextCursor":"more"}}"#)),
+        body(format!(r#"{{"transactions":[{foreign}]}}"#)),
+        body(r#"{"enabled":false}"#),
+        equipment(&ACCOUNT.replace("item-3", "item-4")),
+    ]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(replies.next().expect("unexpected request")));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    let received_at = connection.refresh().unwrap().received_at;
+    assert!(matches!(
+        connection.refresh(),
+        Err(ReadError::Unavailable("Unsupported transaction currency."))
+    ));
+    assert_eq!(connection.cached().unwrap().received_at, received_at);
+    assert_eq!(connection.cached().unwrap().account.balance_minor, -1240);
+    assert!(matches!(
+        connection.refresh(),
+        Err(ReadError::AccountChanged)
+    ));
+    assert!(matches!(
+        connection.refresh(),
+        Err(ReadError::SignInRequired)
+    ));
+    assert_eq!(connection.cached().unwrap().account.reference, "item-3");
+    drop(connection);
+    assert!(replies.next().is_none());
+}
+
+#[test]
+fn cancelled_sign_in_and_terminal_read_errors_never_retry() {
+    let mut steps = replies().into_iter().take(2);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(steps.next().unwrap()));
+    assert!(matches!(
+        bank.connect(&mut |_| Ok(Zeroizing::new(String::new()))),
+        Err("Cancelled.")
+    ));
+    assert_eq!(steps.len(), 0);
+
+    let mut steps = replies().into_iter().take(FORMAT).chain([status(503)]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(steps.next().unwrap()));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    assert!(matches!(connection.refresh(), Err(ReadError::Stopped(_))));
+    assert!(connection.cached().is_none());
+    assert!(matches!(
+        connection.refresh(),
+        Err(ReadError::SignInRequired)
+    ));
+}
+
+#[test]
+fn expired_or_rewound_read_session_stops_before_the_network() {
+    let mut exchange = |_| panic!("expired session reached transport");
+    let client = client().build().unwrap();
+    for start in [
+        (Instant::now() - SESSION_LIMIT, SystemTime::now()),
+        (Instant::now(), SystemTime::now() - SESSION_LIMIT),
+        (Instant::now(), SystemTime::now() + SESSION_LIMIT),
+    ] {
+        let mut session = Session {
+            client: client.clone(),
+            retain_session: true,
+            started: Some(start),
+            exchange: &mut exchange,
+        };
+        assert!(matches!(session.history_format(), Err(EXPIRED)));
+        assert!(!session.retain_session);
+    }
+}

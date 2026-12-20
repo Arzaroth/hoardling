@@ -179,3 +179,20 @@ fn comparison_rejects_an_account_switch_even_when_the_provider_misses_it() {
     );
     assert!(result.unwrap_err().contains("Account changed"));
 }
+
+#[test]
+fn a_savings_connection_needs_neither_euros_nor_a_sign_in_prompt() {
+    let mut bank = SyntheticSavings {
+        info: &SAVINGS,
+        reads: 0,
+    };
+    let mut connection = bank.connect(&mut |_| panic!("unexpected prompt")).unwrap();
+    let reading = connection.refresh().unwrap();
+    assert_eq!(reading.account.currency.code, "JPY");
+    assert_eq!(reading.account.currency.minor_digits, 0);
+    assert!(reading.account.transactions.is_empty());
+    connection.disconnect();
+    assert!(connection.refresh().is_err());
+    drop(connection);
+    assert_eq!(bank.reads, 1);
+}
