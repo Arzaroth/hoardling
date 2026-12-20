@@ -117,6 +117,7 @@ fn single_interactive_session() {
                     (API, "/account-items-bff/graphql")
                 }
                 FIRST_HISTORY | SECOND_HISTORY => {
+                    assert_eq!(url.query_pairs().count(), 2);
                     assert_eq!(query["transactionType"], "CAV,PENDING");
                     assert_eq!(query["metadata"], "true");
                     (API, "/fto-transaction-api/v1/accounts/item-3/transactions")
@@ -507,6 +508,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "modern_reads_only_compare_returned_current_accounts",
         "paged_history_never_compares_incomplete_data",
         "history_formats_preserve_dates_labels_and_duplicates",
+        "history_encodes_account_ids_once_for_both_formats",
         "denied_sign_in_never_continues",
         "pending_verification_cannot_authorize_a_session",
     ] {
@@ -532,6 +534,8 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
             "-12.40",
             "-12,40",
             "item-3",
+            "item+3==",
+            "item%2B3%3D%3D",
             "sample",
             "test+1",
             "synthetic private detail",
@@ -730,13 +734,27 @@ fn complete_sms_session(grant: Response, operation: &str) {
                     assert_eq!(request.headers()["apikey"], "fixture");
                     let query = url.query_pairs().collect::<BTreeMap<_, _>>();
                     assert_eq!(query["transactionType"], "CAV,PENDING");
+                    assert_eq!(query["metadata"], "true");
                     assert_eq!(query["breakDownLevel"], "TRANSACTIONS");
+                    assert_eq!(
+                        query["state"],
+                        "INITIATED,RESERVED,PENDING,PREBOOKED,BOOKED"
+                    );
+                    assert_eq!(
+                        query["family"],
+                        "CARD_PAYMENT_IMM,CARD_REFUND_IMM,ATM_WITHDRAWAL"
+                    );
+                    assert_eq!(
+                        query["expands"],
+                        "BOOKED_TRANSACTION,LABELS,MERCHANT_METADATA,MARKETING_METADATA,PRODUCT_CONTEXT,SCHEDULED_TRANSACTION,INITIATED_TRANSACTION"
+                    );
                     let cursor = match step {
                         9 => Some("synthetic-cursor+&="),
                         12 => Some("42"),
                         _ => None,
                     };
                     assert_eq!(query.get("nextCursor").map(|v| v.as_ref()), cursor);
+                    assert_eq!(url.query_pairs().count(), 6 + usize::from(cursor.is_some()));
                 }
                 _ => assert!(!fields.contains_key("password")),
             }
@@ -1020,6 +1038,40 @@ fn history_and_balance_ambiguity_stop_the_read() {
         format!(r#"{{"transactions":[{ROW}],"challenge":"pending"}}"#),
     ] {
         stop(FIRST_HISTORY, body(reply));
+    }
+}
+
+#[test]
+fn history_encodes_account_ids_once_for_both_formats() {
+    let account = ACCOUNT.replace("item-3", "item+3==");
+    for (paged, version) in [(false, "v1"), (true, "v2")] {
+        let mut scenario = replies();
+        scenario[FORMAT] = body(format!(r#"{{"enabled":{paged}}}"#));
+        for stage in [FIRST_ACCOUNT, SECOND_ACCOUNT] {
+            scenario[stage] = equipment(&account);
+        }
+        for stage in [FIRST_HISTORY, SECOND_HISTORY] {
+            scenario[stage] = body(format!(r#"{{"transactions":[{ROW}]}}"#));
+        }
+        let mut responses = scenario.into_iter().enumerate();
+        let result = run(
+            false,
+            |_| Ok(Zeroizing::new("synthetic".into())),
+            |builder| {
+                let (stage, reply) = responses.next().unwrap();
+                if matches!(stage, FIRST_HISTORY | SECOND_HISTORY) {
+                    assert_eq!(
+                        builder.build().unwrap().url().path(),
+                        format!(
+                            "/fto-transaction-api/{version}/accounts/item%2B3%3D%3D/transactions"
+                        )
+                    );
+                }
+                Ok(reply)
+            },
+        );
+        assert_eq!(result, Ok(1));
+        assert!(responses.next().is_none());
     }
 }
 
