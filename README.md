@@ -2,14 +2,15 @@
 
 <img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
 
-A local Rust experiment for reading a Fortuneo current account over HTTPS.
+A local Rust experiment for comparing read-only bank data. Fortuneo
+is the first live [provider](brain/architecture/providers.md).
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
 
-**Experimental.** A private run obtained a current account and EUR balance,
-then stopped while parsing history. The updated parser, expected balance
-and repeatability still need live confirmation. The client uses the
-customer website’s protocol. Fortuneo may change it, require
+**Experimental.** Private Fortuneo runs verified the expected EUR balance,
+two matching history reads and reuse in a separate process. These runs
+preceded the provider refactor, which has been tested offline. The
+Fortuneo provider uses the customer website’s protocol. Fortuneo may change it, require
 additional verification or reject the session. This project has no
 established personal API entitlement. The [web client review](brain/architecture/fortuneo-web.md)
 describes the differences between the current interfaces and this probe.
@@ -83,7 +84,9 @@ The Linux session keyring can be shared with other local processes.
 Only use this on a trusted machine. The probe saves no password, SMS
 code, balance or transaction history. Without `--session` it ignores
 the keyring. To clear the local copy without contacting the bank, run
-`./probe --forget-session`. This does not sign you out at Fortuneo.
+`./probe --forget-session fortuneo`. The unqualified command still works
+when only one provider supports saved sessions. This does not sign you
+out at Fortuneo.
 
 ## Build and test
 

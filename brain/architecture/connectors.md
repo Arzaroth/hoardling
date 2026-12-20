@@ -1,5 +1,10 @@
 # Direct Fortuneo access
 
+Fortuneo is one implementation of the [provider contract](providers.md).
+Its prompts, SMS flow, transport and session limits belong to this
+implementation. The [mobile evidence](fortuneo-mobile.md) covers a
+separate access method. The probe still uses the website protocol.
+
 ## Clean-room process
 
 A separate reader examined the signed May 2026 Fortuneo module and its

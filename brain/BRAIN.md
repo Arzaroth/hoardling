@@ -1,5 +1,7 @@
 # Hoardling
 
+- [How do we integrate and test a bank without owning an account?](architecture/providers.md)
+- [What is known about Fortuneo mobile authentication?](architecture/fortuneo-mobile.md)
 - [How does the probe compare with the published Fortuneo web client?](architecture/fortuneo-web.md)
 - [How does the direct Fortuneo client work?](architecture/connectors.md)
 - [What can the probe verify today?](features/session.md)

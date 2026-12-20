@@ -1,5 +1,10 @@
 # Interpreting results
 
+The CLI lists registered providers with `./probe --help`. A live run
+selects one provider by ID. The following sign-in prompts and session
+limits apply to Fortuneo. Other providers can request different input
+or decline session reuse. See [the provider guide](../architecture/providers.md).
+
 The live command requires an interactive terminal for both input and
 diagnostics. The customer ID and SMS code are visible while typing.
 The probe tries to clear each line after Enter. Use a private, unrecorded
@@ -112,8 +117,9 @@ an upper bound. The bank may
 end the session sooner or issue no eligible cookies. A saved entry
 alone does not establish that the bank will accept it.
 
-Use `./probe --forget-session` to remove the local copy in the same
-Linux session. This works offline and leaves the server session alone.
+Use `./probe --forget-session fortuneo` to remove the local copy in the same
+Linux session. The shorter form works when only one provider supports
+reuse. This works offline and leaves the server session alone.
 Other processes sharing the keyring may access the cookies. Use this
 option only on a trusted machine.
 

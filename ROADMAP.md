@@ -10,9 +10,10 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [x] Implement the modern current account reader and exercise both history formats offline.
 - [x] Reach account discovery from Rust after SMS verification and token exchange without a browser.
 - [x] Compare two synthetic account reads and retain identical transactions in the comparison.
-- [ ] Verify Fortuneo privately and compare the balance to the bank.
+- [x] Verify Fortuneo privately and compare the balance to the bank.
 - [ ] Verify independent discovery of a Caisse d’Épargne Livret A and its history.
-- [x] Support opt-in session reuse between Linux probe runs with synthetic tests.
+- [x] Verify short-term session reuse between Linux probe runs privately.
+- [x] Exercise a second provider offline with synthetic savings data.
 - [ ] Measure reauthentication requirements and distinguish repeatable access from cached results.
 
 ## M2 - Phone feasibility

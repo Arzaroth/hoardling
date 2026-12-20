@@ -7,7 +7,9 @@ records the switch. One private run reached account discovery after SMS
 verification, token exchange and history format selection. It stopped at
 HTTP 404 before retrieving a balance or history. After the routing fix
 a later run accepted the account and balance and reached the history
-parser. It stopped before the expected balance check.
+parser. After the parser update, the expected balance matched and two
+history reads agreed. A separate process resumed the session and also
+completed two reads. This private verification preceded provider extraction.
 
 ## What the public client does
 
@@ -21,7 +23,7 @@ parser. It stopped before the expected balance check.
 | Token exchange | The sign-in UI consumes the authorization result and verifier. It checks for HTTP 200 and handles first access, temporary credentials and account setup separately. | Rust keeps sign-in transient. It stops for first access, malformed flags or an unsuccessful response. It cannot perform setup or change a password. |
 | Session establishment | The sign-in UI can offer an interface choice, submit a legacy navigation form, or return to the application. The [layout] observes session changes to select the signed-in interface. | Rust keeps the in-memory session and stops on a required legacy handoff. There is no legacy fallback. Static analysis cannot establish live cookie behavior. |
 | Account discovery | The [account list] groups current, savings and other accounts. It uses an account ID for selection and keeps the display number separate. | Rust requests only the current account ID and balance and accepts a single current account. The same ID must be returned on the second read. |
-| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | The probe requests the balance in the same response, without deferred delivery. It requires an amount and EUR currency. A private run accepted this smaller selection. The result has yet to be compared with the expected balance. |
+| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | The probe requests the balance in the same response, without deferred delivery. It requires an amount and EUR currency. A private run accepted this smaller selection. A later run matched the expected balance. |
 | History | The transaction screen has two branches selected by a feature flag. One normalizes an array or a transactions object. The other appends additional pages using a cursor. Deferred cards and upcoming operations have separate views. | Rust reads the setting once and uses the selected format twice. It follows up to 16 pages per read in the paged card and ATM view. Agreement applies only to returned rows. |
 | Comparison | The transaction screen uses transaction dates, accounting dates and different labels for different views. | Rust compares all available supported dates and labels, signed cents and duplicate counts. It does not infer posting status from a date or establish freshness. The second read is a Hoardling check. |
 
