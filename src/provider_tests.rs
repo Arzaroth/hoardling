@@ -22,6 +22,24 @@ impl Provider for SyntheticSavings {
         self.info
     }
 
+    fn connect(&mut self, _: &mut Ask<'_>) -> Result<hoardling::engine::Connection<'_>, Failure> {
+        use hoardling::engine::{Account, Connection, Currency, HistoryScope, Product};
+        Ok(Connection::new(self.info.id, |_| {
+            self.reads += 1;
+            Ok(Account {
+                reference: "synthetic-savings".into(),
+                product: Product::Savings,
+                currency: Currency {
+                    code: "JPY",
+                    minor_digits: 0,
+                },
+                balance_minor: 20,
+                scope: HistoryScope::ReturnedActivity,
+                transactions: vec![],
+            })
+        }))
+    }
+
     fn probe(&mut self, options: Options, ask: &mut Ask<'_>) -> Result<usize, Failure> {
         compare_reads(
             |previous| {

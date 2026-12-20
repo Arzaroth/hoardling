@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod engine;
 pub mod fortuneo;
 #[cfg(test)]
 mod terminal;

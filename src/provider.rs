@@ -24,6 +24,7 @@ pub struct Info {
 
 pub trait Provider {
     fn info(&self) -> &'static Info;
+    fn connect(&mut self, ask: &mut Ask<'_>) -> Result<crate::engine::Connection<'_>, Failure>;
     fn probe(&mut self, options: Options, ask: &mut Ask<'_>) -> Result<usize, Failure>;
 }
 

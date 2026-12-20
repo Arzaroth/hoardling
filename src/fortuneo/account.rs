@@ -1,5 +1,8 @@
 use super::{API, CHALLENGE, Result, Session};
-use crate::{Snapshot, cents};
+use crate::{
+    Snapshot, cents,
+    engine::{Account, Currency, HistoryScope, Product, Transaction, TransactionDate},
+};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{blocking::RequestBuilder, header::HeaderValue};
 use scraper::{Html, Selector};
@@ -23,10 +26,10 @@ const MONEY: &str = "Missing or invalid amount.";
 
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 pub(super) struct Payment {
-    transaction: Option<String>,
-    booking: Option<String>,
-    accounting: Option<String>,
-    value: Option<String>,
+    transaction: Option<TransactionDate>,
+    booking: Option<TransactionDate>,
+    accounting: Option<TransactionDate>,
+    value: Option<TransactionDate>,
     labels: [Option<String>; 3],
     amount: i64,
 }
@@ -52,16 +55,16 @@ fn valid_date(text: &str) -> bool {
         )).is_ok()
 }
 
-fn date(field: &Value, error: &'static str) -> Result<Option<String>> {
+fn date(field: &Value, error: &'static str) -> Result<Option<TransactionDate>> {
     match field {
         Value::Null => Ok(None),
         Value::String(s) if s.trim().is_empty() => Ok(None),
-        Value::String(s) if valid_date(s) => Ok(Some(s.clone())),
+        Value::String(s) if valid_date(s) => Ok(Some(TransactionDate::Iso(s.clone()))),
         Value::Number(n) => {
             let millis = n.as_i64().ok_or(error)?;
             OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * 1_000_000)
                 .map_err(|_| error)?;
-            Ok(Some(millis.to_string()))
+            Ok(Some(TransactionDate::UnixMillis(millis)))
         }
         _ => Err(error),
     }
@@ -95,6 +98,11 @@ fn payment_rows(list: &[Value]) -> Result<Vec<Payment>> {
         let value = date(&line["valueDate"], "Unsupported valueDate format.")?;
         if transaction.is_none() && booking.is_none() && accounting.is_none() && value.is_none() {
             return Err("Transaction has no date in any supported field.");
+        }
+        if let Some(currency) = line["amount"].get("currency")
+            && currency != "EUR"
+        {
+            return Err("Unsupported transaction currency.");
         }
         rows.push(Payment {
             transaction,
@@ -294,6 +302,46 @@ impl Session<'_> {
         }
         let rows = self.payments(key, &id, format)?;
         Snapshot::new(id, balance, rows)
+    }
+
+    pub(super) fn account(&mut self, key: &HeaderValue, previous: Option<&str>) -> Result<Account> {
+        let format = self.history_format()?;
+        let (reference, balance_minor) = self.balance(key)?;
+        if previous.is_some_and(|id| id != reference) {
+            return Err(crate::DIFFERENT);
+        }
+        let transactions = self
+            .payments(key, &reference, format)?
+            .into_iter()
+            .map(|row| Transaction {
+                amount_minor: row.amount,
+                label: row
+                    .labels
+                    .into_iter()
+                    .rev()
+                    .flatten()
+                    .next()
+                    .expect("validated label"),
+                transaction_date: row.transaction,
+                booking_date: row.booking,
+                accounting_date: row.accounting,
+                value_date: row.value,
+            })
+            .collect();
+        Ok(Account {
+            reference,
+            product: Product::Current,
+            currency: Currency {
+                code: "EUR",
+                minor_digits: 2,
+            },
+            balance_minor,
+            scope: match format {
+                HistoryFormat::List => HistoryScope::ReturnedActivity,
+                HistoryFormat::Paged => HistoryScope::CardsAndAtms,
+            },
+            transactions,
+        })
     }
 
     fn balance(&mut self, key: &HeaderValue) -> Result<(String, i64)> {

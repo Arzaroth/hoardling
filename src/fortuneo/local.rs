@@ -22,7 +22,7 @@ use zeroize::Zeroizing;
 const NAME: &str = "hoardling.fortuneo.v1";
 #[cfg(test)]
 const NAME: &str = "hoardling.synthetic.roundtrip.v1";
-const LIMIT: u64 = 300;
+const LIMIT: u64 = super::SESSION_LIMIT.as_secs();
 const STORAGE: &str = "Cannot use the Linux session keyring. No file fallback.";
 const INVALID: &str = "Local session expired or invalid. Removed without signing in.";
 const BUSY: &str = "Cannot lock the local Fortuneo session. Check for another running probe.";

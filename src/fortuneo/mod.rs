@@ -6,6 +6,7 @@ mod sms;
 
 use crate::{
     Failure, cents,
+    engine::{Connection, ReadError},
     provider::{Ask, Info, Options, Provider, Question, compare_reads},
 };
 use reqwest::{
@@ -16,7 +17,10 @@ use reqwest::{
 use serde_json::Value;
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
-use std::{io::Read, time::Duration};
+use std::{
+    io::Read,
+    time::{Duration, Instant, SystemTime},
+};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +61,35 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
         }
     }
 
+    fn connect(&mut self, ask: &mut Ask<'_>) -> Result<Connection<'_>> {
+        let id = self.info().id;
+        let (mut session, key) = open_session(
+            client().cookie_store(true),
+            &mut self.0,
+            false,
+            &mut |field| {
+                let input = ask(field.question())?;
+                if input.is_empty() {
+                    return Err("Cancelled.");
+                }
+                Ok(input)
+            },
+        )?;
+        session.started = Some((Instant::now(), SystemTime::now()));
+        Ok(Connection::new(id, move |previous| {
+            session
+                .account(&key, previous)
+                .map_err(|error| match error {
+                    EXPIRED | DENIED | CHALLENGE | SCA | SCA_SMS | REDIRECT => {
+                        ReadError::SignInRequired
+                    }
+                    crate::DIFFERENT => ReadError::AccountChanged,
+                    _ if session.retain_session => ReadError::Unavailable(error),
+                    _ => ReadError::Stopped(error),
+                })
+        }))
+    }
+
     fn probe(&mut self, options: Options, ask: &mut Ask<'_>) -> Result<usize> {
         let prompt = |field: Field| ask(field.question());
         if options.reuse_session {
@@ -93,12 +126,16 @@ const SCA_SMS: &str =
 const DENIED: &str = "Fortuneo denied the request. No verification step recognized. Check Fortuneo directly before retrying.";
 const UNEXPECTED: &str = "Unexpected bank response. No further requests will be made.";
 const CONFIG: &str = "The public site configuration is missing or has changed.";
+const SESSION_LIMIT: Duration = Duration::from_secs(300);
+const EXPIRED: &str = "The local read session expired.";
+const REDIRECT: &str = "Unexpected redirect. Session expired or additional sign-in required.";
 const MAX_DENIAL: u64 = 64 * 1024;
 const MAX_BODY: u64 = 4 * 1024 * 1024;
 
 struct Session<'a> {
     client: Client,
     retain_session: bool,
+    started: Option<(Instant, SystemTime)>,
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
@@ -196,6 +233,13 @@ impl Session<'_> {
     }
 
     fn dispatch(&mut self, request: RequestBuilder) -> Result<Response> {
+        self.retain_session = false;
+        if let Some((monotonic, wall)) = self.started
+            && (monotonic.elapsed() >= SESSION_LIMIT
+                || !wall.elapsed().is_ok_and(|age| age < SESSION_LIMIT))
+        {
+            return Err(EXPIRED);
+        }
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
         self.retain_session = response.status() == 404 && !sca_header(&response);
         if !response.status().is_success() {
@@ -218,7 +262,7 @@ impl Session<'_> {
     fn body(&mut self, request: RequestBuilder) -> Result<Vec<u8>> {
         let response = self.send(request)?;
         if response.status().is_redirection() {
-            return Err("Unexpected redirect. Session expired or additional sign-in required.");
+            return Err(REDIRECT);
         }
         if !matches!(response.status().as_u16(), 200 | 204) {
             return Err(UNEXPECTED);
@@ -277,6 +321,7 @@ fn open_session<'a>(
     let mut session = Session {
         client: client.build().map_err(|_| "Cannot initialize HTTPS.")?,
         retain_session: false,
+        started: None,
         exchange,
     };
     eprintln!("Checking Fortuneo site configuration.");
