@@ -52,12 +52,19 @@ without a recognized verification step leaves the reason unknown.
 Never collect a request trace, page contents, credentials or banking data
 for troubleshooting.
 
-Each read requires one account, a EUR balance and nonempty history.
+First-time setup ends the attempt before account access. The probe cannot
+complete onboarding or change a password. A later account selection
+failure may reflect a different customer interface. See the [web client
+review](../architecture/fortuneo-web.md).
+
+Each read requires one account, a single EUR balance entry and nonempty
+history. The probe stops on HTTP partial content or a history continuation.
+It accepts a list or an object containing a transaction list.
 With `--verify-balance`, the first result must match the expected amount
 entered locally. The check compares exact signed cents. The second read
 must match the account reference, balance and all returned payment rows.
-Comparison uses the available transaction, booking and value dates, label
-and amount. A different order is fine. Identical and zero-value entries
+Comparison uses the available transaction, booking, accounting and value
+dates, original, simplified and display labels, and amount. A different order is fine. Identical and zero-value entries
 remain separate. Results may include pending activity. There is no
 pagination, freshness guarantee or proof of cross-session access.
 

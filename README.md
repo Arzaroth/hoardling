@@ -9,7 +9,8 @@ account aggregator or Hoardling server.
 **Experimental.** Live sign-in remains unverified. The client
 uses the customer website’s protocol. Fortuneo may change it, require
 additional verification or reject the session. This project has no
-established personal API entitlement.
+established personal API entitlement. The [web client review](brain/architecture/fortuneo-web.md)
+describes the differences between the current interfaces and this probe.
 
 ## Private trial
 
@@ -47,7 +48,9 @@ the response. It never prints the bank’s reply.
 After a first read, enter the expected balance privately, for example
 `1234,56`. This comparison stays local. Omit `--verify-balance` to skip it.
 The probe repeats the read in the same session and reports agreement and a
-row count. Pending transactions may be included.
+row count. Pending transactions may be included. The probe stops for first-time
+setup, multiple balance entries or a history response that indicates more
+pages. Matching results do not prove that the entire history was returned.
 
 If a run fails, only the stage, HTTP status and fixed error message are
 useful for diagnosis. Keep credentials, bank messages, account details,

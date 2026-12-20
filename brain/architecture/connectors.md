@@ -10,6 +10,8 @@ source, executable module or mobile application is part of the build.
 The [original decision](../decisions/DEC-20261219-8ad295-fortuneo-http.md)
 records the reference digest. The account holder supplied the additional
 observations behind the [SMS decision](../decisions/DEC-20261219-8c3a13-sign-in-sms.md).
+The [web client review](fortuneo-web.md) compares the full read-only flow
+against published scripts. It documents the interface split after sign-in.
 The tests use invented session data.
 
 ## Session boundary
@@ -65,11 +67,19 @@ descriptions are never printed. There is no SMS handling during account reads.
 
 ## Account reads
 
+The probe stops on first-time setup. It retains the earlier customer-area
+access check and HTML discovery path. The current web client can instead
+open a different interface and receive account balances separately.
+
 The client requests the account overview, selects one current account link
 on the expected origin and path, and reads an opaque identifier from the
 detail page without executing JavaScript. It uses portal cookies for the
 balance and history reads. The second account identifier must match before
-requesting that account's data.
+requesting that account's data. The probe requires a single EUR balance
+entry. It reads a plain transaction array or the array in a transactions
+object and stops if a continuation is present. The [read completeness
+rule](../decisions/DEC-20261220-1bfd92-read-completeness.md) records these
+limits.
 
 The launcher disables core dumps. The CLI clears its input strings on drop
 and never saves a session or dumps a response. Copies may exist in process

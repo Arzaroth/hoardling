@@ -1,0 +1,71 @@
+# Fortuneo web client review, 20 December 2026
+
+**The largest unresolved difference is the transition from sign-in to account
+discovery.** The current web client chooses between interfaces after sign-in.
+Hoardling always expects the older account pages. A successful authorization
+alone cannot establish that the account reader will work.
+
+## What the public client does
+
+| Stage | Static observation | Hoardling and remaining uncertainty |
+| --- | --- | --- |
+| Start and PKCE | The [shell] checks the current session and callback state before starting authorization. It creates a fresh verifier and encodes a SHA-256 digest with standard Base64. | The probe also creates a fresh verifier and uses that digest encoding. Its verifier generator differs. The browser has state and expiry handling that a single run does not need to persist. |
+| Password | The [sign-in UI] submits the customer identifier and password in the context of the current authorization session. It also has optional profile and browser context. | Rust sends one interactive submission. It does not imitate device identity or persist a profile. Server requirements for the optional context remain unknown. |
+| SMS delivery | The sign-in UI carries the offered methods and operation forward from the challenge. It can select a method and handle multiple attempts. | Rust requires one unambiguous SMS option, explicit consent and one delivery. Other cases stop. |
+| SMS verification | The code entry screen calls back into sign-in with the original customer context, selected method and challenge operation. | Both steps use the same operation in Rust. Synthetic tests cover leading zeros, encoding and cancellation. The previous live error cannot be attributed conclusively to a missing field. |
+| Callback | The sign-in UI checks for a result in the returned location and reads the fragment on the same-origin completion path. An error can be present even on HTTP 200. | Rust requires one result in the fragment at the fixed landing page. It refuses ambiguous, query-only or unexpected destinations and never follows a redirect. |
+| Token exchange | The sign-in UI consumes the authorization result and verifier. It checks for HTTP 200 and handles first access, temporary credentials and account setup separately. | Rust keeps sign-in transient. It stops for first access, malformed flags or an unsuccessful response. It cannot perform setup or change a password. |
+| Session establishment | The sign-in UI can offer an interface choice, submit a legacy navigation form, or return to the application. The [layout] observes session changes to select the signed-in interface. | The legacy handoff in this UI differs from the probe's unconditional access check. The published scripts do not establish which path or cookies a real session will receive. |
+| Account discovery | The [account list] groups current, savings and other accounts. It uses an account ID for selection and keeps the display number separate. | Rust expects one HTML current-account link and an identifier in the detail page. The scripts examined do not establish that the legacy page will contain those elements or that identifiers are interchangeable. |
+| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | Rust requires one EUR balance in the existing detail response. It never substitutes the forecast, a group total or zero for missing data. Mapping the legacy balance type to the amount shown in the current UI remains unverified. |
+| History | The transaction screen has two branches selected by a feature flag. One normalizes an array or a transactions object. The other appends additional pages using a cursor. Deferred cards and upcoming operations have separate views. | Rust understands both history containers. It stops on a non-null continuation and makes no follow-up page requests. Two matching reads cover the returned rows only. |
+| Comparison | The transaction screen uses transaction dates, accounting dates and different labels for different views. | Rust compares all available supported dates and labels, signed cents and duplicate counts. It does not infer posting status from a date or establish freshness. The second read is a Hoardling check. |
+
+## How to interpret a failure
+
+- An authorization error after SMS is still a sign-in failure. A later
+  failure in the customer area cannot establish that the SMS was wrong.
+- Reaching the account reader establishes only that the preceding local
+  checks passed. An absent account link can mean the interface differs.
+- A continuation means more history may exist. The probe does not claim
+  agreement from two identical first pages when it sees this signal.
+
+## Evidence and limits
+
+The review used public, versioned web assets with no credentials, signed-in
+pages, intercepted traffic or execution of bank code. It followed the
+published shell, layout and relevant UI modules. It did not inspect the
+mobile app. The earlier independent Woob description remains the source
+for the legacy reader.
+
+REA 7.0.0 analyzed 34 focused JavaScript extracts from the five files below
+with zero parse failures. The extracts were selected from syntax trees and
+wrapped for parsing in isolation. Manual inspection of the surrounding
+functions and the account-list query supplied context. The first extraction
+had five wrapper errors and was discarded. The corrected analysis has
+partial call and data flow coverage, including unresolved imports and
+runtime values. The evidence ID identifies that local analysis. The
+digests identify the original files independently of the temporary extracts.
+
+`ev_6e7e2b2aff61d71b6d29788565f4c0846df99f4f6d5f58292b095bd35f749757`
+
+| Asset | SHA-256 of decoded JavaScript |
+| --- | --- |
+| [Shell][shell] | `3e4adbf644915772c3be8ab5a524ce094c1d23b04127f1a8ae298783a3039c9e` |
+| [Sign-in UI][sign-in UI] | `c4aa2c6b00c449fb0b738e699810a0c302a579d4e3063d2d81f657eff71fe2f1` |
+| [Layout][layout] | `00f15def58826a71af7b5ffa5738082976a874e1fdb37c4de6225013eae100fe` |
+| [Account list][account list] | `ded0fb108d8fb63def16d87e5f78eaec598923d9935070b27d611515f1fd40c0` |
+| [Transaction screen][transaction screen] | `bdeb45a5d4d03a391634a0fbb51feb3e2a5d2a7b5dcc0aa48b45f3f9c2f95e17` |
+
+[shell]: https://mabanque.assets.fortuneo.fr/front-shell/assets/index-DC1ueRDq.js
+[sign-in UI]: https://mabanque.assets.fortuneo.fr/front-authentication/8953217d/assets/C8z624h3.js
+[layout]: https://mabanque.assets.fortuneo.fr/front-layout/8b8147f5/assets/DCNTt7ME.js
+[account list]: https://mabanque.assets.fortuneo.fr/front-account-items/16d863ba/assets/WIzNfUPF.js
+[transaction screen]: https://mabanque.assets.fortuneo.fr/front-account-transactions/45461713/assets/Bkn2Qzvh.js
+
+## Sources
+
+[Session](../../src/fortuneo/mod.rs), [sign-in](../../src/fortuneo/auth.rs),
+[SMS](../../src/fortuneo/sms.rs), [account reads](../../src/fortuneo/account.rs),
+[synthetic tests](../../src/fortuneo/tests.rs) and
+[read completeness rule](../decisions/DEC-20261220-1bfd92-read-completeness.md).
