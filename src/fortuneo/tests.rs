@@ -490,6 +490,7 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "interactive_sms_session",
         "sms_attempt_ends_on_cancellation_or_failure",
         "sms_success_still_requires_one_valid_callback",
+        "sms_callback_errors_are_private_and_terminal",
         "sms_stops_at_untrusted_or_incomplete_responses",
         "stop_on_protocol_changes",
         "denied_sign_in_never_continues",
@@ -588,14 +589,16 @@ fn interactive_sms_session() {
             .header("Location", format!("{RETURN}#code=T%3D%2B"))
             .body(reply)
             .unwrap();
-        complete_sms_session(response.into());
+        let operation = format!("synthetic-operation+{status}&type=test");
+        complete_sms_session(response.into(), &operation);
     }
 }
 
-fn complete_sms_session(grant: Response) {
+fn complete_sms_session(grant: Response, operation: &str) {
     let mut responses = replies();
     responses[2] = grant;
-    responses.insert(2, sms_challenge(SIGN_IN_PROMPT));
+    let challenge = SIGN_IN_PROMPT.replace("synthetic-operation", operation);
+    responses.insert(2, sms_challenge(&challenge));
     responses.insert(3, body(r#"{"success":true}"#));
     let mut replies = responses.into_iter();
     let mut answers = [
@@ -621,8 +624,13 @@ fn complete_sms_session(grant: Response) {
                 .and_then(|b| b.as_bytes())
                 .unwrap_or_default();
             let fields = form_urlencoded::parse(data).collect::<BTreeMap<_, _>>();
+            assert!(!request.url().as_str().contains("synthetic-operation"));
+            if step != 4 {
+                assert!(!fields.contains_key("operationId"));
+            }
             if step != 3 {
                 assert!(!request.headers().contains_key("authorization"));
+                assert!(!String::from_utf8_lossy(data).contains("synthetic-private-grant"));
             }
             match step {
                 2 | 4 => {
@@ -641,6 +649,8 @@ fn complete_sms_session(grant: Response) {
                     } else {
                         assert_eq!(fields["password"], "004290");
                         assert_eq!(fields["authenticationMethod"], "SMS_MFA2");
+                        assert_eq!(fields["operationId"], operation);
+                        assert_eq!(form_urlencoded::parse(data).count(), 5);
                         assert!(!String::from_utf8_lossy(data).contains("synthetic-passphrase"));
                     }
                 }
@@ -660,7 +670,7 @@ fn complete_sms_session(grant: Response) {
                     assert_eq!(
                         serde_json::from_slice::<Value>(data).unwrap(),
                         serde_json::json!({
-                            "operationId":"synthetic-operation", "typeMedia":"SMS_MFA2",
+                            "operationId":operation, "typeMedia":"SMS_MFA2",
                             "valueMedia":"synthetic-destination","template":"FTOFROTP"
                         })
                     );
@@ -835,4 +845,39 @@ fn sms_success_still_requires_one_valid_callback() {
         .body(vec![b' '; MAX_DENIAL as usize + 1])
         .unwrap();
     assert_eq!(verify(oversized.into()), "Response too large.");
+}
+
+#[test]
+fn sms_callback_errors_are_private_and_terminal() {
+    for (fields, expected) in [
+        ("error=access_denied", "access_denied"),
+        ("error=invalid%5Frequest", "invalid_request"),
+        ("error=session_expired", "session_expired"),
+        ("error=password_expired", "expired password"),
+        ("error=invalid_grant", "invalid_grant"),
+        ("error=unauthorized_client", "authorization client"),
+        ("error=invalid_scope", "invalid_scope"),
+        ("error=unsupported_response_type", "response type"),
+        ("error=server_error", "service error"),
+        ("error=synthetic-result", "unrecognized"),
+        ("error=", "empty error field without"),
+        ("error=access_denied&code=", "access_denied"),
+        ("error=&code=synthetic-result", "with an empty error field"),
+        ("error=access_denied&code=synthetic-result", "conflicting"),
+        ("code=synthetic-result&error=access_denied", "conflicting"),
+        ("error=access_denied&error=server_error", "multiple"),
+        ("error=access_denied&challenge=pending", CHALLENGE),
+    ] {
+        let callback = http::Response::builder()
+            .status(200)
+            .header(
+                "Location",
+                format!("{RETURN}#{fields}&error_description=synthetic+private+detail"),
+            )
+            .body("")
+            .unwrap();
+        let reason = stop_sms(vec![body(""), callback.into()], &["yes", "001234"]);
+        assert!(reason.contains(expected), "{reason}");
+        assert!(!reason.contains("synthetic"));
+    }
 }
