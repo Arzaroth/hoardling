@@ -8,13 +8,13 @@
 
 **When** 2026-12-20
 
-**What** Keep the default probe process-local. With `--session`, consume the previous entry once or sign in normally when absent. Save eligible root-path Secure and HttpOnly cookies issued by the API at token exchange or during reads. Keep their original expiry and a fixed deadline five minutes after authorization. Save only after agreement or an account or history 404 without a verification header. Never extend the deadline on reuse. A failed resume cannot trigger sign-in. Clear the local copy with `--forget-session`.
+**What** Keep the default probe process-local. With `--session`, consume the previous entry once or sign in normally when absent. Save eligible root-path Secure and HttpOnly cookies issued by the API at token exchange or during reads. Keep their original expiry and a fixed deadline five minutes after authorization. Save after agreement, a read-stage 404 without a verification header, or a local decoding failure on a checked JSON response for the history format, account or transactions. Stop without saving on denial, another challenge, a bank error, malformed JSON, cancellation or disagreement. Never extend the deadline on reuse. A failed resume cannot trigger sign-in. Clear the local copy with `--forget-session`.
 
-**Why** Testing the modern reader may take several launches. A missing route can interrupt a read after successful sign-in. Keeping a short session available avoids repeating SMS verification while diagnosing the route.
+**Why** Testing the modern reader may take several launches. The original rule saved after agreement or a missing route. A subsequent run received history JSON but failed a local parser check. The maintainer requested retention after this failure because sign-in had succeeded. Keeping a short session available avoids repeating SMS verification while diagnosing the route.
 
-**Where** `Cargo.toml`, `Cargo.lock`, `src/main.rs#live`, `src/fortuneo/mod.rs#run_session`, `src/fortuneo/local.rs#Vault`, `src/fortuneo/local.rs#Cookies`
+**Where** `Cargo.toml`, `Cargo.lock`, `src/main.rs#live`, `src/fortuneo/mod.rs#run_session`, `src/fortuneo/account.rs#read_json`, `src/fortuneo/local.rs#Vault`, `src/fortuneo/local.rs#Cookies`
 
-**Tests** `src/fortuneo/local.rs` exercises cookie scope, expiry, rotation, invalidation and locking. `src/fortuneo/tests.rs` exercises reuse in a child process with a distinct synthetic key, 404 handling, balance verification and rejection. `tests/cli.rs` checks flags and terminal requirements.
+**Tests** `src/fortuneo/local.rs` exercises cookie scope, expiry, rotation, invalidation and locking. `src/fortuneo/tests.rs` exercises reuse in a child process with a distinct synthetic key, 404 handling, reuse across decoding errors, balance verification and rejection. `tests/cli.rs` checks flags and terminal requirements.
 
 **Evidence** The existing client uses cookies and keeps remembered login disabled. The Linux [session keyring](https://man7.org/linux/man-pages/man7/session-keyring.7.html) can be inherited by multiple processes. The [key timeout](https://man7.org/linux/man-pages/man3/keyctl_set_timeout.3.html) limits kernel retention. Synthetic results cannot prove which cookies Fortuneo issues or accepts.
 

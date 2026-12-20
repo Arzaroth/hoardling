@@ -5,7 +5,9 @@ original review identified a mismatch between the web client and the old
 HTML reader. The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
 records the switch. One private run reached account discovery after SMS
 verification, token exchange and history format selection. It stopped at
-HTTP 404 before retrieving a balance or history.
+HTTP 404 before retrieving a balance or history. After the routing fix
+a later run accepted the account and balance and reached the history
+parser. It stopped before the expected balance check.
 
 ## What the public client does
 
@@ -19,7 +21,7 @@ HTTP 404 before retrieving a balance or history.
 | Token exchange | The sign-in UI consumes the authorization result and verifier. It checks for HTTP 200 and handles first access, temporary credentials and account setup separately. | Rust keeps sign-in transient. It stops for first access, malformed flags or an unsuccessful response. It cannot perform setup or change a password. |
 | Session establishment | The sign-in UI can offer an interface choice, submit a legacy navigation form, or return to the application. The [layout] observes session changes to select the signed-in interface. | Rust keeps the in-memory session and stops on a required legacy handoff. There is no legacy fallback. Static analysis cannot establish live cookie behavior. |
 | Account discovery | The [account list] groups current, savings and other accounts. It uses an account ID for selection and keeps the display number separate. | Rust requests only the current account ID and balance and accepts a single current account. The same ID must be returned on the second read. |
-| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | The probe requests the balance in the same response, without deferred delivery. It requires an amount and EUR currency. Whether the service accepts this smaller selection remains unverified. |
+| Balance | The account list can receive amount and currency after the account itself through deferred data. The [transaction screen] separately derives forecast figures from calendar data. | The probe requests the balance in the same response, without deferred delivery. It requires an amount and EUR currency. A private run accepted this smaller selection. The result has yet to be compared with the expected balance. |
 | History | The transaction screen has two branches selected by a feature flag. One normalizes an array or a transactions object. The other appends additional pages using a cursor. Deferred cards and upcoming operations have separate views. | Rust reads the setting once and uses the selected format twice. It follows up to 16 pages per read in the paged card and ATM view. Agreement applies only to returned rows. |
 | Comparison | The transaction screen uses transaction dates, accounting dates and different labels for different views. | Rust compares all available supported dates and labels, signed cents and duplicate counts. It does not infer posting status from a date or establish freshness. The second read is a Hoardling check. |
 
@@ -38,7 +40,7 @@ that supplies a dedicated GraphQL client. For the embedded list the provider
 takes the configured API origin and selects `/account-items-bff/graphql`.
 The original probe used the shared client's default, `/front-bff-api/graphql`.
 That mismatch is consistent with the reported 404. The corrected destination
-has been tested against synthetic responses only.
+returned a usable account and EUR balance in the subsequent private run.
 
 A follow-up REA analysis parsed the account list and four dependencies.
 Alias analysis was partial. Manual inspection followed the provider passed
@@ -61,6 +63,18 @@ The original paths differed for IDs containing characters such as `+`
 and `=`. All six cases matched after correcting the encoding. The
 reported 404 preceded history, so it provides no evidence about how
 the server handles either history request.
+
+## Transaction date formats
+
+The [transaction screen] passes the history row's transaction date
+to JavaScript date handling. Its formatter accepts numbers and strings.
+The old Rust parser only accepted ten-character calendar dates. Tests
+now exercise numeric milliseconds, dates and date-times with and without
+offsets. A plain string label is also accepted as a display label. The
+screen uses nested labels for history and plain text in other views.
+
+The failed run did not retain the response or distinguish the array,
+label and date checks. The precise live mismatch remains unknown.
 
 ## Evidence and limits
 

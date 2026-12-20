@@ -75,6 +75,12 @@ other activity. It reads up to 16 pages each time. If more pages remain,
 a cursor repeats or a list response unexpectedly requires a continuation,
 the probe stops without reporting agreement.
 
+History errors distinguish a missing transactions array, a non-object
+row, a missing label and missing dates. An unsupported date names the
+field without printing its value. A single invalid row stops the entire
+comparison. Numeric timestamps represent milliseconds. Date-time strings
+retain their time and offset for the comparison.
+
 With `--verify-balance`, the first result must match the expected amount
 entered locally. The check compares exact signed cents. The second read
 must match the account reference, balance and all returned payment rows.
@@ -98,8 +104,11 @@ sign-in. If the kernel has already removed an expired entry the next
 run starts fresh.
 
 The five-minute deadline starts after authorization. A successful
-comparison or an account or history 404 can leave time for another
-run. The saved-session message gives an upper bound. The bank may
+comparison, a read-stage 404 or a local parsing failure on accepted JSON
+can leave time for another run. Look for `Local session saved` before
+the error. Rerunning with `--session` reads the data again. The probe
+keeps no copy of the failed response. The saved-session message gives
+an upper bound. The bank may
 end the session sooner or issue no eligible cookies. A saved entry
 alone does not establish that the bank will accept it.
 

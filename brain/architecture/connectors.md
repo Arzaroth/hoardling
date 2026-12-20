@@ -93,7 +93,12 @@ opaque cursors only on the same account with the same filters. Each
 read starts at the first page. A repeated or invalid cursor, an empty
 page with a continuation or a continuation after page 16 ends the run.
 Page boundaries and order may differ between reads. Duplicate rows
-count separately. The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
+count separately. The reader accepts a plain label or the original,
+simplified and display fields in a label object. It requires a nonblank
+label and at least one date. A blank optional date counts as absent.
+It validates calendar dates, ISO date-times and integer Unix milliseconds.
+The comparison retains the timestamp precision and offset as received.
+The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
 records the assumptions and limits.
 
 The launcher disables core dumps. The CLI clears its input strings on drop
@@ -115,8 +120,12 @@ from token exchange and the modern reads. Sign-in challenges, token
 bodies, account details and expected balances never enter the slot.
 The kernel timeout and the stored deadline bound reuse to five minutes
 from authorization. Rotation preserves the deadline. The entry is
-replaced after agreement or a read-stage 404 without a verification
-header. Other failures leave no saved copy. No background process runs.
+replaced after agreement, a read-stage 404 without a verification
+header, or a decoding error in the format, account or history reader.
+The decoder runs only after the response passes HTTP, JSON, verification
+and bank error checks. An interrupted comparison, a mismatch, malformed
+JSON or an authentication failure leaves no saved copy.
+No background process runs.
 
 ## Sources
 
