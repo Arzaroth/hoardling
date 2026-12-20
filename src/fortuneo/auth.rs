@@ -1,4 +1,4 @@
-use super::{CHALLENGE, Field, Prompt, Result, SITE, Session, UNEXPECTED};
+use super::{CHALLENGE, Failure, Field, Prompt, Result, SITE, Session, UNEXPECTED};
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -39,15 +39,45 @@ pub(super) fn verification_callback(response: &Response) -> bool {
     })
 }
 
+fn callback_error(value: &str) -> Failure {
+    match value {
+        "" => "Fortuneo returned an empty error field without an authorization result.",
+        "invalid_request" => {
+            "Fortuneo reported an invalid authorization request (invalid_request)."
+        }
+        "access_denied" => {
+            "Fortuneo denied authorization (access_denied). Check directly with the bank."
+        }
+        "session_expired" => "Fortuneo reported an expired sign-in session (session_expired).",
+        "password_expired" => {
+            "Fortuneo reported an expired password. Check directly with the bank."
+        }
+        "invalid_grant" => "Fortuneo rejected the authorization grant (invalid_grant).",
+        "invalid_client" | "unauthorized_client" => "Fortuneo rejected the authorization client.",
+        "invalid_scope" => "Fortuneo rejected the requested scope (invalid_scope).",
+        "unsupported_response_type" => "Fortuneo does not support the requested response type.",
+        "server_error" | "temporarily_unavailable" => {
+            "Fortuneo reported an authorization service error."
+        }
+        _ => "Fortuneo returned an unrecognized authorization error. Check directly with the bank.",
+    }
+}
+
 fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
     let url = callback(response)?;
     let mut result = None;
+    let mut error = None;
     for (field, value) in form_urlencoded::parse(url.fragment().unwrap_or_default().as_bytes()) {
         match field.as_ref() {
-            "error" => return Err("Fortuneo did not grant sign-in. Check directly with the bank."),
+            "error" => {
+                if error.is_some() {
+                    return Err("Fortuneo returned multiple authorization error fields.");
+                }
+                error = Some(value);
+            }
             "otp" | "challenge" => return Err(CHALLENGE),
             key if key == name => {
-                if result.is_some() || value.is_empty() {
+                if result.is_some() {
                     return Err(CALLBACK);
                 }
                 result = Some(Zeroizing::new(value.into_owned()));
@@ -55,7 +85,17 @@ fn fragment(response: &Response, name: &str) -> Result<Zeroizing<String>> {
             _ => (),
         }
     }
-    result.ok_or(CALLBACK)
+    match (result.filter(|value| !value.is_empty()), error.as_deref()) {
+        (Some(_), Some("")) => Err(
+            "Fortuneo returned an authorization result with an empty error field. Result unused.",
+        ),
+        (Some(_), Some(_)) => {
+            Err("Fortuneo returned conflicting authorization and error values. Result unused.")
+        }
+        (None, Some(value)) => Err(callback_error(value)),
+        (Some(value), None) => Ok(value),
+        (None, None) => Err(CALLBACK),
+    }
 }
 
 impl Session<'_> {
