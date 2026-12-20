@@ -493,6 +493,9 @@ fn diagnostics_keep_private_fields_out_of_both_streams() {
         "sms_callback_errors_are_private_and_terminal",
         "sms_stops_at_untrusted_or_incomplete_responses",
         "stop_on_protocol_changes",
+        "setup_or_incomplete_responses_stop_before_another_request",
+        "history_and_balance_ambiguity_stop_the_read",
+        "history_formats_preserve_dates_labels_and_duplicates",
         "denied_sign_in_never_continues",
         "pending_verification_cannot_authorize_a_session",
     ] {
@@ -879,5 +882,97 @@ fn sms_callback_errors_are_private_and_terminal() {
         let reason = stop_sms(vec![body(""), callback.into()], &["yes", "001234"]);
         assert!(reason.contains(expected), "{reason}");
         assert!(!reason.contains("synthetic"));
+    }
+}
+
+#[test]
+fn setup_or_incomplete_responses_stop_before_another_request() {
+    for flag in ["true", r#""true""#] {
+        let reply = body(format!(
+            r#"{{"firstAccess":{flag},"previousAuthenticationDate":"synthetic private detail"}}"#
+        ));
+        assert!(stop(3, reply).contains("first-time setup"));
+    }
+    for reply in ["{}", "null", r#"{"firstAccess":0}"#, r#"{"success":false}"#] {
+        stop(3, body(reply));
+    }
+    for stage in [4, 7, 9] {
+        for reply in [
+            "unrecognized",
+            r#"{"success":false}"#,
+            r#"{"error_code":"synthetic private detail"}"#,
+        ] {
+            stop(stage, body(reply));
+        }
+    }
+    for (stage, data) in [(3, r#"{"firstAccess":false}"#), (8, BALANCE), (10, "[]")] {
+        let partial = http::Response::builder().status(206).body(data).unwrap();
+        assert_eq!(stop(stage, partial.into()), UNEXPECTED);
+    }
+}
+
+#[test]
+fn history_and_balance_ambiguity_stop_the_read() {
+    for balances in ["[]", r#"[{"amount":{"value":15}},{"amount":{"value":18}}]"#] {
+        assert!(
+            stop(
+                8,
+                body(format!(r#"{{"currency":"EUR","balances":{balances}}}"#))
+            )
+            .contains("exactly one")
+        );
+    }
+    let partial = format!(r#"{{"transactions":[{ROW}],"nextCursor":"synthetic private detail"}}"#);
+    for stage in [10, 16] {
+        assert!(stop(stage, body(partial.clone())).contains("partial page"));
+    }
+    for reply in [
+        "null".to_owned(),
+        r#"{"transactions":{}}"#.to_owned(),
+        format!(r#"{{"transactions":[{ROW}],"errors":["synthetic private detail"]}}"#),
+        format!(r#"{{"transactions":[{ROW}],"challenge":"pending"}}"#),
+    ] {
+        stop(10, body(reply));
+    }
+}
+
+fn compare_history(first: String, second: String) -> Result<usize> {
+    let mut scenario = replies();
+    scenario[3] = body(r#"{"firstAccess":"false","redirection":true}"#);
+    scenario[10] = body(first);
+    scenario[16] = body(second);
+    let mut responses = scenario.into_iter();
+    let result = run(
+        false,
+        |_| Ok(Zeroizing::new("synthetic".into())),
+        |_| Ok(responses.next().unwrap()),
+    );
+    assert!(responses.next().is_none());
+    result
+}
+
+#[test]
+fn history_formats_preserve_dates_labels_and_duplicates() {
+    let entry = r#"{"accountingDate":"2026-03-19","label":{"label":"synthetic private detail"},"amount":{"value":"0.00"}}"#;
+    let first =
+        format!(r#"{{"transactions":[{entry},{ROW},{entry}],"nextCursor":null,"errors":[]}}"#);
+    assert_eq!(
+        compare_history(first, format!("[{entry},{entry},{ROW}]")),
+        Ok(3)
+    );
+
+    let row = r#"{"transactionDate":"2026-03-15","accountingDate":"2026-03-16","label":{"originalLabel":"Market","simplifiedLabel":"Order","label":"Display"},"amount":{"value":2}}"#;
+    let first = format!(r#"{{"transactions":[{row}]}}"#);
+    assert_eq!(compare_history(first.clone(), format!("[{row}]")), Ok(1));
+    for changed in [
+        row.replace("03-16", "03-17"),
+        row.replace("Display", "Updated"),
+        row.replace("Order", "Other"),
+    ] {
+        assert!(
+            compare_history(first.clone(), format!("[{changed}]"))
+                .unwrap_err()
+                .contains("changed")
+        );
     }
 }
