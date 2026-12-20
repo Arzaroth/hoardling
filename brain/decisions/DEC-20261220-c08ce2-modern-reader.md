@@ -10,13 +10,13 @@
 
 **When** 2026-12-20
 
-**What** Use the existing interactive session for modern reads only. Stop on first access, an explicit legacy handoff, additional verification, failed or partial responses and unexpected history settings. Read the history setting once. Request only current account IDs, balance amounts and currencies without deferred delivery. Require exactly one current account and a EUR balance. Check account identity again before the second history read. Compare exact cents, all supported labels and dates, and duplicate counts.
+**What** Use the existing interactive session for modern reads only. Stop on first access, an explicit legacy handoff, additional verification, failed or partial responses and unexpected history settings. Read the history setting once. Request only current account IDs, balance amounts and currencies without deferred delivery. Require exactly one current account and a EUR balance. Compare the original account IDs before the second history read. Encode the validated ID once as a URL component for either history format. Compare exact cents, all supported labels and dates, and duplicate counts.
 
 **Why** The modern account list provides the selected ID and balance together. HTML links and intermediary portal requests are unnecessary for this interface. The transaction screen chooses a list or paged history. A partial comparison can give false agreement.
 
-**Where** `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/mod.rs#run`, `src/fortuneo/mod.rs#check_result`, `src/fortuneo/account.rs#history_format`, `src/fortuneo/account.rs#current_account`, `src/fortuneo/account.rs#read`, `src/fortuneo/account.rs#payments`
+**Where** `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/mod.rs#run`, `src/fortuneo/mod.rs#check_result`, `src/fortuneo/account.rs#history_format`, `src/fortuneo/account.rs#current_account`, `src/fortuneo/account.rs#read`, `src/fortuneo/account.rs#payments`, `src/fortuneo/account.rs#url`, `Cargo.toml`, `Cargo.lock`
 
-**Tests** `src/fortuneo/tests.rs` exercises both request sequences, SMS entry, rejected continuations, partial data, changed accounts, balance mismatch and duplicate rows.
+**Tests** `src/fortuneo/tests.rs` exercises both request sequences, encoded account paths, history filters, SMS entry, rejected continuations, partial data, changed accounts, balance mismatch and duplicate rows.
 
 **Evidence** The [web review](../architecture/fortuneo-web.md) and its retained static analysis establish the current-account data shape and both history branches. The published transaction module imports the [read client](https://mabanque.assets.fortuneo.fr/front-account-transactions/45461713/assets/BVrEqkK6.js) with SHA-256 `f24ea92b94b06bdfa8129ca48fc9a3b188d7b5a9a257b8ef873442686f8fcfb7`. A private run reached a 404 on account discovery. The follow-up review traced the account-list provider to its dedicated GraphQL destination. Use that destination for both reads without fallback to the shared default. The corrected account read remains unverified live.
 

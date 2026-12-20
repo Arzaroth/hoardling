@@ -48,6 +48,20 @@ that receives the override. The provider SHA-256 is
 The follow-up evidence ID is
 `ev_80b795a18941bbfa28fcdb5ff3290edf42549ab6c59915cf91576a78b4fb4fb2`.
 
+## Transaction routing check
+
+Both history formats in the [transaction screen] use the transaction
+client directly. The reviewed client builds the path on the configured
+API origin and encodes the account ID with `encodeURIComponent`. The
+review found no separate provider overriding the destination for history.
+
+An offline comparison checked the Rust GET paths and decoded filters
+against the published client for three synthetic IDs in each format.
+The original paths differed for IDs containing characters such as `+`
+and `=`. All six cases matched after correcting the encoding. The
+reported 404 preceded history, so it provides no evidence about how
+the server handles either history request.
+
 ## Evidence and limits
 
 The review used public, versioned web assets with no credentials, signed-in

@@ -82,7 +82,9 @@ identifier, balance amount and currency. It omits deferred delivery so
 the probe can require one complete JSON reply. It rejects incremental
 results, errors, absent or multiple current accounts and missing or
 non-EUR balances. The second account ID must match the first before
-the probe requests any history for it.
+the probe requests any history for it. The comparison uses the original
+ID. Both history formats percent-encode it once as a URL component,
+following the web client's `encodeURIComponent` rules.
 
 The modern transaction screen supports two formats. The list format
 accepts a plain array or a transactions object without a continuation.

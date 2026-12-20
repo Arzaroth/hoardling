@@ -59,7 +59,10 @@ modern interface. See the [web client review](../architecture/fortuneo-web.md).
 A 404 immediately after `Reading the current account and balance.`
 comes from account discovery. At that point the probe has accepted the
 authorization response and history setting. The first history request
-still requires a valid account ID and balance.
+still requires a valid account ID and balance. The probe prints
+`Reading transaction history.` immediately before the first history
+request of each read. A 404 at that stage ends the run without trying
+the other history format.
 
 Each read requires exactly one current account, a complete EUR balance
 and nonempty history. The modern account list can load balances separately
