@@ -58,6 +58,10 @@ fn payments(body: &Value) -> Result<Vec<Payment>> {
         }
         _ => return Err(HISTORY),
     };
+    payment_rows(list)
+}
+
+fn payment_rows(list: &[Value]) -> Result<Vec<Payment>> {
     let mut rows = Vec::with_capacity(list.len());
     for line in list {
         let label = &line["label"];
