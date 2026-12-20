@@ -1,5 +1,5 @@
 use super::{API, CHALLENGE, Result, Session};
-use hoardling::{Snapshot, cents};
+use crate::{Snapshot, cents};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{blocking::RequestBuilder, header::HeaderValue};
 use scraper::{Html, Selector};

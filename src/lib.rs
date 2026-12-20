@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+pub mod fortuneo;
+#[cfg(test)]
+mod terminal;
+
 #[path = "fortuneo/legacy.rs"]
 mod legacy;
 pub mod provider;

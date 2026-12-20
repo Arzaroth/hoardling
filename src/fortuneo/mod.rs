@@ -3,7 +3,7 @@ mod auth;
 mod local;
 mod sms;
 
-use hoardling::{
+use crate::{
     Failure, cents,
     provider::{Ask, Info, Options, Provider, Question, compare_reads},
 };
@@ -61,7 +61,7 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
     }
 }
 
-pub(super) fn provider() -> impl Provider {
+pub fn provider() -> impl Provider {
     Fortuneo(send)
 }
 

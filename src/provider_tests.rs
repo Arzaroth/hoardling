@@ -1,7 +1,8 @@
 use super::*;
+use crate::terminal::input;
 use hoardling::{
     Snapshot,
-    provider::{Info, compare_reads},
+    provider::{Info, Question, compare_reads},
 };
 
 struct SyntheticSavings {
@@ -58,7 +59,14 @@ fn a_second_provider_can_verify_savings_without_a_login_or_http() {
         reads: 0,
     };
     let mut prompts = 0;
-    let mut other = fortuneo::Fortuneo(|_| panic!("wrong provider"));
+    const OTHER: Info = Info {
+        id: "other",
+        ..SAVINGS
+    };
+    let mut other = SyntheticSavings {
+        info: &OTHER,
+        reads: 0,
+    };
     let status = execute(
         &args("--live savings --verify-balance"),
         &mut [&mut other, &mut savings],
@@ -80,6 +88,7 @@ fn a_second_provider_can_verify_savings_without_a_login_or_http() {
     );
     assert_eq!(status, ExitCode::SUCCESS);
     assert_eq!(savings.reads, 4);
+    assert_eq!(other.reads, 0);
 }
 
 #[test]

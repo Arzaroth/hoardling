@@ -67,13 +67,13 @@ fn single_interactive_session() {
     let mut responses = replies().into_iter();
     let mut challenge = String::new();
     let mut step = 0;
-    let result = crate::live(
+    let result = crate::terminal::live(
         Options {
             verify_balance: true,
             reuse_session: false,
         },
         true,
-        &mut |_| crate::input(Ok(asks.next().unwrap().into())),
+        &mut |_| crate::terminal::input(Ok(asks.next().unwrap().into())),
         &mut Fortuneo(|builder: RequestBuilder| {
             let request = builder.build().unwrap();
             let url = request.url();
@@ -381,8 +381,11 @@ fn reject_ambiguous_accounts_and_financial_data() {
 
 #[test]
 fn cancellation_and_balance_mismatch_stop_early() {
-    assert_eq!(crate::input(Ok(String::new())).unwrap_err(), "Cancelled.");
-    assert!(crate::input(Err(std::io::Error::other("private"))).is_err());
+    assert_eq!(
+        crate::terminal::input(Ok(String::new())).unwrap_err(),
+        "Cancelled."
+    );
+    assert!(crate::terminal::input(Err(std::io::Error::other("private"))).is_err());
     let mut calls = 0;
     let mut scenario = replies().into_iter();
     let check = run(
@@ -427,7 +430,10 @@ fn private_terminal_masks_and_restores_echo() {
             (Field::SmsCode, "004290"),
             (Field::Balance, "-12,40"),
         ] {
-            assert_eq!(crate::prompt(field.question()).unwrap().as_str(), expected);
+            assert_eq!(
+                crate::terminal::prompt(field.question()).unwrap().as_str(),
+                expected
+            );
         }
         return;
     }
@@ -659,7 +665,7 @@ fn complete_sms_session(grant: Response, operation: &str) {
         |field| {
             let (expected, answer) = answers.next().unwrap();
             assert_eq!(field, expected);
-            crate::input(Ok(answer.into()))
+            crate::terminal::input(Ok(answer.into()))
         },
         |builder| {
             let request = builder.build().unwrap();
@@ -787,7 +793,7 @@ fn stop_sms(replies_after_challenge: Vec<Response>, responses: &[&str]) -> Failu
         .chain(responses.iter().copied());
     let result = run(
         false,
-        |_| crate::input(Ok(answers.next().expect("unexpected prompt").into())),
+        |_| crate::terminal::input(Ok(answers.next().expect("unexpected prompt").into())),
         |_| Ok(replies.next().expect("unexpected extra request")),
     );
     assert!(replies.next().is_none());
@@ -1230,7 +1236,7 @@ fn modern_reads_only_compare_returned_current_accounts() {
     let mut answers = ["session owner", "synthetic-passphrase", "-12,40"].into_iter();
     let result = run(
         true,
-        |_| crate::input(Ok(answers.next().unwrap().into())),
+        |_| crate::terminal::input(Ok(answers.next().unwrap().into())),
         |_| Ok(responses.next().unwrap()),
     );
     assert_eq!(result, Ok(3));
@@ -1246,7 +1252,7 @@ fn local_session_survives_a_missing_route_and_stops_on_denial() {
     let mut replies = replies().into_iter().enumerate();
     let result = run_session(
         false,
-        |_| crate::input(Ok("synthetic".into())),
+        |_| crate::terminal::input(Ok("synthetic".into())),
         |builder| {
             let (stage, reply) = replies.next().unwrap();
             let request = builder.build().unwrap();
@@ -1280,7 +1286,7 @@ fn local_session_survives_a_missing_route_and_stops_on_denial() {
             true,
             |field| {
                 assert_eq!(field, Field::Balance);
-                crate::input(Ok("-12,40".into()))
+                crate::terminal::input(Ok("-12,40".into()))
             },
             |builder| {
                 let (stage, reply) = responses.next().unwrap();
@@ -1318,7 +1324,7 @@ fn separate_process_resumes_only_the_synthetic_session() {
             .into_iter()
             .enumerate()
             .filter(|(stage, _)| *stage == 0 || *stage >= FORMAT);
-        crate::live(
+        crate::terminal::live(
             Options {
                 verify_balance: false,
                 reuse_session: true,
@@ -1408,7 +1414,7 @@ fn transaction_timestamps_and_plain_labels_survive_both_reads() {
     assert_eq!(
         run(
             false,
-            |_| crate::input(Ok("synthetic".into())),
+            |_| crate::terminal::input(Ok("synthetic".into())),
             |_| Ok(responses.next().unwrap())
         ),
         Ok(1)
@@ -1479,7 +1485,7 @@ fn authenticated_parse_failures_keep_the_session_without_retrying() {
             false,
             |_| {
                 assert!(!signed_in);
-                crate::input(Ok("synthetic".into()))
+                crate::terminal::input(Ok("synthetic".into()))
             },
             |builder| {
                 let (i, response) = responses.next().expect("continued after parse error");
