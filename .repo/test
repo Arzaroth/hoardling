@@ -1,3 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-exec cargo llvm-cov --offline --locked --fail-under-lines 98
+cargo llvm-cov --workspace --offline --locked --fail-under-lines 98
+cd app
+mise x -- flutter test --no-pub --coverage
+awk -F'[:,]' '
+    /^DA:/ { lines++; if ($3 > 0) hit++ }
+    END {
+        printf "Flutter line coverage: %.2f%%\n", 100 * hit / lines
+        exit hit < 0.98 * lines
+    }' coverage/lcov.info
