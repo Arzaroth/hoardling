@@ -55,10 +55,10 @@ for the current limits.
 ## Verification
 
 The Rust library built for `aarch64-linux-android` with NDK 28.2 and
-the API 28 Clang toolchain. This checks compilation only. On the Linux
-host the iOS dependency build requires Apple's SDK tools. Neither phone
-runtime has been tested. Application storage, biometric unlock and the
-Flutter bridge remain future work.
+the API 28 Clang toolchain. The [Flutter app](flutter-app.md) runs it on an
+Android emulator with synthetic accounts. On the Linux host the iOS
+dependency build requires Apple's SDK tools. No physical phone has run it.
+Application storage and biometric unlock remain future work.
 
 ## Sources
 

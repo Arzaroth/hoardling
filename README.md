@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
 
-A local, read-only Rust banking library and terminal probe. Fortuneo
+A local, read-only Rust banking library, terminal probe and demo Android app. Fortuneo
 is the first live [provider](brain/architecture/providers.md).
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
@@ -20,8 +20,22 @@ describes the differences between the current interfaces and this probe.
 The [read engine](brain/architecture/read-engine.md) exposes a single
 account, balance and transactions. Sign-in is explicit. Refresh uses the
 active session without prompting. The last successful reading stays in
-memory until disconnect or drop. The library has synthetic tests and an
-Android ARM64 build. A mobile UI and durable storage are still pending.
+memory until disconnect or drop. Durable storage is still pending.
+
+## Android app
+
+The [Flutter app](brain/architecture/flutter-app.md) runs on that engine
+with invented accounts. It has no internet permission and never asks for
+bank details. Tap **Demo data** to see a bank outage or an expired session.
+
+Building needs the Android SDK, NDK 28.2 and `ANDROID_HOME`. After setup run
+
+```sh
+mise run apk
+adb install -r app/build/app/outputs/flutter-apk/app-release.apk
+```
+
+For an x86_64 emulator use `TARGET=android-x64 mise run apk`.
 
 ## Private trial
 
@@ -98,11 +112,14 @@ out at Fortuneo.
 
 ## Build and test
 
-Install rustup and a C toolchain. Setup fetches locked Cargo dependencies.
+Install rustup, a C toolchain and [mise](https://mise.jdx.dev), which provides
+Flutter and Java. Setup fetches locked Cargo and Dart dependencies.
 The launcher builds offline. For a fresh checkout run
 
 ```sh
-./mise-tasks/setup
+mise trust
+mise install
+mise run setup
 ./probe --help
 ```
 
@@ -120,7 +137,7 @@ unshare -rn .repo/test
 mise run audit
 ```
 
-The coverage floor is 98% of application lines. Run the audit on clean,
+The coverage floor is 98% of application lines in Rust and in Dart. Run the audit on clean,
 committed history. Keep the project private. Licensing is undecided.
 
 [Design and clean-room process](brain/architecture/connectors.md) · [Roadmap](ROADMAP.md) · [Open items](TODO.md)

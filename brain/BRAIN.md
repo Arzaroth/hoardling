@@ -1,5 +1,6 @@
 # Hoardling
 
+- [How does the Flutter app reach the engine, and what may it show?](architecture/flutter-app.md)
 - [How does an app sign in, refresh and read cached data?](architecture/read-engine.md)
 - [How do we integrate and test a bank without owning an account?](architecture/providers.md)
 - [What is known about Fortuneo mobile authentication?](architecture/fortuneo-mobile.md)

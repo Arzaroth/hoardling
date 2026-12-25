@@ -22,7 +22,9 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [x] Test expiry, account isolation and incomplete refreshes offline.
 - [x] Build the Rust library for Android ARM64.
 - [ ] Build the Rust library with the iPhone SDK.
-- [ ] Connect a Flutter account screen to the engine with synthetic data.
+- [x] Connect a Flutter account screen to the engine with synthetic data.
+- [ ] Run the app on a physical Android phone.
+- [ ] Ask for sign-in details in the app without passing them through the JSON bridge.
 
 - [ ] Prove the direct read path on Android and iOS before choosing the permanent engine.
 - [ ] Test safe cancellation, expiry and device-local protection of any retained snapshot.
