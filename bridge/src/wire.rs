@@ -1,0 +1,187 @@
+use hoardling::{
+    Failure,
+    engine::{HistoryScope, Product, ReadError, Reading, Transaction, TransactionDate},
+    provider::Info,
+};
+use serde::Serialize;
+use std::time::UNIX_EPOCH;
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reply {
+    Done,
+    Accounts(Vec<Choice>),
+    Reading(Box<Snapshot>),
+    Error {
+        kind: &'static str,
+        message: Failure,
+    },
+}
+
+#[derive(Serialize)]
+pub struct Choice {
+    id: &'static str,
+    name: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    received_at_ms: u64,
+    product: &'static str,
+    currency: &'static str,
+    minor_digits: u8,
+    balance_minor: i64,
+    history: &'static str,
+    transactions: Vec<Row>,
+}
+
+#[derive(Serialize)]
+struct Row {
+    amount_minor: i64,
+    label: String,
+    transaction: Option<Date>,
+    booking: Option<Date>,
+    accounting: Option<Date>,
+    value: Option<Date>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Date {
+    Iso(String),
+    UnixMillis(i64),
+}
+
+impl Reply {
+    pub fn stopped(message: Failure) -> Self {
+        ReadError::Stopped(message).into()
+    }
+}
+
+impl From<ReadError> for Reply {
+    fn from(error: ReadError) -> Self {
+        let (kind, message) = match error {
+            ReadError::SignInRequired => ("sign_in_required", "Sign in again to refresh."),
+            ReadError::AccountChanged => {
+                ("account_changed", "The bank returned a different account.")
+            }
+            ReadError::Unavailable(message) => ("unavailable", message),
+            ReadError::Stopped(message) => ("stopped", message),
+        };
+        Self::Error { kind, message }
+    }
+}
+
+impl From<Result<&Reading, ReadError>> for Reply {
+    fn from(result: Result<&Reading, ReadError>) -> Self {
+        match result {
+            Ok(reading) => Self::Reading(Box::new(reading.into())),
+            Err(error) => error.into(),
+        }
+    }
+}
+
+impl From<&'static Info> for Choice {
+    fn from(info: &'static Info) -> Self {
+        Self {
+            id: info.id,
+            name: info.name,
+        }
+    }
+}
+
+impl From<&Reading> for Snapshot {
+    fn from(reading: &Reading) -> Self {
+        let account = &reading.account;
+        let since_epoch = reading.received_at.duration_since(UNIX_EPOCH);
+        Self {
+            received_at_ms: since_epoch.unwrap_or_default().as_millis() as u64,
+            product: match account.product {
+                Product::Current => "current",
+                Product::Savings => "savings",
+            },
+            currency: account.currency.code,
+            minor_digits: account.currency.minor_digits,
+            balance_minor: account.balance_minor,
+            history: match account.scope {
+                HistoryScope::ReturnedActivity => "returned_activity",
+                HistoryScope::CardsAndAtms => "cards_and_atms",
+            },
+            transactions: account.transactions.iter().map(Row::from).collect(),
+        }
+    }
+}
+
+impl From<&Transaction> for Row {
+    fn from(row: &Transaction) -> Self {
+        let date = |date: &Option<TransactionDate>| {
+            date.as_ref().map(|date| match date {
+                TransactionDate::Iso(text) => Date::Iso(text.clone()),
+                TransactionDate::UnixMillis(millis) => Date::UnixMillis(*millis),
+            })
+        };
+        Self {
+            amount_minor: row.amount_minor,
+            label: row.label.clone(),
+            transaction: date(&row.transaction_date),
+            booking: date(&row.booking_date),
+            accounting: date(&row.accounting_date),
+            value: date(&row.value_date),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hoardling::engine::{Account, Currency};
+    use serde_json::json;
+    use std::time::Duration;
+
+    #[test]
+    fn a_reading_keeps_units_order_and_every_date_form() {
+        let row = |label: &str, booking_date| Transaction {
+            amount_minor: i64::MIN,
+            label: label.into(),
+            transaction_date: None,
+            booking_date,
+            accounting_date: None,
+            value_date: None,
+        };
+        let reading = Reading {
+            received_at: UNIX_EPOCH + Duration::from_millis(1_234),
+            account: Account {
+                reference: "private-reference".into(),
+                product: Product::Savings,
+                currency: Currency {
+                    code: "JPY",
+                    minor_digits: 0,
+                },
+                balance_minor: i64::MAX,
+                scope: HistoryScope::CardsAndAtms,
+                transactions: vec![
+                    row("b", Some(TransactionDate::UnixMillis(-5))),
+                    row("a", Some(TransactionDate::Iso("2026-12-01".into()))),
+                ],
+            },
+        };
+        let reply = serde_json::to_value(Reply::from(Ok(&reading))).unwrap();
+        assert!(!reply.to_string().contains("private-reference"));
+        let reading = &reply["reading"];
+        assert_eq!(reading["received_at_ms"], 1_234);
+        assert_eq!(reading["minor_digits"], 0);
+        assert_eq!(reading["balance_minor"], i64::MAX);
+        assert_eq!(reading["history"], "cards_and_atms");
+        let rows = &reading["transactions"];
+        assert_eq!(rows[0]["amount_minor"], i64::MIN);
+        assert_eq!(rows[0]["booking"], json!(-5));
+        assert_eq!(rows[1]["booking"], json!("2026-12-01"));
+        assert_eq!(rows[1]["value"], json!(null));
+    }
+
+    #[test]
+    fn a_changed_account_is_reported() {
+        let reply = serde_json::to_value(Reply::from(ReadError::AccountChanged)).unwrap();
+        assert_eq!(reply["error"]["kind"], "account_changed");
+    }
+}

@@ -1,3 +1,6 @@
+[workspace]
+members = ["bridge"]
+
 [package]
 name = "hoardling"
 version = "0.1.0"
