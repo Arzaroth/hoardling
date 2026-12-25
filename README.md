@@ -124,8 +124,8 @@ mise run setup
 ```
 
 Repository checks use mise and Python. Automated tests only use synthetic
-inputs. On Linux with user namespaces enabled, run the suite with networking
-disabled as follows.
+inputs. On Linux with user namespaces enabled, run the suite with only the
+loopback interface as follows.
 
 ```sh
 mise trust
@@ -133,7 +133,7 @@ mise install
 mise run setup
 cargo install cargo-llvm-cov --version 0.9.1 --locked
 mise run check
-unshare -rn .repo/test
+unshare -rn sh -c 'ip link set lo up && .repo/test'
 mise run audit
 ```
 
