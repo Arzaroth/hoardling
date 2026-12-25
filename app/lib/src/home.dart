@@ -1,0 +1,209 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'account.dart';
+import 'account_page.dart';
+import 'engine.dart';
+import 'model.dart';
+import 'theme.dart';
+
+class Home extends StatefulWidget {
+  const Home({required this.engine, super.key});
+
+  final Engine engine;
+
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  final _pages = PageController();
+  List<Account> _accounts = const [];
+  int _current = 0;
+  Problem? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final choices = await widget.engine.accounts();
+      if (!mounted) return;
+      setState(() {
+        _problem = null;
+        _accounts = [
+          for (final choice in choices)
+            Account(widget.engine, choice)..connect(),
+        ];
+      });
+    } on Problem catch (problem) {
+      if (mounted) setState(() => _problem = problem);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    for (final account in _accounts) {
+      account.dispose();
+    }
+    super.dispose();
+  }
+
+  void _show(int index) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+    } else {
+      _pages.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion(
+    value: SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+    ),
+    child: Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Wrap(
+                    children: [
+                      for (final (index, account) in _accounts.indexed)
+                        _Tab(
+                          name: account.choice.name,
+                          selected: index == _current,
+                          onPressed: () => _show(index),
+                        ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: _openDemo,
+                    style: TextButton.styleFrom(foregroundColor: Hoard.gold),
+                    child: const Text('Demo data'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _problem == null
+                  ? PageView(
+                      controller: _pages,
+                      onPageChanged: (index) =>
+                          setState(() => _current = index),
+                      children: [
+                        for (final account in _accounts)
+                          AccountPage(account: account),
+                      ],
+                    )
+                  : Center(
+                      child: Text(
+                        _problem!.message,
+                        style: const TextStyle(color: Hoard.butter),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _openDemo() async {
+    final outcome = await showModalBottomSheet<DemoOutcome>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => const _DemoSheet(),
+    );
+    if (outcome == null || !mounted) return;
+    await widget.engine.setNextDemoRefresh(outcome);
+    if (mounted) await _accounts[_current].refresh();
+  }
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab({
+    required this.name,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String name;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    child: TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: selected ? Hoard.butter : Hoard.of(context).mist,
+        textStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontVariations: [FontVariation.weight(selected ? 700 : 400)],
+        ),
+      ),
+      child: Text(name),
+    ),
+  );
+}
+
+class _DemoSheet extends StatelessWidget {
+  const _DemoSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('None of this is real', style: text.headlineSmall),
+                  const SizedBox(height: 6),
+                  Text(
+                    'These accounts are invented and the app never goes '
+                    'online. Refresh to see how it behaves:',
+                    style: text.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+            for (final (outcome, label) in const [
+              (DemoOutcome.works, 'When the bank answers'),
+              (DemoOutcome.unavailable, 'When the bank is down'),
+              (DemoOutcome.signInRequired, 'When the session has expired'),
+            ])
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(label, style: text.bodyLarge),
+                onTap: () => Navigator.pop(context, outcome),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
