@@ -1,4 +1,4 @@
-package io.github.arzaroth.hoardling
+package dev.marcdown.hoardling
 
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity

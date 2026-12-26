@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.arzaroth.hoardling"
+    namespace = "dev.marcdown.hoardling"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

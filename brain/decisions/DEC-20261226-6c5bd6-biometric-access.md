@@ -12,7 +12,7 @@
 
 **Why** Opening the last good reading must work independently of server availability and authentication. A successful local unlock gives no evidence that a provider will accept new requests.
 
-**Where** `app/android/app/src/main/AndroidManifest.xml`, `app/android/app/src/main/kotlin/io/github/arzaroth/hoardling/MainActivity.kt#MainActivity`, `app/android/app/src/main/kotlin/io/github/arzaroth/hoardling/SnapshotStore.kt#SnapshotStore`, `app/lib/main.dart#HoardlingApp`, `app/lib/src/protection.dart#Access`, `app/lib/src/home.dart#Home`, `app/lib/src/account.dart#Account`, `app/lib/src/account_page.dart#AccountPage`, `app/lib/src/model.dart#Reading`, `brain/impact.json`
+**Where** `app/android/app/src/main/AndroidManifest.xml`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt#SnapshotStore`, `app/lib/main.dart#HoardlingApp`, `app/lib/src/protection.dart#Access`, `app/lib/src/home.dart#Home`, `app/lib/src/account.dart#Account`, `app/lib/src/account_page.dart#AccountPage`, `app/lib/src/model.dart#Reading`, `brain/impact.json`
 
 **Tests** `app/test/protection_test.dart` covers the storage channel, cold starts, cancellation, stale completions, deletion, lock and error paths with synthetic data. `app/test/app_test.dart` covers refresh and sign-in.
 

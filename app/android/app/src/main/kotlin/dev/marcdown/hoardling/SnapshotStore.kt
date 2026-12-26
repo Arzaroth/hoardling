@@ -1,4 +1,4 @@
-package io.github.arzaroth.hoardling
+package dev.marcdown.hoardling
 
 import android.app.Activity
 import android.hardware.biometrics.BiometricManager

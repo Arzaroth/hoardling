@@ -125,7 +125,7 @@ remain open.
 [live worker](../../bridge/src/live.rs),
 [worker tests](../../bridge/src/live/tests.rs),
 [personal tests](../../app/test/personal_test.dart),
-[Android storage](../../app/android/app/src/main/kotlin/io/github/arzaroth/hoardling/SnapshotStore.kt),
+[Android storage](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt),
 [lock state](../../app/lib/src/protection.dart),
 [protection tests](../../app/test/protection_test.dart),
 [bridge](../../bridge/src/lib.rs), [worker](../../bridge/src/worker.rs),

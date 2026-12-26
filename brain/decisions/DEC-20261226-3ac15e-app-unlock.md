@@ -12,7 +12,7 @@
 
 **Why** A bank token may remain valid for weeks while another person has access to the unlocked phone. Neither a valid token nor the loss of a saved reading authorizes opening Hoardling.
 
-**Where** `app/lib/main.dart#HoardlingApp`, `app/lib/src/protection.dart#Access`, `app/android/app/src/main/kotlin/io/github/arzaroth/hoardling/SnapshotStore.kt#requiresUnlock`
+**Where** `app/lib/main.dart#HoardlingApp`, `app/lib/src/protection.dart#Access`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt#requiresUnlock`
 
 **Tests** `app/test/protection_test.dart` simulates a 30-day authorization, rejects access before biometric success, verifies a fresh read on day 15, requires a new sign-in for refresh on day 31, and covers a missing snapshot.
 
