@@ -38,7 +38,9 @@ class _HomeState extends State<Home> {
     if (reader == null) {
       _load();
     } else {
-      reader.ask = (prompt) => askFortuneo(context, prompt);
+      reader.ask = (prompt) => widget.access.duringInput(
+        () => askFortuneo(context, prompt, widget.access),
+      );
       const choice = AccountChoice(id: 'fortuneo', name: 'Fortuneo');
       _accounts = [
         Account(

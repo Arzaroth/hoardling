@@ -33,12 +33,22 @@ class HoardlingApp extends StatelessWidget {
     storage: storage,
     onLock: personal?.close,
     builder: (context, access) => MaterialApp(
-      key: ValueKey(access.locked),
+      key: ValueKey(access.showLockScreen),
       title: 'Hoardling',
       debugShowCheckedModeBanner: false,
       theme: light,
       darkTheme: dark,
-      home: access.locked || (personal != null && !access.enabled)
+      builder: (context, navigator) => Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: access.pausedSignIn,
+            child: TickerMode(enabled: !access.pausedSignIn, child: navigator!),
+          ),
+          if (access.pausedSignIn) Locked(access: access),
+        ],
+      ),
+      home: access.showLockScreen || (personal != null && !access.enabled)
           ? Locked(access: access)
           : Home(engine: engine, access: access, personal: personal),
     ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -27,6 +28,9 @@ class Protection extends StatefulWidget {
 class Access extends State<Protection> with WidgetsBindingObserver {
   late bool locked = widget.storage != null;
   bool get available => widget.storage != null;
+  Timer? _inputDeadline;
+  bool get pausedSignIn => locked && _inputDeadline != null;
+  bool get showLockScreen => locked && !pausedSignIn;
   bool enabled = false;
   bool busy = false;
   String? error;
@@ -44,6 +48,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _inputDeadline?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -53,12 +58,38 @@ class Access extends State<Protection> with WidgetsBindingObserver {
     if ((enabled || busy) &&
         (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused)) {
-      lock();
+      if (!pausedSignIn || busy) _lock(preserveInput: _inputDeadline != null);
     }
   }
 
-  void lock() {
-    widget.onLock?.call();
+  Future<T?> duringInput<T>(Future<T?> Function() show) async {
+    if (locked) return null;
+    final deadline = Timer(const Duration(minutes: 5), lock);
+    _inputDeadline = deadline;
+    try {
+      final result = await show();
+      if (!mounted || _inputDeadline != deadline) return null;
+      if (locked) {
+        lock();
+        return null;
+      }
+      return result;
+    } finally {
+      deadline.cancel();
+      if (_inputDeadline == deadline) _inputDeadline = null;
+    }
+  }
+
+  void lock() => _lock(preserveInput: false);
+
+  void _lock({required bool preserveInput}) {
+    if (preserveInput) {
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+    } else {
+      _inputDeadline?.cancel();
+      _inputDeadline = null;
+      widget.onLock?.call();
+    }
     _generation++;
     _readings.clear();
     setState(() {
@@ -187,7 +218,9 @@ class Locked extends StatelessWidget {
                 Text(
                   access.error ??
                       (setup
-                          ? 'Protect your Fortuneo balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving the app ends the session.'
+                          ? 'Protect your Fortuneo balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. You can unlock to finish a sign-in.'
+                          : access.pausedSignIn
+                          ? 'Unlock to continue your Fortuneo sign-in.'
                           : personal
                           ? 'Unlock to see saved activity without contacting Fortuneo.'
                           : 'Unlock your saved demo accounts on this phone.'),
@@ -213,7 +246,13 @@ class Locked extends StatelessWidget {
                         : 'Unlock with biometrics',
                   ),
                 ),
-                if (!setup)
+                if (access.pausedSignIn)
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: Hoard.butter),
+                    onPressed: access.busy ? null : access.lock,
+                    child: const Text('Cancel sign-in'),
+                  )
+                else if (!setup)
                   TextButton(
                     style: TextButton.styleFrom(foregroundColor: Hoard.butter),
                     onPressed: access.busy ? null : () => _confirm(context),

@@ -128,12 +128,14 @@ class LiveClient {
   });
 }
 
-enum Prompt { customer, password, confirm, code }
+enum Prompt { customer, confirm, code }
+
+typedef SignInAnswer = ({String value, String? password});
 
 class FortuneoReader implements Reader {
   FortuneoReader(this.client);
   final LiveClient client;
-  Future<String?> Function(Prompt)? ask;
+  Future<SignInAnswer?> Function(Prompt)? ask;
   int? _handle;
 
   void close() {
@@ -161,17 +163,31 @@ class FortuneoReader implements Reader {
         final event = await _receive(handle, false);
         if (event == 'done') return;
         final name = (event as Map<String, Object?>)['prompt'] as String;
-        final value = await ask!(Prompt.values.byName(name));
-        if (_handle != handle || value == null || value.isEmpty) {
-          throw _cancelled;
-        }
-        if (!client.answer(handle, value)) {
-          throw const Problem(ProblemKind.stopped, 'Sign-in timed out.');
+        final prompt = Prompt.values.byName(name);
+        final answer = await ask!(prompt);
+        if (answer == null || _handle != handle) throw _cancelled;
+        _send(handle, answer.value);
+        if (prompt == Prompt.customer) {
+          final next = await _receive(handle, false);
+          if (next case {'prompt': 'password'}) {
+            _send(handle, answer.password!);
+          } else {
+            throw const Problem(
+              ProblemKind.stopped,
+              'Unexpected sign-in step.',
+            );
+          }
         }
       }
     } catch (_) {
       if (_handle == handle) close();
       rethrow;
+    }
+  }
+
+  void _send(int handle, String value) {
+    if (!client.answer(handle, value)) {
+      throw const Problem(ProblemKind.stopped, 'Sign-in timed out.');
     }
   }
 

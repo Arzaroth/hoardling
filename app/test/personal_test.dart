@@ -82,6 +82,7 @@ void main() {
   }
 
   Future<void> open(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
       HoardlingApp(
         engine: FakeEngine(),
@@ -107,9 +108,17 @@ void main() {
   }
 
   Future<void> leave(WidgetTester tester) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
   }
 
@@ -137,7 +146,10 @@ void main() {
       expect(client.starts, 0);
       expect(utf8.decode(stored!), '{}');
       client.events.addAll([
-        for (final prompt in Prompt.values) {'prompt': prompt.name},
+        {'prompt': 'customer'},
+        {'prompt': 'password'},
+        {'prompt': 'confirm'},
+        {'prompt': 'code'},
         'done',
         result(123456, limited: true),
         error('unavailable'),
@@ -146,18 +158,27 @@ void main() {
         {'prompt': 'confirm'},
       ]);
       await action(tester, 'Sign in to Fortuneo');
-      expect(find.text('Fortuneo · Customer ID'), findsOneWidget);
       final field = find.byType(TextField);
-      expect(tester.widget<TextField>(field).obscureText, isTrue);
-      await tester.enterText(field, 'synthetic-id');
-      await action(tester, 'Continue');
-      expect(find.text('Fortuneo · Password'), findsOneWidget);
-      await tester.enterText(field, 'test-input-é');
+      expect(field, findsNWidgets(2));
+      await tester.enterText(field.first, 'synthetic-id');
+      await leave(tester);
+      expect(client.closed, isEmpty);
+      expect(client.answers, isEmpty);
+      expect(field, findsNothing);
+      await action(tester, 'Unlock with biometrics');
+      expect(
+        tester.widget<TextField>(field.first).controller!.text,
+        'synthetic-id',
+      );
+      await tester.enterText(field.last, 'test-input-é');
       await action(tester, 'Sign in');
       expect(client.answers, ['synthetic-id', 'test-input-é']);
       expect(field, findsNothing);
       await action(tester, 'Request one SMS');
       expect(find.textContaining('recipient'), findsOneWidget);
+      await leave(tester);
+      expect(client.answers, ['synthetic-id', 'test-input-é', 'yes']);
+      await action(tester, 'Unlock with biometrics');
       await tester.enterText(field, '1x2');
       await tap(tester, 'Verify sign-in');
       expect(client.answers, ['synthetic-id', 'test-input-é', 'yes', '12']);
@@ -199,31 +220,33 @@ void main() {
     },
   );
 
-  testWidgets('background cancels a prompt and discards a late reading', (
-    tester,
-  ) async {
-    await open(tester);
-    final late = Completer<Object>();
-    client.events.addAll([
-      {'prompt': 'password'},
-      'done',
-      late.future,
-    ]);
-    await action(tester, 'Sign in to Fortuneo');
-    await tester.enterText(find.byType(TextField), 'invented');
-    await leave(tester);
-    expect(client.closed, [1]);
-    expect(client.answers, isEmpty);
-    expect(find.byType(TextField), findsNothing);
-    await tap(tester, 'Unlock with biometrics');
-    await action(tester, 'Sign in to Fortuneo');
-    await leave(tester);
-    expect(client.closed, [1, 2]);
-    late.complete(result(100));
-    await tap(tester, 'Unlock with biometrics');
-    expect(utf8.decode(stored!), '{}');
-    expect(find.text('€1.00'), findsNothing);
-  });
+  testWidgets(
+    'cancelling while locked discards input and a later lock drops an in-flight reading',
+    (tester) async {
+      await open(tester);
+      final late = Completer<Object>();
+      client.events.addAll([
+        {'prompt': 'customer'},
+        'done',
+        late.future,
+      ]);
+      await action(tester, 'Sign in to Fortuneo');
+      await tester.enterText(find.byType(TextField).last, 'invented');
+      await leave(tester);
+      await tap(tester, 'Cancel sign-in');
+      expect(client.closed, [1]);
+      expect(client.answers, isEmpty);
+      expect(find.byType(TextField), findsNothing);
+      await tap(tester, 'Unlock with biometrics');
+      await action(tester, 'Sign in to Fortuneo');
+      await leave(tester);
+      expect(client.closed, [1, 2]);
+      late.complete(result(100));
+      await tap(tester, 'Unlock with biometrics');
+      expect(utf8.decode(stored!), '{}');
+      expect(find.text('€1.00'), findsNothing);
+    },
+  );
 
   testWidgets(
     'a failed first read keeps the previous sign-in separate until success',
@@ -255,12 +278,12 @@ void main() {
 
   testWidgets('expired prompt does not resubmit', (tester) async {
     await open(tester);
-    client.events.add({'prompt': 'password'});
+    client.events.add({'prompt': 'customer'});
     client.timedOut = true;
     await action(tester, 'Sign in to Fortuneo');
-    await tester.enterText(find.byType(TextField), 'invented');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'synthetic-id');
+    await tester.enterText(find.byType(TextField).last, 'invented');
+    await tap(tester, 'Sign in');
     expect(find.text('Sign-in timed out.'), findsOneWidget);
     expect(client.closed, [1]);
   });

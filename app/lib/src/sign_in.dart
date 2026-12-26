@@ -2,21 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'engine.dart';
+import 'protection.dart';
 
-Future<String?> askFortuneo(BuildContext context, Prompt prompt) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => AutofillGroup(
-        onDisposeAction: AutofillContextAction.cancel,
-        child: _SignIn(prompt),
-      ),
-    );
+Future<SignInAnswer?> askFortuneo(
+  BuildContext context,
+  Prompt prompt,
+  Access access,
+) => showModalBottomSheet<SignInAnswer>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (_) => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: _SignIn(prompt, access),
+  ),
+);
 
 class _SignIn extends StatefulWidget {
-  const _SignIn(this.prompt);
+  const _SignIn(this.prompt, this.access);
   final Prompt prompt;
+  final Access access;
 
   @override
   State<_SignIn> createState() => _SignInState();
@@ -24,20 +29,25 @@ class _SignIn extends StatefulWidget {
 
 class _SignInState extends State<_SignIn> {
   final input = TextEditingController();
+  final password = TextEditingController();
   bool submitted = false;
 
   @override
   void dispose() {
     input.dispose();
+    password.dispose();
     super.dispose();
   }
 
   void submit() {
-    final answer = widget.prompt == Prompt.confirm ? 'yes' : input.text;
-    if (submitted || answer.isEmpty) return;
+    if (submitted || widget.access.locked) return;
+    final value = widget.prompt == Prompt.confirm ? 'yes' : input.text;
+    final secret = widget.prompt == Prompt.customer ? password.text : null;
+    if (value.isEmpty || secret == '') return;
     submitted = true;
     input.clear();
-    Navigator.pop(context, answer);
+    password.clear();
+    Navigator.pop(context, (value: value, password: secret));
   }
 
   @override
@@ -45,19 +55,14 @@ class _SignInState extends State<_SignIn> {
     final prompt = widget.prompt;
     final (label, action, help) = switch (prompt) {
       Prompt.customer => (
-        'Customer ID',
-        'Continue',
-        'Use your Fortuneo website login. This private prototype contacts Fortuneo directly.',
-      ),
-      Prompt.password => (
-        'Password',
         'Sign in',
-        'Hoardling sends your login once and does not save it. Stop if you did not start this sign-in.',
+        'Sign in',
+        'Use your Fortuneo website login. You can switch to your password manager and unlock to continue.',
       ),
       Prompt.confirm => (
         'Sign-in SMS',
         'Request one SMS',
-        'Fortuneo requires verification. Request a code only for this sign-in. Read it from the notification. Switching apps cancels sign-in.',
+        'Fortuneo requires verification. Request a code only for this sign-in.',
       ),
       Prompt.code => (
         'SMS code',
@@ -81,39 +86,44 @@ class _SignInState extends State<_SignIn> {
             const SizedBox(height: 8),
             Text(help, style: text.bodyLarge),
             const SizedBox(height: 20),
-            if (prompt != Prompt.confirm) ...[
-              TextField(
-                controller: input,
-                autofocus: true,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                autofillHints: switch (prompt) {
-                  Prompt.customer => const [AutofillHints.username],
-                  Prompt.password => const [AutofillHints.password],
-                  _ => null,
-                },
-                keyboardType: prompt == Prompt.code
-                    ? TextInputType.number
-                    : TextInputType.visiblePassword,
-                inputFormatters: prompt == Prompt.code
-                    ? [FilteringTextInputFormatter.digitsOnly]
-                    : null,
-                decoration: InputDecoration(
-                  labelText: label,
-                  border: const OutlineInputBorder(),
-                ),
-                onSubmitted: (_) => submit(),
-              ),
-              const SizedBox(height: 16),
+            if (prompt == Prompt.customer) ...[
+              _field('Customer ID', input, AutofillHints.username),
+              _field('Password', password, AutofillHints.password),
             ],
+            if (prompt == Prompt.code)
+              _field('SMS code', input, AutofillHints.oneTimeCode),
             FilledButton(onPressed: submit, child: Text(action)),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _field(String label, TextEditingController controller, String hint) {
+    final sms = hint == AutofillHints.oneTimeCode;
+    final username = hint == AutofillHints.username;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextField(
+        controller: controller,
+        autofocus: username || sms,
+        obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: [hint],
+        keyboardType: sms
+            ? TextInputType.number
+            : TextInputType.visiblePassword,
+        textInputAction: username ? TextInputAction.next : TextInputAction.done,
+        inputFormatters: sms ? [FilteringTextInputFormatter.digitsOnly] : null,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
         ),
       ),
     );
