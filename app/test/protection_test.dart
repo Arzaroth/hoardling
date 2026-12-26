@@ -9,16 +9,42 @@ import 'package:hoardling/src/model.dart';
 
 import 'app_test.dart' show FakeEngine, reading;
 
+class _AuthorizedEngine extends FakeEngine {
+  _AuthorizedEngine(this.now) : expires = now().add(const Duration(days: 30));
+
+  final DateTime Function() now;
+  final DateTime expires;
+  int listings = 0;
+  int reads = 0;
+
+  @override
+  Future<List<AccountChoice>> accounts() {
+    listings++;
+    return super.accounts();
+  }
+
+  @override
+  Future<Reading> refresh(String id) {
+    if (!now().isBefore(expires)) {
+      throw const Problem(ProblemKind.signInRequired, 'Session expired.');
+    }
+    reads++;
+    return super.refresh(id);
+  }
+}
+
 void main() {
   const channel = MethodChannel('hoardling/snapshots');
   late FakeEngine engine;
   Uint8List? saved;
+  bool protected = false;
   String? fail;
   Completer<void>? prompt;
   final calls = <String>[];
 
   setUp(() {
     saved = null;
+    protected = false;
     fail = null;
     prompt = null;
     calls.clear();
@@ -29,14 +55,16 @@ void main() {
           if (fail == call.method) throw PlatformException(code: 'unavailable');
           switch (call.method) {
             case 'requiresUnlock':
-              return saved != null;
+              return protected || saved != null;
             case 'enable':
             case 'save':
+              protected = true;
               saved = call.arguments as Uint8List;
             case 'unlock':
               await prompt?.future;
               return saved;
             case 'erase':
+              protected = false;
               saved = null;
           }
           return null;
@@ -65,6 +93,57 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a valid month-long session cannot unlock the app', (
+    tester,
+  ) async {
+    final bank = _AuthorizedEngine(tester.binding.clock.now);
+    engine = bank;
+    await enable(tester);
+    expect(bank.reads, 2);
+    await leave(tester);
+    await tester.pump(const Duration(days: 15));
+    expect(bank.listings, 1);
+    expect(find.text('Everyday'), findsNothing);
+    fail = 'unlock';
+    await tap(tester, 'Unlock with biometrics');
+    expect(bank.listings, 1);
+    expect(bank.reads, 2);
+    expect(find.text('Refresh'), findsNothing);
+    fail = null;
+    await tap(tester, 'Unlock with biometrics');
+    expect(bank.listings, 2);
+    expect(bank.reads, 2);
+    await tap(tester, 'Refresh');
+    expect(bank.reads, 3);
+    await leave(tester);
+    expect(find.text('Unlock with biometrics'), findsOneWidget);
+    expect(bank.listings, 2);
+    await tester.pump(const Duration(days: 16));
+    await tap(tester, 'Unlock with biometrics');
+    expect(find.textContaining('Saved copy'), findsOneWidget);
+    await tap(tester, 'Refresh');
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(bank.reads, 3);
+  });
+
+  testWidgets('a missing snapshot cannot turn off the app lock', (
+    tester,
+  ) async {
+    await enable(tester);
+    saved = null;
+    calls.clear();
+    await leave(tester);
+    expect(calls, isNot(contains('requiresUnlock')));
+    expect(find.text('Everyday'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    expect(calls, contains('requiresUnlock'));
+    expect(engine.connected, isEmpty);
+    await tap(tester, 'Unlock with biometrics');
+    expect(find.textContaining('Cannot open'), findsOneWidget);
+    expect(engine.connected, isEmpty);
+  });
 
   testWidgets(
     'a restart requires biometrics, then restores without signing in',
