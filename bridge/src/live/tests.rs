@@ -1,0 +1,83 @@
+use super::*;
+use hoardling::{
+    engine::Connection,
+    provider::{Ask, Info, Options},
+};
+use serde_json::{Value, json};
+use std::{ffi::CStr, ptr};
+
+struct Synthetic;
+
+impl Provider for Synthetic {
+    fn info(&self) -> &'static Info {
+        unreachable!()
+    }
+
+    fn connect(&mut self, ask: &mut Ask<'_>) -> Result<Connection<'_>, Failure> {
+        for field in [
+            Field::CustomerId,
+            Field::Password,
+            Field::ConfirmSms,
+            Field::SmsCode,
+        ] {
+            let value = ask(field.question())?;
+            assert_eq!(value.as_str(), "invented-é");
+        }
+        Ok(Connection::new("synthetic", |_| {
+            Err(hoardling::engine::ReadError::SignInRequired)
+        }))
+    }
+
+    fn probe(&mut self, _: Options, _: &mut Ask<'_>) -> Result<usize, Failure> {
+        unreachable!()
+    }
+}
+
+fn reply(id: u64, refresh: bool) -> Value {
+    let ptr = hoardling_next(id, refresh);
+    unsafe {
+        let value = serde_json::from_slice(CStr::from_ptr(ptr).to_bytes()).unwrap();
+        crate::hoardling_free(ptr);
+        value
+    }
+}
+
+fn answer(id: u64) -> bool {
+    let data = "invented-é".as_bytes();
+    unsafe { hoardling_answer(id, data.as_ptr(), data.len()) }
+}
+
+#[test]
+fn only_the_current_foreground_attempt_accepts_an_answer() {
+    let previous = start(|_| Box::new(Synthetic));
+    assert_eq!(reply(previous, false), json!({"prompt": "customer"}));
+    let id = start(|_| Box::new(Synthetic));
+    hoardling_close(previous);
+    assert!(!answer(previous));
+    assert!(!answer(id));
+    assert_eq!(reply(previous, false)["error"]["kind"], "stopped");
+    assert_eq!(reply(id, true)["error"]["kind"], "stopped");
+    for name in ["customer", "password", "confirm", "code"] {
+        assert_eq!(reply(id, false), json!({"prompt":name}));
+        assert!(!unsafe { hoardling_answer(id, ptr::null(), 0) });
+        assert!(!unsafe { hoardling_answer(id, [255].as_ptr(), 1) });
+        assert!(answer(id));
+        assert!(!answer(id));
+    }
+    assert_eq!(reply(id, false), "done");
+    assert_eq!(reply(id, true)["error"]["kind"], "sign_in_required");
+    hoardling_close(id);
+    assert!(!answer(id));
+
+    let cancelled = start(|_| Box::new(fortuneo::cancellable(|| true)));
+    assert_eq!(
+        reply(cancelled, false)["error"]["message"],
+        "Sign-in or refresh cancelled."
+    );
+    hoardling_close(cancelled);
+
+    let demo = start(|_| Box::new(crate::demo::PROVIDERS[0].clone()));
+    assert_eq!(reply(demo, false), "done");
+    assert_eq!(reply(demo, true)["reading"]["currency"], "EUR");
+    hoardling_close(demo);
+}

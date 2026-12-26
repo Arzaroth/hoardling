@@ -10,6 +10,7 @@ use std::time::UNIX_EPOCH;
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
     Done,
+    Prompt(&'static str),
     Accounts(Vec<Choice>),
     Reading(Box<Snapshot>),
     Error {

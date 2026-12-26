@@ -24,7 +24,7 @@ use std::{
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Field {
+pub enum Field {
     CustomerId,
     Password,
     ConfirmSms,
@@ -33,7 +33,7 @@ enum Field {
 }
 
 impl Field {
-    fn question(self) -> Question {
+    pub fn question(self) -> Question {
         match self {
             Self::CustomerId => Question::Visible("Fortuneo customer ID (visible): "),
             Self::Password => Question::Hidden("Fortuneo password (hidden): "),
@@ -104,6 +104,15 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
 
 pub fn provider() -> impl Provider {
     Fortuneo(send)
+}
+
+pub fn cancellable(cancelled: impl Fn() -> bool) -> impl Provider {
+    Fortuneo(move |request| {
+        if cancelled() {
+            return Err("Sign-in or refresh cancelled.");
+        }
+        send(request)
+    })
 }
 
 fn send(request: RequestBuilder) -> Result<Response> {

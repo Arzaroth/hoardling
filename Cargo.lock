@@ -484,6 +484,7 @@ dependencies = [
  "hoardling",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
