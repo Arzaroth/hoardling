@@ -55,6 +55,35 @@ connects the screens to the following behavior.
   Its presence is evidence of a possible way to study screens without
   a bank account. Availability on this emulator was never tested.
 
+## What phone enrollment establishes
+
+On 2026-12-26, static inspection of build 28742 found three separate
+parts of phone enrollment.
+
+- **Customer confirmation.** The app describes a trusted phone linked to
+  the customer identifier. The email link lasts 30 minutes from the
+  request (`enrollment_mail_secure_2`). The error screen covers both
+  expiry and use on the wrong device. A separate SMS code confirms the
+  phone number. The 30 minutes apply only to the email link.
+- **Link handling.** The Android manifest requests automatic verification
+  for HTTPS enrollment links on [www.fortuneo.fr](https://www.fortuneo.fr/.well-known/assetlinks.json)
+  and [mabanque.fortuneo.fr](https://mabanque.fortuneo.fr/.well-known/assetlinks.json).
+  Both domains list the official package and signing certificate.
+  Neither lists Hoardling. [Android App Links](https://developer.android.com/training/app-links/about)
+  use this association to route links. This establishes neither the URL
+  delivered by a particular email nor the checks made by the bank's server.
+- **Device credentials.** Arkéa's `EnrollmentService` distinguishes
+  `NOT_ENROLL_ON_SERVER`, `SEED_DEVICE_NOT_FOUND_ON_DEVICE` and `VALID`.
+  It also references the `PUBLIC_KEY_VALIDATION` and
+  `DEVICE_SEED_VALIDATION` steps. This supports a bank registration
+  paired with local credential material. The code allows different
+  states and does not establish a fixed sequence for every customer.
+
+The app has separate errors for Keystore failures and too
+many associated devices. It warns that three incorrect security codes
+can block account access (`enrollment_failed_wrong_pass_title`).
+No enrollment, code submission or device removal was attempted.
+
 ## What follows a biometric check
 
 On 2026-12-26 the base APK hash and signing certificate were verified
@@ -92,11 +121,19 @@ sign-in. That frequency gives no guaranteed session lifetime. The separate
 [third-party account access terms, article 8](https://www.fortuneo.fr/datas/files/fortuneo_cg.pdf#page=20)
 describe registered or approved providers.
 
+Arkéa lists Fortuneo in its [DSP2 coverage](https://getarkea.com/fr/psd2/compliance/).
+Its [account information API](https://getarkea.com/fr/products/fff2413f-df66-42ac-9ae8-c104c60c25b8/)
+offers balances and transactions with customer consent and strong
+authentication. Arkéa describes this service for approved aggregators.
+The advertised sandbox gives no evidence that a personal app can obtain
+production access or enroll as a trusted phone.
+
 The reviewed sources give no procedure for enrolling Hoardling as an
 independent biometric client. Keep web sign-in explicit. On expiry the
 [engine](read-engine.md) stops requests and lets the caller distinguish
-the last successful reading from a new bank read. Hoardling implements no Fortuneo device enrollment or
-biometric authorization. Its [Android lock](flutter-app.md) protects
+the last successful reading from a new bank read. Hoardling implements
+no Fortuneo device enrollment or biometric authorization.
+Its [Android lock](flutter-app.md) protects
 only the local demo. The [monthly password limit](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
 remains unverified for fresh reads. Revisit this finding if Fortuneo
 documents an independent enrollment path.
