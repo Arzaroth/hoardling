@@ -9,9 +9,15 @@ import 'model.dart';
 import 'theme.dart';
 
 class Protection extends StatefulWidget {
-  const Protection({required this.storage, required this.builder, super.key});
+  const Protection({
+    required this.storage,
+    required this.builder,
+    this.onLock,
+    super.key,
+  });
 
   final MethodChannel? storage;
+  final VoidCallback? onLock;
   final Widget Function(BuildContext, Access) builder;
 
   @override
@@ -52,6 +58,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   }
 
   void lock() {
+    widget.onLock?.call();
     _generation++;
     _readings.clear();
     setState(() {
@@ -139,7 +146,9 @@ class Access extends State<Protection> with WidgetsBindingObserver {
         if (failure is! PlatformException || failure.code != 'cancelled') {
           setState(
             () => error =
-                'Cannot open protected storage. Check your biometric settings or try again.',
+                failure is PlatformException && failure.code == 'not_enrolled'
+                ? 'Set up a fingerprint or another strong biometric in Android Settings, then try again.'
+                : 'Cannot open protected storage. Check your biometric settings or try again.',
           );
         }
       }
@@ -159,6 +168,8 @@ class Locked extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final personal = access.widget.onLock != null;
+    final setup = personal && !access.locked;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -169,13 +180,17 @@ class Locked extends StatelessWidget {
                 const Dragon(busy: false),
                 const SizedBox(height: 32),
                 Text(
-                  'Hoardling',
+                  personal ? 'Hoardling Private' : 'Hoardling',
                   style: text.headlineSmall?.copyWith(color: Hoard.butter),
                 ),
                 const SizedBox(height: 12),
                 Text(
                   access.error ??
-                      'Unlock your saved demo accounts on this phone.',
+                      (setup
+                          ? 'Protect your Fortuneo balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving the app ends the session.'
+                          : personal
+                          ? 'Unlock to see saved activity without contacting Fortuneo.'
+                          : 'Unlock your saved demo accounts on this phone.'),
                   textAlign: TextAlign.center,
                   style: text.bodyLarge?.copyWith(
                     color: Hoard.of(context).mist,
@@ -187,14 +202,23 @@ class Locked extends StatelessWidget {
                     backgroundColor: Hoard.gold,
                     foregroundColor: const Color(0xff07343a),
                   ),
-                  onPressed: access.busy ? null : access.unlock,
-                  child: const Text('Unlock with biometrics'),
+                  onPressed: access.busy
+                      ? null
+                      : setup
+                      ? access.enable
+                      : access.unlock,
+                  child: Text(
+                    setup
+                        ? 'Protect with biometrics'
+                        : 'Unlock with biometrics',
+                  ),
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Hoard.butter),
-                  onPressed: access.busy ? null : () => _confirm(context),
-                  child: const Text('Delete saved data'),
-                ),
+                if (!setup)
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: Hoard.butter),
+                    onPressed: access.busy ? null : () => _confirm(context),
+                    child: const Text('Delete saved data'),
+                  ),
               ],
             ),
           ),
@@ -208,8 +232,10 @@ class Locked extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete saved data?'),
-        content: const Text(
-          'This removes the encrypted copy and turns off biometric unlock. You can start a fresh demo.',
+        content: Text(
+          access.widget.onLock != null
+              ? 'This removes the encrypted reading from this phone. You will need to set up biometrics and sign in again.'
+              : 'This removes the encrypted copy and turns off biometric unlock. You can start a fresh demo.',
         ),
         actions: [
           TextButton(

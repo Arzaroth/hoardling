@@ -29,7 +29,7 @@ class _AccountPageState extends State<AccountPage>
       listenable: account,
       builder: (context, _) => RefreshIndicator(
         notificationPredicate: (notification) =>
-            !(account.problem?.needsConnection ?? false) &&
+            !account.needsSignIn &&
             defaultScrollNotificationPredicate(notification),
         onRefresh: account.refresh,
         child: CustomScrollView(
@@ -85,22 +85,23 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                height: MediaQuery.textScalerOf(context).scale(60),
-                child: reading == null
-                    ? null
-                    : FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          money(
-                            reading.balanceMinor,
-                            reading.currency,
-                            reading.minorDigits,
+              if (!account.personal || reading != null)
+                SizedBox(
+                  height: MediaQuery.textScalerOf(context).scale(60),
+                  child: reading == null
+                      ? null
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            money(
+                              reading.balanceMinor,
+                              reading.currency,
+                              reading.minorDigits,
+                            ),
+                            style: text.displayLarge,
                           ),
-                          style: text.displayLarge,
                         ),
-                      ),
-              ),
+                ),
               const SizedBox(height: 8),
               Semantics(
                 liveRegion: true,
@@ -113,12 +114,21 @@ class _Header extends StatelessWidget {
                   ),
                 ),
               ),
+              if (account.personal && reading != null)
+                Text(
+                  reading.cardsAndAtmsOnly
+                      ? 'Cards and cash only · activity may be pending'
+                      : 'Activity may include pending payments',
+                  style: text.bodyMedium?.copyWith(
+                    color: Hoard.of(context).mist,
+                  ),
+                ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   onPressed: account.busy
                       ? null
-                      : (problem?.needsConnection ?? false)
+                      : account.needsSignIn
                       ? account.connect
                       : account.refresh,
                   style: TextButton.styleFrom(
@@ -130,8 +140,10 @@ class _Header extends StatelessWidget {
                   child: Text(
                     account.busy
                         ? 'Refreshing'
-                        : (problem?.needsConnection ?? false)
-                        ? 'Sign in again'
+                        : account.needsSignIn
+                        ? account.personal
+                              ? 'Sign in to Fortuneo'
+                              : 'Sign in again'
                         : 'Refresh',
                   ),
                 ),
@@ -151,8 +163,16 @@ class _Header extends StatelessWidget {
   }
 
   String _status(Reading? reading, Problem? problem) {
-    if (reading == null) return problem?.message ?? 'Reading your account';
+    if (reading == null) {
+      return problem?.message ??
+          (account.personal && !account.busy
+              ? 'Read your current balance and recent activity. Fortuneo may ask for a sign-in SMS.'
+              : 'Reading your account');
+    }
     final time = readAt(reading.receivedAt, DateTime.now());
+    if (account.personal && account.restored) {
+      return "${problem == null ? '' : '${problem.message} '}Previous sign-in · $time";
+    }
     if (account.restored) {
       return "${problem == null ? '' : '${problem.message} '}Saved copy from $time";
     }

@@ -1,0 +1,249 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hoardling/main.dart';
+import 'package:hoardling/src/engine.dart';
+
+import 'app_test.dart' show FakeEngine, reading;
+
+class _Client implements LiveClient {
+  final events = <Object>[];
+  final closed = <int>[];
+  final answers = <String>[];
+  final requests = <bool>[];
+  int starts = 0;
+  bool timedOut = false;
+
+  @override
+  int open() => ++starts;
+
+  @override
+  void close(int handle) => closed.add(handle);
+
+  @override
+  bool answer(int handle, String value) {
+    answers.add(value);
+    return !timedOut;
+  }
+
+  @override
+  Future<Object?> next(int handle, bool refresh) async {
+    requests.add(refresh);
+    return events.removeAt(0);
+  }
+}
+
+Object result(int balance, {bool limited = false}) =>
+    jsonDecode(
+          jsonEncode({
+            'reading': reading(balance: balance, cardsOnly: limited),
+          }),
+        )
+        as Object;
+
+Object error(String kind) => {
+  'error': <String, Object?>{'kind': kind, 'message': 'Synthetic failure.'},
+};
+
+void main() {
+  const channel = MethodChannel('hoardling/snapshots');
+  late _Client client;
+  Uint8List? stored;
+  bool enrolled = true;
+
+  setUp(() {
+    client = _Client();
+    stored = null;
+    enrolled = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'requiresUnlock':
+              return stored != null;
+            case 'enable':
+            case 'save':
+              if (!enrolled) throw PlatformException(code: 'not_enrolled');
+              stored = call.arguments as Uint8List;
+            case 'unlock':
+              return stored;
+            case 'erase':
+              stored = null;
+          }
+          return null;
+        });
+  });
+
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> open(WidgetTester tester) async {
+    await tester.pumpWidget(
+      HoardlingApp(
+        engine: FakeEngine(),
+        storage: channel,
+        personal: FortuneoReader(client),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Demo data'), findsNothing);
+    expect(find.text('Sign in to Fortuneo'), findsNothing);
+    await tap(
+      tester,
+      stored == null ? 'Protect with biometrics' : 'Unlock with biometrics',
+    );
+    expect(find.text('Sign in to Fortuneo'), findsOneWidget);
+  }
+
+  Future<void> action(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
+  }
+
+  Future<void> leave(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('enrollment is required before sign-in', (tester) async {
+    enrolled = false;
+    await tester.pumpWidget(
+      HoardlingApp(
+        engine: FakeEngine(),
+        storage: channel,
+        personal: FortuneoReader(client),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'Protect with biometrics');
+    expect(find.textContaining('Android Settings'), findsOneWidget);
+    expect(find.text('Sign in to Fortuneo'), findsNothing);
+    expect(client.starts, 0);
+    expect(stored, isNull);
+  });
+
+  testWidgets(
+    'explicit password and SMS, refresh, expiry, cancellation and offline restart',
+    (tester) async {
+      await open(tester);
+      expect(client.starts, 0);
+      expect(utf8.decode(stored!), '{}');
+      client.events.addAll([
+        for (final prompt in Prompt.values) {'prompt': prompt.name},
+        'done',
+        result(123456, limited: true),
+        error('unavailable'),
+        result(999),
+        error('sign_in_required'),
+        {'prompt': 'confirm'},
+      ]);
+      await action(tester, 'Sign in to Fortuneo');
+      expect(find.text('Fortuneo · Customer ID'), findsOneWidget);
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field).obscureText, isTrue);
+      await tester.enterText(field, 'synthetic-id');
+      await action(tester, 'Continue');
+      expect(find.text('Fortuneo · Password'), findsOneWidget);
+      await tester.enterText(field, 'test-input-é');
+      await action(tester, 'Sign in');
+      expect(client.answers, ['synthetic-id', 'test-input-é']);
+      expect(field, findsNothing);
+      await action(tester, 'Request one SMS');
+      expect(find.textContaining('recipient'), findsOneWidget);
+      await tester.enterText(field, '1x2');
+      await tap(tester, 'Verify sign-in');
+      expect(client.answers, ['synthetic-id', 'test-input-é', 'yes', '12']);
+      expect(client.requests, [false, false, false, false, false, true]);
+      expect(find.textContaining('Cards and cash only'), findsOneWidget);
+      final saved = utf8.decode(stored!);
+      expect(saved, isNot(contains('synthetic-id')));
+      expect(saved, isNot(contains('test-input')));
+      expect(find.text('€1,234.56'), findsOneWidget);
+      await tap(tester, 'Refresh');
+      expect(client.closed, isEmpty);
+      expect(find.textContaining('Synthetic failure'), findsOneWidget);
+      expect(utf8.decode(stored!), saved);
+      await tap(tester, 'Refresh');
+      expect(find.text('€9.99'), findsOneWidget);
+      await tap(tester, 'Refresh');
+      expect(client.closed, [1]);
+      expect(client.starts, 1);
+      await action(tester, 'Sign in to Fortuneo');
+      await tap(tester, 'Cancel');
+      expect(client.closed, [1, 2]);
+      expect(client.answers, hasLength(4));
+      expect(find.textContaining('Previous sign-in'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      expect(client.starts, 2);
+      expect(find.text('€9.99'), findsOneWidget);
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, 400),
+      );
+      await tester.pumpAndSettle();
+      expect(client.starts, 2);
+      await tap(tester, 'Lock');
+      await tap(tester, 'Delete saved data');
+      await tap(tester, 'Delete');
+      expect(stored, isNull);
+      expect(find.text('Protect with biometrics'), findsOneWidget);
+    },
+  );
+
+  testWidgets('background cancels a prompt and discards a late reading', (
+    tester,
+  ) async {
+    await open(tester);
+    final late = Completer<Object>();
+    client.events.addAll([
+      {'prompt': 'password'},
+      'done',
+      late.future,
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    await tester.enterText(find.byType(TextField), 'invented');
+    await leave(tester);
+    expect(client.closed, [1]);
+    expect(client.answers, isEmpty);
+    expect(find.byType(TextField), findsNothing);
+    await tap(tester, 'Unlock with biometrics');
+    await action(tester, 'Sign in to Fortuneo');
+    await leave(tester);
+    expect(client.closed, [1, 2]);
+    late.complete(result(100));
+    await tap(tester, 'Unlock with biometrics');
+    expect(utf8.decode(stored!), '{}');
+    expect(find.text('€1.00'), findsNothing);
+  });
+
+  testWidgets('expired prompt does not resubmit', (tester) async {
+    await open(tester);
+    client.events.add({'prompt': 'password'});
+    client.timedOut = true;
+    await action(tester, 'Sign in to Fortuneo');
+    await tester.enterText(find.byType(TextField), 'invented');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Sign-in timed out.'), findsOneWidget);
+    expect(client.closed, [1]);
+  });
+
+  test(
+    'the native boundary rejects stale handles without starting a session',
+    () async {
+      const native = LiveClient();
+      expect(native.answer(0, 'invented-é'), isFalse);
+      expect(await native.next(0, false), contains('error'));
+      native.close(0);
+    },
+  );
+}

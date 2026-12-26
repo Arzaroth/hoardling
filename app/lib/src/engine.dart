@@ -21,11 +21,14 @@ enum DemoOutcome {
   final String wire;
 }
 
-abstract interface class Engine {
-  Future<List<AccountChoice>> accounts();
+abstract interface class Reader {
   Future<void> connect(String id);
   Future<Reading> refresh(String id);
   Future<void> disconnect(String id);
+}
+
+abstract interface class Engine implements Reader {
+  Future<List<AccountChoice>> accounts();
   Future<void> setNextDemoRefresh(DemoOutcome outcome);
 }
 
@@ -81,4 +84,111 @@ String _exchange(String request) {
   } finally {
     malloc.free(input);
   }
+}
+
+@Native<Uint64 Function()>(symbol: 'hoardling_open')
+external int _open();
+
+@Native<Void Function(Uint64)>(symbol: 'hoardling_close')
+external void _close(int handle);
+
+@Native<Pointer<Utf8> Function(Uint64, Bool)>(symbol: 'hoardling_next')
+external Pointer<Utf8> _next(int handle, bool refresh);
+
+@Native<Bool Function(Uint64, Pointer<Uint8>, Size)>(symbol: 'hoardling_answer')
+external bool _answer(int handle, Pointer<Uint8> input, int length);
+
+class LiveClient {
+  const LiveClient();
+
+  int open() => _open();
+  void close(int handle) => _close(handle);
+
+  bool answer(int handle, String value) {
+    final bytes = utf8.encode(value);
+    final input = malloc<Uint8>(bytes.length);
+    final buffer = input.asTypedList(bytes.length);
+    try {
+      buffer.setAll(0, bytes);
+      return _answer(handle, input, bytes.length);
+    } finally {
+      bytes.fillRange(0, bytes.length, 0);
+      buffer.fillRange(0, buffer.length, 0);
+      malloc.free(input);
+    }
+  }
+
+  Future<Object?> next(int handle, bool refresh) => Isolate.run(() {
+    final reply = _next(handle, refresh);
+    try {
+      return jsonDecode(reply.toDartString());
+    } finally {
+      _free(reply);
+    }
+  });
+}
+
+enum Prompt { customer, password, confirm, code }
+
+class FortuneoReader implements Reader {
+  FortuneoReader(this.client);
+  final LiveClient client;
+  Future<String?> Function(Prompt)? ask;
+  int? _handle;
+
+  void close() {
+    if (_handle case final handle?) client.close(handle);
+    _handle = null;
+  }
+
+  static const _cancelled = Problem(ProblemKind.stopped, 'Sign-in cancelled.');
+
+  Future<Object?> _receive(int handle, bool refresh) async {
+    final event = await client.next(handle, refresh);
+    if (_handle != handle) throw _cancelled;
+    if (event case {'error': final Map<String, Object?> error}) {
+      throw Problem.fromJson(error);
+    }
+    return event;
+  }
+
+  @override
+  Future<void> connect(String id) async {
+    close();
+    final handle = _handle = client.open();
+    try {
+      while (true) {
+        final event = await _receive(handle, false);
+        if (event == 'done') return;
+        final name = (event as Map<String, Object?>)['prompt'] as String;
+        final value = await ask!(Prompt.values.byName(name));
+        if (_handle != handle || value == null || value.isEmpty) {
+          throw _cancelled;
+        }
+        if (!client.answer(handle, value)) {
+          throw const Problem(ProblemKind.stopped, 'Sign-in timed out.');
+        }
+      }
+    } catch (_) {
+      if (_handle == handle) close();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Reading> refresh(String id) async {
+    final handle = _handle!;
+    try {
+      final event = await _receive(handle, true) as Map<String, Object?>;
+      return Reading.fromJson(event['reading']! as Map<String, Object?>);
+    } catch (error) {
+      if (_handle == handle && !(error is Problem && !error.needsConnection)) {
+        close();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> disconnect(String id) async => close();
 }

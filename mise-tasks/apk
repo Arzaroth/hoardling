@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd app
-exec flutter build apk --release --target-platform "${TARGET:-android-arm64}" "$@"
+exec flutter build apk --release --flavor "${FLAVOR:-demo}" --target-platform "${TARGET:-android-arm64}" "$@"

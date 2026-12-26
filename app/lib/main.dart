@@ -7,30 +7,40 @@ import 'src/protection.dart';
 import 'src/theme.dart';
 
 void main() => runApp(
-  const HoardlingApp(
-    engine: NativeEngine(),
-    storage: MethodChannel('hoardling/snapshots'),
+  HoardlingApp(
+    engine: const NativeEngine(),
+    personal: appFlavor == 'personal'
+        ? FortuneoReader(const LiveClient())
+        : null,
+    storage: const MethodChannel('hoardling/snapshots'),
   ),
 );
 
 class HoardlingApp extends StatelessWidget {
-  const HoardlingApp({required this.engine, this.storage, super.key});
+  const HoardlingApp({
+    required this.engine,
+    this.storage,
+    this.personal,
+    super.key,
+  });
 
   final Engine engine;
+  final FortuneoReader? personal;
   final MethodChannel? storage;
 
   @override
   Widget build(BuildContext context) => Protection(
     storage: storage,
+    onLock: personal?.close,
     builder: (context, access) => MaterialApp(
       key: ValueKey(access.locked),
       title: 'Hoardling',
       debugShowCheckedModeBanner: false,
       theme: light,
       darkTheme: dark,
-      home: access.locked
+      home: access.locked || (personal != null && !access.enabled)
           ? Locked(access: access)
-          : Home(engine: engine, access: access),
+          : Home(engine: engine, access: access, personal: personal),
     ),
   );
 }

@@ -22,6 +22,19 @@ android {
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "access"
+    productFlavors {
+        create("demo") {
+            dimension = "access"
+            manifestPlaceholders["appLabel"] = "Hoardling"
+        }
+        create("personal") {
+            dimension = "access"
+            applicationIdSuffix = ".personal"
+            manifestPlaceholders["appLabel"] = "Hoardling Private"
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")

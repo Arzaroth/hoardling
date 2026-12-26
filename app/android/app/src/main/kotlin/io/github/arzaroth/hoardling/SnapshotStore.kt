@@ -1,6 +1,7 @@
 package io.github.arzaroth.hoardling
 
 import android.app.Activity
+import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
@@ -62,7 +63,15 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
                     val initial = call.arguments as ByteArray?
                     check((call.method == "enable") == (initial != null))
                     check(requiresUnlock() == (initial == null))
-                    authenticate(initial, result)
+                    if (initial != null && Build.VERSION.SDK_INT >= 30 &&
+                        activity.getSystemService(BiometricManager::class.java)
+                            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                    ) {
+                        result.error("not_enrolled", null, null)
+                    } else {
+                        authenticate(initial, result)
+                    }
                 }
                 else -> result.notImplemented()
             }

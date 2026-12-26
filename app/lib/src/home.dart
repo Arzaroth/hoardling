@@ -6,12 +6,19 @@ import 'account_page.dart';
 import 'engine.dart';
 import 'model.dart';
 import 'protection.dart';
+import 'sign_in.dart';
 import 'theme.dart';
 
 class Home extends StatefulWidget {
-  const Home({required this.engine, required this.access, super.key});
+  const Home({
+    required this.engine,
+    required this.access,
+    this.personal,
+    super.key,
+  });
 
   final Engine engine;
+  final FortuneoReader? personal;
   final Access access;
 
   @override
@@ -27,7 +34,21 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final reader = widget.personal;
+    if (reader == null) {
+      _load();
+    } else {
+      reader.ask = (prompt) => askFortuneo(context, prompt);
+      const choice = AccountChoice(id: 'fortuneo', name: 'Fortuneo');
+      _accounts = [
+        Account(
+          reader,
+          choice,
+          reading: widget.access.saved(choice.id),
+          onRead: widget.access.record,
+        ),
+      ];
+    }
   }
 
   Future<void> _load() async {
@@ -58,6 +79,7 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    widget.personal?.ask = null;
     _pages.dispose();
     for (final account in _accounts) {
       account.dispose();
@@ -94,16 +116,27 @@ class _HomeState extends State<Home> {
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Wrap(
-                    children: [
-                      for (final (index, account) in _accounts.indexed)
-                        _Tab(
-                          name: account.choice.name,
-                          selected: index == _current,
-                          onPressed: () => _show(index),
-                        ),
-                    ],
-                  ),
+                  if (widget.personal != null)
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'Fortuneo · Read only',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleMedium?.copyWith(color: Hoard.butter),
+                      ),
+                    )
+                  else
+                    Wrap(
+                      children: [
+                        for (final (index, account) in _accounts.indexed)
+                          _Tab(
+                            name: account.choice.name,
+                            selected: index == _current,
+                            onPressed: () => _show(index),
+                          ),
+                      ],
+                    ),
                   if (widget.access.enabled)
                     TextButton(
                       onPressed: widget.access.lock,
@@ -112,11 +145,12 @@ class _HomeState extends State<Home> {
                       ),
                       child: const Text('Lock'),
                     ),
-                  TextButton(
-                    onPressed: widget.access.busy ? null : _openDemo,
-                    style: TextButton.styleFrom(foregroundColor: Hoard.gold),
-                    child: const Text('Demo data'),
-                  ),
+                  if (widget.personal == null)
+                    TextButton(
+                      onPressed: widget.access.busy ? null : _openDemo,
+                      style: TextButton.styleFrom(foregroundColor: Hoard.gold),
+                      child: const Text('Demo data'),
+                    ),
                 ],
               ),
             ),
