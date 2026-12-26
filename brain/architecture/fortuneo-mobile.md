@@ -84,6 +84,55 @@ many associated devices. It warns that three incorrect security codes
 can block account access (`enrollment_failed_wrong_pass_title`).
 No enrollment, code submission or device removal was attempted.
 
+## When the app asks for enrollment again
+
+The normal sign-in path in build 28742 distinguishes a phone with no
+bank registration from a registered phone missing its local credential.
+**The second case can change bank state.** The app requests revocation
+of a device credential as part of recovery. No live request was made.
+The APK alone cannot tell us whether Fortuneo would match an independent
+installation to an existing registration, or which device would be affected.
+
+The app checks the strong security flag in the customer's access information
+before looking up enrollment. A failed lookup and a successful response
+without that flag have different outcomes.
+
+| Observed input | Result in the official Android app |
+| --- | --- |
+| Access information fails, or the enrollment lookup reports an error | The coordinator marks the user disconnected. |
+| Strong security is absent or false on a successful response | The app takes a separate path without the usual device lookup. Biometric sign-in can fall back to a password here. |
+| Bank reports no enrollment | Start enrollment. This branch makes no revocation request. |
+| Bank reports enrollment, local credential absent | Request revocation and select the start of enrollment. The app does not wait for confirmation of revocation in this callback. |
+| Bank reports enrollment, local credential present | Finish the enrollment check. The coordinator can still check for account migration before continuing. |
+| Customer cancels enrollment | Emit a cancellation state and then mark the user disconnected. |
+
+On the normal start path, password sign-in obtains the next enrollment
+step. The UI distinguishes email from SMS confirmation. Biometric sign-in
+instead reports that a dialog is needed. The coordinator checks the sign-in
+method again and returns a password requirement for the biometric case.
+An incoming enrollment link has a separate route back to the enrollment
+screen after session setup. The presence of that route says nothing about
+whether an independent app can initiate a session.
+
+### Offline verification
+
+The analysis matched enum assignments to the actual DEX switch targets
+in the [verified APK](#package-evidence). These build-specific names
+identify the observations for rechecking after an update.
+
+- `ve8.invokeSuspend` checks `InfosAccessResponse.getStrongSecurity`.
+  The Arkéa status callback reads `isEnrolled`. The app maps the three
+  results through `ue8` and `re8.a`. Only the missing-credential branch
+  invokes `DeviceService.revokeSeed`, which dispatches a network request.
+- `us6` and `eg.invokeSuspend` map the enrollment and authentication
+  states to the UI flow. `ez0` and `yy0.emit` consume its results.
+  `rz0.G` and `rz0.K` read the same sign-in mode flag. The latter can
+  raise `PasswordRequiredException` before the enrollment screen opens.
+- Static checks read the switch tables from the APK and compared them
+  with the Android SDK disassembly. They cover control flow only. No
+  bank code was executed. Hoardling's [web provider](connectors.md)
+  has no device enrollment or revocation action.
+
 ## Can another Android app use the enrollment?
 
 **Shared enrollment is disabled in this build.** The Arkéa library
@@ -165,6 +214,17 @@ biometric check. It does not show a month-long active session. Android's
 can restrict a key to one app. The same phone and fingerprint do not give
 Hoardling access to another app's private keys. The exact binding and
 protection of Fortuneo's retained authorization are unverified.
+
+### Password frequency
+
+The inspected login paths contain password requirements for missing
+saved authorization, certain unsuccessful authorization responses and
+renewed enrollment. Any of these can interrupt access independently of
+how old a token is. The day calculation in the same login coordinator
+feeds a customer profile dialog. The SDK also compares users' last
+connection dates. Neither observation establishes a biometric password
+interval. No fixed 30-day rule was identified in the inspected paths.
+Server policy and other code paths remain unknown.
 
 ## Assessment for Hoardling
 
