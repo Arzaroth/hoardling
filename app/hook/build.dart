@@ -49,14 +49,18 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     throw BuildError(message: 'The Rust bridge did not build for $triple.');
   }
 
+  const name = 'libhoardling_bridge.so';
+  final library = target.resolve(
+    "$triple/${release ? 'release' : 'debug'}/$name",
+  );
+  final bundled = input.outputDirectory.resolve(name);
+  await File.fromUri(library).copy(bundled.toFilePath());
   output.assets.code.add(
     CodeAsset(
       package: input.packageName,
       name: 'src/engine.dart',
       linkMode: DynamicLoadingBundled(),
-      file: target.resolve(
-        '$triple/${release ? 'release' : 'debug'}/libhoardling_bridge.so',
-      ),
+      file: bundled,
     ),
   );
   for (final folder in ['src/', 'bridge/src/']) {
