@@ -127,6 +127,14 @@ void main() {
     expect(engine.connected, ['a', 'b']);
     expect(find.text('€1,234.56'), findsOneWidget);
 
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
+    expect(engine.connected, ['a', 'b']);
+    expect(find.text('Sign in again'), findsOneWidget);
+
     engine.replies.add(reading(balance: 100));
     await tester.tap(find.text('Sign in again'));
     await tester.pumpAndSettle();
