@@ -28,9 +28,10 @@ class _AccountPageState extends State<AccountPage>
     return ListenableBuilder(
       listenable: account,
       builder: (context, _) => RefreshIndicator(
-        onRefresh: (account.problem?.needsConnection ?? false)
-            ? account.connect
-            : account.refresh,
+        notificationPredicate: (notification) =>
+            !(account.problem?.needsConnection ?? false) &&
+            defaultScrollNotificationPredicate(notification),
+        onRefresh: account.refresh,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -152,6 +153,9 @@ class _Header extends StatelessWidget {
   String _status(Reading? reading, Problem? problem) {
     if (reading == null) return problem?.message ?? 'Reading your account';
     final time = readAt(reading.receivedAt, DateTime.now());
+    if (account.restored) {
+      return "${problem == null ? '' : '${problem.message} '}Saved copy from $time";
+    }
     return problem == null
         ? 'Read $time'
         : '${problem.message} This is what we read $time.';

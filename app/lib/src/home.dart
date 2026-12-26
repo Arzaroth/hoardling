@@ -5,12 +5,14 @@ import 'account.dart';
 import 'account_page.dart';
 import 'engine.dart';
 import 'model.dart';
+import 'protection.dart';
 import 'theme.dart';
 
 class Home extends StatefulWidget {
-  const Home({required this.engine, super.key});
+  const Home({required this.engine, required this.access, super.key});
 
   final Engine engine;
+  final Access access;
 
   @override
   State<Home> createState() => _HomeState();
@@ -36,9 +38,19 @@ class _HomeState extends State<Home> {
         _problem = null;
         _accounts = [
           for (final choice in choices)
-            Account(widget.engine, choice)..connect(),
+            Account(
+              widget.engine,
+              choice,
+              reading: widget.access.saved(choice.id),
+              onRead: widget.access.record,
+            ),
         ];
       });
+      if (!widget.access.enabled) {
+        for (final account in _accounts) {
+          account.connect();
+        }
+      }
     } on Problem catch (problem) {
       if (mounted) setState(() => _problem = problem);
     }
@@ -92,14 +104,27 @@ class _HomeState extends State<Home> {
                         ),
                     ],
                   ),
+                  if (widget.access.enabled)
+                    TextButton(
+                      onPressed: widget.access.lock,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Hoard.butter,
+                      ),
+                      child: const Text('Lock'),
+                    ),
                   TextButton(
-                    onPressed: _openDemo,
+                    onPressed: widget.access.busy ? null : _openDemo,
                     style: TextButton.styleFrom(foregroundColor: Hoard.gold),
                     child: const Text('Demo data'),
                   ),
                 ],
               ),
             ),
+            if (widget.access.error case final message?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(message, style: const TextStyle(color: Hoard.gold)),
+              ),
             Expanded(
               child: _problem == null
                   ? PageView(
@@ -128,7 +153,15 @@ class _HomeState extends State<Home> {
     final outcome = await showModalBottomSheet<DemoOutcome>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => const _DemoSheet(),
+      builder: (context) => _DemoSheet(
+        enable:
+            !widget.access.available ||
+                widget.access.enabled ||
+                _accounts.isEmpty ||
+                _accounts.any((a) => a.reading == null)
+            ? null
+            : widget.access.enable,
+      ),
     );
     if (outcome == null || !mounted) return;
     await widget.engine.setNextDemoRefresh(outcome);
@@ -164,7 +197,8 @@ class _Tab extends StatelessWidget {
 }
 
 class _DemoSheet extends StatelessWidget {
-  const _DemoSheet();
+  const _DemoSheet({required this.enable});
+  final VoidCallback? enable;
 
   @override
   Widget build(BuildContext context) {
@@ -184,12 +218,24 @@ class _DemoSheet extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     'These accounts are invented and the app never goes '
-                    'online. Refresh to see how it behaves:',
+                    'online. Choose what happens on the next refresh.',
                     style: text.bodyMedium,
                   ),
                 ],
               ),
             ),
+            if (enable != null)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text('Protect with biometrics', style: text.titleMedium),
+                subtitle: const Text(
+                  'Save balances and payments encrypted on this phone. Lock when you leave the app.',
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  enable!();
+                },
+              ),
             for (final (outcome, label) in const [
               (DemoOutcome.works, 'When the bank answers'),
               (DemoOutcome.unavailable, 'When the bank is down'),

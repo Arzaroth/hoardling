@@ -4,7 +4,11 @@ import 'engine.dart';
 import 'model.dart';
 
 class Account extends ChangeNotifier {
-  Account(this._engine, this.choice);
+  Account(this._engine, this.choice, {this.reading, this.onRead})
+    : restored = reading != null;
+
+  final void Function(String, Reading)? onRead;
+  bool restored;
 
   final Engine _engine;
   final AccountChoice choice;
@@ -15,14 +19,20 @@ class Account extends ChangeNotifier {
   bool _disposed = false;
 
   Future<void> connect() => _run(() async {
-    reading = null;
+    if (!restored) reading = null;
     await _engine.connect(choice.id);
-    reading = await _engine.refresh(choice.id);
+    if (!_disposed) await _read();
   });
 
-  Future<void> refresh() => _run(() async {
-    reading = await _engine.refresh(choice.id);
-  });
+  Future<void> refresh() => restored ? connect() : _run(_read);
+
+  Future<void> _read() async {
+    final update = await _engine.refresh(choice.id);
+    if (_disposed) return;
+    reading = update;
+    restored = false;
+    onRead?.call(choice.id, update);
+  }
 
   Future<void> _run(Future<void> Function() work) async {
     if (busy) return;

@@ -58,6 +58,15 @@ class Reading {
   final int balanceMinor;
   final bool cardsAndAtmsOnly;
   final List<Transaction> transactions;
+
+  Map<String, Object?> toJson() => {
+    'received_at_ms': receivedAt.millisecondsSinceEpoch,
+    'currency': currency,
+    'minor_digits': minorDigits,
+    'balance_minor': balanceMinor,
+    'history': cardsAndAtmsOnly ? 'cards_and_atms' : 'returned_activity',
+    'transactions': transactions,
+  };
 }
 
 class Transaction {
@@ -84,6 +93,15 @@ class Transaction {
   final DateTime? booked;
   final DateTime? accounted;
   final DateTime? valued;
+
+  Map<String, Object?> toJson() => {
+    'amount_minor': amountMinor,
+    'label': label,
+    'transaction': paid?.toIso8601String(),
+    'booking': booked?.toIso8601String(),
+    'accounting': accounted?.toIso8601String(),
+    'value': valued?.toIso8601String(),
+  };
 
   DateTime? get day => paid ?? booked ?? accounted ?? valued;
 }
