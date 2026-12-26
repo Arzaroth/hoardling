@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added optional biometric unlock for encrypted demo readings on Android.
+
 - Added an Android app with fictional accounts, day-grouped payments, light and dark themes and visible refresh failures.
 - Added a Rust account feed with explicit sign-in, prompt-free refresh and a timestamped in-memory cache.
 - Isolated Linux keyring support so the library also builds for Android ARM64.

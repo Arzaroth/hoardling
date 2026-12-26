@@ -20,13 +20,18 @@ describes the differences between the current interfaces and this probe.
 The [read engine](brain/architecture/read-engine.md) exposes a single
 account, balance and transactions. Sign-in is explicit. Refresh uses the
 active session without prompting. The last successful reading stays in
-memory until disconnect or drop. Durable storage is still pending.
+memory until disconnect or drop. The Android demo can save its own encrypted copy of fictional data.
 
 ## Android app
 
 The [Flutter app](brain/architecture/flutter-app.md) runs on that engine
 with invented accounts. It has no internet permission and never asks for
 bank details. Tap **Demo data** to see a bank outage or an expired session.
+
+Choose **Protect with biometrics** there to encrypt the last readings on
+this device. Tap **Lock** or leave the app, then unlock to see the saved
+copy and its original time. **Delete saved data** turns off protection and
+starts a fresh demo. This does not extend any bank session.
 
 Building needs the Android SDK, NDK 28.2 and `ANDROID_HOME`. After setup run
 

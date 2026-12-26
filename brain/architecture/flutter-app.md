@@ -34,22 +34,59 @@ ignores the offset.
 - The end of the list says whether the bank returned cards and cash only.
 - The dragon moves only during a refresh, and stays still with reduced motion.
 
+## Biometric access on Android
+
+From **Demo data**, choose **Protect with biometrics** once both accounts
+have loaded. Android asks for a strong biometric to enable storage. Tap
+**Lock** or leave the app to hide all pages and payment details. The next
+unlock restores the saved readings with their original times. It makes no
+refresh request. Only an explicit refresh starts a new demo connection.
+
+The Android Keystore key requires biometric authorization for each use.
+The system prompt authorizes wrapping or unwrapping a random 256-bit data
+key. While unlocked, that key lets each successful read replace the local
+copy without another prompt. Both operations use AES-GCM. The private
+no-backup file contains the wrapping nonce, wrapped key and tag, then a
+fresh nonce, encrypted readings and tag. Only the demo's stable IDs index
+the readings. No login details or sessions enter the file.
+
+Android cancels the prompt and clears the working key when the activity
+stops. Flutter drops account views and ignores late replies. Cancellation
+leaves the copy locked. If enrollment changes or the file fails authentication,
+**Delete saved data** removes the key and file after confirmation. The
+window blocks screenshots and recent-app previews. This does not guarantee
+erasure of managed memory.
+
 ## Building
 
 The build hook compiles `bridge/` with Cargo for Android ARM64, Android
 x86_64 and Linux x86_64, which the tests use. Other targets stop with an
-error. `mise run apk` builds for ARM64 phones. Set
+error. The hook copies the library to its own output directory so a cached
+Flutter build still has its input after Cargo artifacts are cleaned.
+`mise run apk` builds for ARM64 phones. Set
 `TARGET=android-x64` for an emulator. The release build uses the local
 debug key and is not for distribution.
 
+## Emulator checks
+
+On Android 16 x86_64, a simulated fingerprint enabled storage. A new
+payment appeared after refresh. A process restart showed the lock screen,
+a nonmatching fingerprint kept it locked, and a match restored that payment
+with the saved time. Leaving a payment sheet locked the app. Cancelling
+the system prompt kept the copy hidden. No real accounts were involved.
+
 ## Not there yet
 
-Real providers, prompts for credentials, protected storage, biometric unlock
-and iOS. Credentials must not cross the JSON interface as it stands.
+Real providers, prompts for credentials and iOS. Credentials must not cross
+the JSON interface as it stands. The [monthly login requirement](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
+applies to fresh reads. The offline demo cannot verify it.
 
 ## Sources
 
-[Bridge](../../bridge/src/lib.rs), [worker](../../bridge/src/worker.rs),
+[Android storage](../../app/android/app/src/main/kotlin/io/github/arzaroth/hoardling/SnapshotStore.kt),
+[lock state](../../app/lib/src/protection.dart),
+[protection tests](../../app/test/protection_test.dart),
+[bridge](../../bridge/src/lib.rs), [worker](../../bridge/src/worker.rs),
 [messages](../../bridge/src/wire.rs), [demo](../../bridge/src/demo.rs),
 [build hook](../../app/hook/build.dart), [Dart engine](../../app/lib/src/engine.dart),
 [account state](../../app/lib/src/account.dart), [bridge tests](../../bridge/tests/bridge.rs),

@@ -1,5 +1,5 @@
 {
-  "brain/architecture/flutter-app.md": ["bridge/src/*.rs", "app/lib/*.dart", "app/lib/src/*.dart", "app/hook/build.dart", "app/android/app/src/main/AndroidManifest.xml", "mise-tasks/apk"],
+  "brain/architecture/flutter-app.md": ["bridge/src/*.rs", "app/lib/*.dart", "app/lib/src/*.dart", "app/hook/build.dart", "app/android/app/src/main/AndroidManifest.xml", "app/android/app/src/main/kotlin/*.kt", "mise-tasks/apk"],
   "brain/architecture/read-engine.md": ["src/engine.rs", "src/provider.rs", "src/fortuneo/account.rs", "src/fortuneo/mod.rs", "tests/engine.rs"],
   "brain/architecture/providers.md": ["src/provider.rs", "src/provider_tests.rs", "src/main.rs", "src/lib.rs"],
   "brain/architecture/connectors.md": ["src/fortuneo/*.rs", "Cargo.toml", "mise-tasks/setup", "probe", "src/main.rs", "src/terminal.rs"],

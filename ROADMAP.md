@@ -24,7 +24,9 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [ ] Build the Rust library with the iPhone SDK.
 - [x] Connect a Flutter account screen to the engine with synthetic data.
 - [ ] Run the app on a physical Android phone.
-- [ ] Ask for sign-in details in the app without passing them through the JSON bridge.
+- [x] Protect synthetic Android readings with biometric unlock and lock on background.
+- [ ] Verify fresh reads with at most one manual password entry per month when biometrics are enabled. Track SMS challenges separately.
+- [ ] Test explicit password manager selection and cancellation without passing credentials through the JSON bridge.
 
 - [ ] Prove the direct read path on Android and iOS before choosing the permanent engine.
 - [ ] Test safe cancellation, expiry and device-local protection of any retained snapshot.

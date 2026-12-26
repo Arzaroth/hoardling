@@ -43,7 +43,7 @@ and dates across two reads and rejects empty history.
 - `Stopped` ends the reader on other failures, such as a transport error.
 
 In each case the last good reading keeps its timestamp. A new connection
-starts empty. No balance, transaction, password or SMS code goes to disk.
+starts empty. The engine writes no balance, transaction, password or SMS code to disk.
 
 The Fortuneo reader uses a new in-memory HTTP client. It checks a fixed
 five-minute limit before each read request. Either elapsed time or a
@@ -58,7 +58,7 @@ The Rust library built for `aarch64-linux-android` with NDK 28.2 and
 the API 28 Clang toolchain. The [Flutter app](flutter-app.md) runs it on an
 Android emulator with synthetic accounts. On the Linux host the iOS
 dependency build requires Apple's SDK tools. No physical phone has run it.
-Application storage and biometric unlock remain future work.
+The Android app can separately protect a copy of fictional readings on disk.
 
 ## Sources
 

@@ -68,8 +68,10 @@ describe registered or approved providers.
 The reviewed sources give no procedure for enrolling Hoardling as an
 independent biometric client. Keep web sign-in explicit. On expiry the
 [engine](read-engine.md) stops requests and lets the caller distinguish
-the last successful reading from a new bank read. No mobile enrollment or
-biometric authorization is implemented. Revisit this finding if Fortuneo
+the last successful reading from a new bank read. Hoardling implements no Fortuneo device enrollment or
+biometric authorization. Its [Android lock](flutter-app.md) protects
+only the local demo. The [monthly password limit](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
+remains unverified for fresh reads. Revisit this finding if Fortuneo
 documents an independent enrollment path.
 
 ## Unknowns
