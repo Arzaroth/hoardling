@@ -110,11 +110,34 @@ UI resources (`app2app_tpp_info` and `app2app_application_not_recognized_info`).
 This is a way to ask Fortuneo to authorize another provider. It gives
 no evidence of the provider receiving the phone's enrollment.
 
-**Independent enrollment remains unverified.** The Arkéa library can
-process a server-supplied list of allowed enrollment methods. Finding
-that code in the library does not establish which methods Fortuneo
-offers, or that Hoardling can register its own app identity. Neither
-of the two findings above settles that question.
+## Can Hoardling enroll under its own name?
+
+The Android flow starts with a customer who has already signed in.
+It associates a device with that customer. The missing step for
+Hoardling is how an independently built app can establish a mobile
+session that Fortuneo accepts for association.
+
+Static inspection of build 28742 on 2026-12-26 traced three inputs.
+
+| Input | Where it comes from | What it establishes |
+| --- | --- | --- |
+| Customer access | The enrollment screen calls `requestFullWebEnrollment`. Both overloads and `getEnrollmentState` check for a nonempty access code from `SecuritySession`. | Even the method with “Web” in its name expects existing access. There is no evidence that the probe's web session qualifies. |
+| SDK client ID | The value passed to `SecurityContext.setClientId` during Fortuneo's SDK initialization comes from `getCodeAcces` on the customer access record. | This field cannot serve as evidence of OAuth registration for an independent application. |
+| Application identity | The HTTP library receives an application name from an Android string resource. A separate SDK utility reads Android package information. | These are local inputs. They do not reveal which checks the bank performs or whether it accepts another package. |
+
+Arkéa's library can process a server-supplied list of allowed enrollment
+methods. The DEX call inventory showed no direct call to
+`getAllowedEnrollments`. Its presence alone cannot establish that the
+Fortuneo screen offers those choices.
+
+A separate check looked for [OAuth dynamic client registration](https://www.rfc-editor.org/rfc/rfc7591.html).
+None of the four DEX files, compiled resource table or bundled JSON,
+XML, text and properties assets contained the literal names
+`registration_endpoint`, `registration_client_uri` or `client_id_issued_at`.
+This limited check cannot exclude obfuscated code, downloaded configuration
+or registration outside the app. The [public developer catalogue](https://getarkea.com/fr/products/)
+describes provider products. The reviewed sources give no way to provision a
+personal Android client for this flow.
 
 ## What follows a biometric check
 
@@ -165,11 +188,18 @@ authentication. Arkéa describes this service for [approved aggregators](https:/
 The advertised sandbox gives no evidence that a personal app can obtain
 production access or enroll as a trusted phone.
 
-The open question for [Arkéa developer support](https://getarkea.com/fr/support/)
-is whether an individual can register a read-only Android client for
-their own Fortuneo account without an intermediary. A useful answer
-would identify a test environment, the available production registration
-path and the conditions for renewing access after a session expires.
+The question for [Arkéa developer support](https://getarkea.com/fr/support/)
+is specific to a personal app. The following draft has not been sent.
+
+> Je développe une application Android personnelle pour consulter uniquement
+> le solde et les opérations de mes propres comptes Fortuneo, sans serveur
+> ni agrégateur. Puis-je enregistrer cette application avec son propre nom
+> de paquet et son propre certificat de signature, puis associer mon
+> téléphone à mon compte depuis cette application ? Si oui, existe-t-il
+> une procédure de test avec des données fictives et une procédure de mise
+> en service pour un particulier ? Après expiration de la session, quelles
+> sont les conditions de renouvellement par biométrie et dans quels cas
+> faut-il ressaisir le mot de passe ?
 
 The reviewed sources give no procedure for enrolling Hoardling as an
 independent biometric client. Keep web sign-in explicit. On expiry the
