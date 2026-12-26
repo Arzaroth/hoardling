@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.arzaroth.hoardling"
+        applicationId = "dev.marcdown.hoardling"
         minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -25,12 +25,12 @@ android {
     flavorDimensions += "access"
     productFlavors {
         create("demo") {
+            applicationIdSuffix = ".demo"
             dimension = "access"
             manifestPlaceholders["appLabel"] = "Hoardling"
         }
         create("personal") {
             dimension = "access"
-            applicationIdSuffix = ".personal"
             manifestPlaceholders["appLabel"] = "Hoardling Private"
         }
     }
