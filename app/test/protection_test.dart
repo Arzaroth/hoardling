@@ -28,7 +28,7 @@ void main() {
           calls.add(call.method);
           if (fail == call.method) throw PlatformException(code: 'unavailable');
           switch (call.method) {
-            case 'exists':
+            case 'requiresUnlock':
               return saved != null;
             case 'enable':
             case 'save':

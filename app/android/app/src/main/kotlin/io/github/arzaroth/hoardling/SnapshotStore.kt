@@ -28,6 +28,7 @@ private const val HEADER = IV + KEY + TAG
 
 internal class SnapshotStore(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val file = AtomicFile(File(activity.noBackupFilesDir, ALIAS))
+    private val lockMarker = File(activity.noBackupFilesDir, "$ALIAS.enabled")
     private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private var secret: ByteArray? = null
     private var header: ByteArray? = null
@@ -38,7 +39,7 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "exists" -> result.success(exists())
+                "requiresUnlock" -> result.success(requiresUnlock())
                 "lock" -> {
                     lock()
                     result.success(null)
@@ -48,6 +49,7 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
                     store.deleteEntry(ALIAS)
                     file.delete()
                     check(!exists())
+                    check(!lockMarker.exists() || lockMarker.delete())
                     result.success(null)
                 }
                 "save" -> {
@@ -59,7 +61,7 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
                     check(visible && pending == null && secret == null)
                     val initial = call.arguments as ByteArray?
                     check((call.method == "enable") == (initial != null))
-                    check(exists() == (initial == null))
+                    check(requiresUnlock() == (initial == null))
                     authenticate(initial, result)
                 }
                 else -> result.notImplemented()
@@ -68,6 +70,13 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
             if (reply === result) finish()
             result.error("unavailable", null, null)
         }
+    }
+
+    private fun requiresUnlock(): Boolean {
+        if (lockMarker.exists()) return true
+        if (!exists()) return false
+        lockMarker.createNewFile()
+        return true
     }
 
     private fun exists() = try {
@@ -132,6 +141,7 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
                             secret = key
                             header = approved.iv + approved.doFinal(key)
                             write(checkNotNull(initial))
+                            lockMarker.createNewFile()
                             result.success(null)
                         } else {
                             header = saved.copyOf(HEADER)

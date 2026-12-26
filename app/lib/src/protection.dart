@@ -60,14 +60,14 @@ class Access extends State<Protection> with WidgetsBindingObserver {
       error = null;
     });
     widget.storage!.invokeMethod<void>('lock').ignore();
-    _check();
+    if (!enabled) _check();
   }
 
   Future<void> _check() => _run(() async {
-    final exists = await widget.storage!.invokeMethod<bool>('exists');
+    final required = await widget.storage!.invokeMethod<bool>('requiresUnlock');
     return () {
-      enabled = exists!;
-      locked = exists;
+      enabled = required!;
+      locked = required;
     };
   });
 
