@@ -53,11 +53,13 @@ void main() {
   late _Client client;
   Uint8List? stored;
   bool enrolled = true;
+  bool denyUnlock = false;
 
   setUp(() {
     client = _Client();
     stored = null;
     enrolled = true;
+    denyUnlock = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           switch (call.method) {
@@ -68,6 +70,7 @@ void main() {
               if (!enrolled) throw PlatformException(code: 'not_enrolled');
               stored = call.arguments as Uint8List;
             case 'unlock':
+              if (denyUnlock) throw PlatformException(code: 'cancelled');
               return stored;
             case 'erase':
               stored = null;
@@ -275,6 +278,129 @@ void main() {
       expect(utf8.decode(stored!), isNot(first));
     },
   );
+
+  testWidgets(
+    'Android autofill can deliver both fields while locked without submitting',
+    (tester) async {
+      await open(tester);
+      client.events.addAll([
+        {'prompt': 'customer'},
+        {'prompt': 'password'},
+        'done',
+        result(102),
+      ]);
+      await action(tester, 'Sign in to Fortuneo');
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
+      expect(fields.map((f) => f.autofillHints!.single), [
+        AutofillHints.username,
+        AutofillHints.password,
+      ]);
+      expect(fields.every((f) => f.obscureText), isTrue);
+      final ids = tester
+          .stateList<EditableTextState>(find.byType(EditableText))
+          .map((f) => f.autofillId)
+          .toList();
+      final config = tester.testTextInput.setClientArgs!['fields'] as List;
+      expect(config, hasLength(2));
+      await leave(tester);
+      expect(find.text('Sign in'), findsNothing);
+      expect(find.text('Fortuneo · Read only'), findsNothing);
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/textinput',
+        const JSONMethodCodec().encodeMethodCall(
+          MethodCall('TextInputClient.updateEditingStateWithTag', [
+            0,
+            {
+              ids.first: const TextEditingValue(text: 'test-id').toJSON(),
+              ids.last: const TextEditingValue(text: 'test-secret').toJSON(),
+            },
+          ]),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      expect(client.answers, isEmpty);
+      expect(utf8.decode(stored!), '{}');
+      await action(tester, 'Unlock with biometrics');
+      expect(fields.map((f) => f.controller!.text), ['test-id', 'test-secret']);
+      expect(client.answers, isEmpty);
+      await tap(tester, 'Sign in');
+      expect(client.answers, ['test-id', 'test-secret']);
+      expect(client.starts, 1);
+      expect(find.text('€1.02'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'declining biometrics hides the draft and the previous account until retry',
+    (tester) async {
+      await open(tester);
+      client.events.addAll([
+        'done',
+        result(777),
+        error('sign_in_required'),
+        {'prompt': 'customer'},
+      ]);
+      await tap(tester, 'Sign in to Fortuneo');
+      await tap(tester, 'Refresh');
+      await action(tester, 'Sign in to Fortuneo');
+      await tester.enterText(find.byType(TextField).last, 'test-entry');
+      await leave(tester);
+      denyUnlock = true;
+      await tap(tester, 'Unlock with biometrics');
+      expect(find.text('€7.77'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Cancel sign-in'), findsOneWidget);
+      expect(client.answers, isEmpty);
+      expect(client.closed, [1]);
+      expect(utf8.decode(stored!), isNot(contains('test-entry')));
+      denyUnlock = false;
+      await action(tester, 'Unlock with biometrics');
+      expect(
+        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+        'test-entry',
+      );
+      await tap(tester, 'Cancel');
+      expect(client.closed, [1, 2]);
+      expect(find.text('€7.77'), findsOneWidget);
+    },
+  );
+
+  testWidgets('paused sign-in expires without reopening or submitting', (
+    tester,
+  ) async {
+    await open(tester);
+    client.events.add({'prompt': 'customer'});
+    await action(tester, 'Sign in to Fortuneo');
+    await leave(tester);
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    expect(client.closed, [1]);
+    expect(client.answers, isEmpty);
+    expect(find.text('Cancel sign-in'), findsNothing);
+    await tap(tester, 'Unlock with biometrics');
+    expect(find.byType(TextField), findsNothing);
+    expect(client.starts, 1);
+  });
+
+  testWidgets('a different challenge cannot receive the password', (
+    tester,
+  ) async {
+    await open(tester);
+    client.events.addAll([
+      {'prompt': 'customer'},
+      {'prompt': 'code'},
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    await tester.enterText(find.byType(TextField).first, 'synthetic-id');
+    await tester.enterText(find.byType(TextField).last, 'invented');
+    await tap(tester, 'Sign in');
+    expect(client.answers, ['synthetic-id']);
+    expect(client.closed, [1]);
+    expect(find.text('Unexpected sign-in step.'), findsOneWidget);
+  });
 
   testWidgets('expired prompt does not resubmit', (tester) async {
     await open(tester);
