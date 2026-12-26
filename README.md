@@ -39,18 +39,27 @@ FLAVOR=personal mise run apk
 adb install -r app/build/app/outputs/flutter-apk/app-personal-release.apk
 ```
 
+The private package is `dev.marcdown.hoardling`. Android installs it
+alongside the previous prototype. Open the new installation from the
+installer and set up biometrics again. The old encrypted data stays in
+the old app. Password managers may need to associate the login with
+the new package.
+
 1. Open **Hoardling Private** and select **Protect with biometrics**.
    This sets up encrypted storage. No bank request has been made yet.
-2. Tap **Sign in to Fortuneo**. Check any SMS carefully before continuing.
-   Only request a code for your own sign-in. Read the notification in
-   place. Switching apps cancels the attempt. Stop on any unexpected
-   request or refusal. Never share credentials, codes or account data.
+2. Tap **Sign in to Fortuneo**. Fill the customer ID and password together
+   and tap **Sign in**. You can switch to a password manager or Messages
+   while a prompt is open. Unlock with biometrics on return to finish
+   the same prompt. Each prompt expires after five minutes. **Cancel
+   sign-in** discards it immediately. Only request a code for your own
+   sign-in. Stop on any unexpected request or refusal. Never share
+   credentials, codes or account data.
 3. Compare the balance and receipt time with the bank before relying on
    the result. Activity can include pending items. Some accounts only
    return card payments and cash withdrawals.
 4. Tap **Refresh** or pull down while connected. The reader stops making
    new requests five minutes after authorization, or sooner on refusal.
-   Leaving the app or tapping **Lock** ends the local connection.
+   Leaving the account screen or tapping **Lock** ends the local connection.
 5. Unlock offline to see the last successful reading and its original
    time. Sign in explicitly for fresh data. A successful new reading
    replaces the previous one in full. Use **Delete saved data** on the

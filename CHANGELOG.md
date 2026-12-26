@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Changed the private Android package to `dev.marcdown.hoardling` and the demo to `dev.marcdown.hoardling.demo`.
+- Grouped the Fortuneo login fields for autofill. Unlocking after a trip to a password manager or Messages now resumes a pending prompt.
+
 - Added Hoardling Private for Android with explicit Fortuneo sign-in, optional SMS verification and biometric access to the last reading. The offline demo remains a separate install.
 
 - Keep biometric protection enabled even if the saved demo readings disappear.

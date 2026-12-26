@@ -8,18 +8,18 @@
 
 **When** 2026-12-26
 
-**What** Install the private build as dev.marcdown.hoardling. Give the offline demo the .demo suffix. Treat them as fresh installations with separate data.
+**What** Install the private build as dev.marcdown.hoardling. Give the offline demo the .demo suffix. Treat them as fresh installations with separate data. Group both credential fields and require an explicit submission. During a prompt only, preserve the mounted form and waiting handle behind a biometric lock for up to five minutes from opening the prompt. Clear on cancellation, timeout or process loss. Discard the connection on manual lock and when leaving outside a prompt.
 
-**Why** Android and password managers distinguish installations by package. The private reader is the main app.
+**Why** Android and password managers distinguish installations by package. The private reader is the main app. Password managers can temporarily take the foreground and deliver values to the original Android input connection. Disposing that form loses the result.
 
-**Where** `app/android/app/build.gradle.kts`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt#SnapshotStore`
+**Where** `app/android/app/build.gradle.kts`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt#SnapshotStore`, `app/lib/main.dart#HoardlingApp`, `app/lib/src/home.dart#Home`, `app/lib/src/protection.dart#duringInput`, `app/lib/src/sign_in.dart#askFortuneo`, `app/lib/src/engine.dart#FortuneoReader`
 
-**Tests** Check both release manifests built with `mise-tasks/apk` for the expected package, launch activity and internet permission.
+**Tests** Check both release manifests built with `mise-tasks/apk` for the expected package, launch activity and internet permission. `app/test/personal_test.dart` covers synthetic platform autofill during lock, manual switching, SMS, cancelled unlock, expiry, prompt ordering and late responses.
 
 **Evidence** The maintainer reported that opening a password manager cancelled sign-in on the private build.
 
 **Revisit** Before distribution or changes to sign-in lifetime or device protection.
 
-**Alternatives** Keeping the private suffix would give the main app a different ID from the one requested.
+**Alternatives** Keeping the private suffix would give the main app a different ID from the one requested. A global grace period would expose the account after switching apps. Recreating fields would lose the autofill connection.
 
-**Consequences** Android cannot upgrade the former package in place. Enroll the new app separately.
+**Consequences** Android cannot upgrade the former package in place. Enroll the new app separately. A paused sign-in retains the masked draft and hidden navigator in memory. The phone clears its working key on stop and no draft enters the encrypted copy.

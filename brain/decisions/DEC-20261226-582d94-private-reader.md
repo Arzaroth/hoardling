@@ -8,7 +8,7 @@
 
 **When** 2026-12-26
 
-**What** Allow a private read-only experiment with one foreground Fortuneo connection. Keep the existing five-minute limit. Use a short-lived native input buffer for one answer at a time. Never include answers in JSON. Drop the local session on lock and check for cancellation before each further request. Disable live bridge transport outside Android. Install the personal flavor separately from the offline demo. Require biometrics before connecting. Keep one encrypted reading on this device, label restored data as coming from a previous sign-in and replace the entire reading only after success. Never combine histories or infer identity across sign-ins.
+**What** Allow a private read-only experiment with one foreground Fortuneo connection. Keep the existing five-minute limit. Use a short-lived native input buffer for one answer at a time. Never include answers in JSON. Drop the local session on lock except while waiting for input under the [sign-in resume rule](DEC-20261226-3c220b-sign-in-resume.md). Check for cancellation before each further request. Disable live bridge transport outside Android. Install the personal flavor separately from the offline demo. Require biometrics before connecting. Keep one encrypted reading on this device, label restored data as coming from a previous sign-in and replace the entire reading only after success. Never combine histories or infer identity across sign-ins.
 
 **Why** The maintainer wants actual current account reads on Android. The probe already handles the website's password and optional SMS sequence. A phone trial can exercise that path without claiming monthly renewal or mobile enrollment.
 

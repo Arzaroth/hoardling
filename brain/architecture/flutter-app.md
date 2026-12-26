@@ -2,15 +2,30 @@
 
 The default demo release shows fictional accounts without internet
 permission. A separate [personal build](../decisions/DEC-20261226-582d94-private-reader.md)
-uses the Fortuneo website reader. Its Android package name ends in
-`.personal`. It has its own files and Keystore namespace.
+uses the Fortuneo website reader. The private app uses `dev.marcdown.hoardling`
+and the demo uses `dev.marcdown.hoardling.demo`. Each has its own files
+and Keystore namespace. Neither inherits data from the earlier IDs.
 
 ## Personal build
 
 First use requires a strong biometric to protect an empty snapshot. The
 user must tap **Sign in to Fortuneo** to connect. Pulling down cannot start
-a sign-in. On lock, the reader drops its handle immediately and the app
-discards the navigator, including input sheets. Deletion returns to setup.
+a sign-in. A manual lock drops the reader handle and discards the navigator.
+Deletion returns to setup.
+
+The [password manager flow](../decisions/DEC-20261226-3c220b-sign-in-resume.md)
+groups the customer ID and password so Android can fill both in one
+operation. Tapping **Sign in** supplies the ID to Rust. Flutter passes
+the password only if the next prompt on that handle requests it.
+
+Backgrounding normally disconnects. While Rust is waiting for input, the
+app locks storage and hides the navigator but keeps the form mounted.
+This preserves the Android autofill connection even if the manager replies
+before the user unlocks. A successful biometric unlock reveals the form.
+It never submits an answer. The same rule allows checking an SMS.
+The draft stays in memory. Cancellation, process loss or five minutes
+from opening that prompt discards it. Returning cannot extend the deadline.
+After submission, leaving during a network operation still disconnects.
 
 The native worker drives the existing [website protocol](connectors.md).
 `hoardling_open` allocates a new handle. An isolate waits in `hoardling_next`
@@ -86,7 +101,7 @@ Personal mode uses a single `fortuneo` slot for the last reading on this
 installation. That slot makes no claim about account identity. No login details or sessions enter the file.
 
 Android cancels the prompt and clears the working key when the activity
-stops. Flutter drops account views and ignores late replies. Cancellation
+stops. Flutter hides all account views and ignores late bank replies. Cancellation
 leaves the copy locked. If enrollment changes or the file fails authentication,
 **Delete saved data** removes the key and file after confirmation. The
 window blocks screenshots and recent-app previews. This does not guarantee
