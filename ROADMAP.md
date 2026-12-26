@@ -23,7 +23,8 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [x] Build the Rust library for Android ARM64.
 - [ ] Build the Rust library with the iPhone SDK.
 - [x] Connect a Flutter account screen to the engine with synthetic data.
-- [ ] Run the app on a physical Android phone.
+- [x] Build a separate private Android reader for explicit Fortuneo sign-in and encrypted offline access.
+- [ ] Verify a live balance and history privately on a physical Android phone.
 - [x] Protect synthetic Android readings with biometric unlock and lock on background.
 - [ ] Verify fresh reads with at most one manual password entry per month when biometrics are enabled. Track SMS challenges separately.
 - [ ] Test explicit password manager selection and cancellation without passing credentials through the JSON bridge.

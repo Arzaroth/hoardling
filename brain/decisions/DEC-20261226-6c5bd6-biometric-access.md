@@ -18,7 +18,7 @@
 
 **Evidence** The maintainer specified the monthly limit on 2026-12-26. [Fortuneo's app](../architecture/fortuneo-mobile.md) can ask for more verification. [Android biometric authentication](https://developer.android.com/identity/sign-in/biometric-auth) supports authorizing individual cryptographic operations.
 
-**Revisit** Before admitting a live provider, test fresh reads across expired sessions for at least 31 days. Count manual password entries separately from biometric and SMS prompts. Include restarts, user cancellations and unavailable credentials. Never count a cache hit as a fresh read.
+**Revisit** The [private reader](DEC-20261226-582d94-private-reader.md) is a maintainer-approved exception for a separate experiment with explicit sign-in. Before admitting a live provider, test fresh reads across expired sessions for at least 31 days. Count manual password entries separately from biometric and SMS prompts. Include restarts, user cancellations and unavailable credentials. Never count a cache hit as a fresh read.
 
 **Alternatives** A longer local cookie timeout cannot compel the bank to accept it. Saving a reusable bank password inside Hoardling would require separate authorization and review. Prefer provider-supported renewal or an explicitly selected password manager.
 

@@ -1,9 +1,34 @@
 # Flutter app
 
-The Android app shows fictional accounts read through the Rust engine. It
-has no internet permission and cannot reach a bank.
+The default demo release shows fictional accounts without internet
+permission. A separate [personal build](../decisions/DEC-20261226-582d94-private-reader.md)
+uses the Fortuneo website reader. Its Android package name ends in
+`.personal`. It has its own files and Keystore namespace.
 
-## From tap to bank thread
+## Personal build
+
+First use requires a strong biometric to protect an empty snapshot. The
+user must tap **Sign in to Fortuneo** to connect. Pulling down cannot start
+a sign-in. On lock, the reader drops its handle immediately and the app
+discards the navigator, including input sheets. Deletion returns to setup.
+
+The native worker drives the existing [website protocol](connectors.md).
+`hoardling_open` allocates a new handle. An isolate waits in `hoardling_next`
+for a prompt, completion, reading or fixed error. A prompt accepts one
+answer through `hoardling_answer`. Flutter copies the UTF-8 bytes directly
+to native memory and clears both byte buffers after Rust takes a zeroizing
+copy. The JSON channel never carries answers. The UI masks input and
+cancels the autofill context on disposal. Managed strings, keyboard and
+system input handling remain outside the buffer wipe.
+
+A refresh cannot ask for input. A five-minute idle timeout releases a
+waiting worker. The bank reader separately enforces its original five-minute
+deadline from authorization. `hoardling_close` invalidates the handle.
+The provider checks it before each request. An in-flight request may
+finish, but its result cannot update the next visit. The live bridge
+blocks transport on non-Android hosts.
+
+## Demo operations
 
 `Account` in Dart holds what one page shows. `NativeEngine` sends a JSON
 request on a background isolate, so a slow bank never freezes the screen.
@@ -30,7 +55,9 @@ ignores the offset.
 - A failed refresh keeps the previous balance, payments and time, and says so.
 - `unavailable` offers another refresh. Any other error waits for the user
   to sign in again. The app never does that on its own.
-- Reconnecting clears the old reading, because references do not carry over.
+- Personal mode labels an existing snapshot **Previous sign-in** until a
+  successful read replaces it. The app never merges readings across sessions.
+  The demo clears a current reading on reconnect.
 - The end of the list says whether the bank returned cards and cash only.
 - The dragon moves only during a refresh, and stays still with reduced motion.
 
@@ -54,8 +81,9 @@ The system prompt authorizes wrapping or unwrapping a random 256-bit data
 key. While unlocked, that key lets each successful read replace the local
 copy without another prompt. Both operations use AES-GCM. The private
 no-backup file contains the wrapping nonce, wrapped key and tag, then a
-fresh nonce, encrypted readings and tag. Only the demo's stable IDs index
-the readings. No login details or sessions enter the file.
+fresh nonce, encrypted readings and tag. The demo indexes by its stable IDs.
+Personal mode uses a single `fortuneo` slot for the last reading on this
+installation. That slot makes no claim about account identity. No login details or sessions enter the file.
 
 Android cancels the prompt and clears the working key when the activity
 stops. Flutter drops account views and ignores late replies. Cancellation
@@ -70,26 +98,33 @@ The build hook compiles `bridge/` with Cargo for Android ARM64, Android
 x86_64 and Linux x86_64, which the tests use. Other targets stop with an
 error. The hook copies the library to its own output directory so a cached
 Flutter build still has its input after Cargo artifacts are cleaned.
-`mise run apk` builds for ARM64 phones. Set
+`mise run apk` builds the ARM64 demo. `FLAVOR=personal mise run apk`
+builds Hoardling Private with internet permission. Set
 `TARGET=android-x64` for an emulator. The release build uses the local
 debug key and is not for distribution.
 
 ## Emulator checks
 
-On Android 16 x86_64, a simulated fingerprint enabled storage. A new
+In the Android 16 x86_64 demo, a simulated fingerprint enabled storage. A new
 payment appeared after refresh. A process restart showed the lock screen,
 a nonmatching fingerprint kept it locked, and a match restored that payment
 with the saved time. Leaving a payment sheet locked the app. Cancelling
 the system prompt kept the copy hidden. No real accounts were involved.
 
-## Not there yet
-
-Real providers, prompts for credentials and iOS. Credentials must not cross
-the JSON interface as it stands. The [monthly login requirement](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
-applies to fresh reads. The offline demo cannot verify it.
+The personal APK ran on an x86_64 emulator without enrolled biometrics.
+It directed the user to Android Settings and kept sign-in inaccessible.
+Synthetic tests cover success, failure and cancellation. A live phone
+trial, iOS and the [monthly login requirement](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
+remain open.
 
 ## Sources
 
+[Build flavors](../../app/android/app/build.gradle.kts),
+[personal manifest](../../app/android/app/src/personal/AndroidManifest.xml),
+[private prompts](../../app/lib/src/sign_in.dart),
+[live worker](../../bridge/src/live.rs),
+[worker tests](../../bridge/src/live/tests.rs),
+[personal tests](../../app/test/personal_test.dart),
 [Android storage](../../app/android/app/src/main/kotlin/io/github/arzaroth/hoardling/SnapshotStore.kt),
 [lock state](../../app/lib/src/protection.dart),
 [protection tests](../../app/test/protection_test.dart),

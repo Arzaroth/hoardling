@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Hoardling Private for Android with explicit Fortuneo sign-in, optional SMS verification and biometric access to the last reading. The offline demo remains a separate install.
+
 - Keep biometric protection enabled even if the saved demo readings disappear.
 
 - Added optional biometric unlock for encrypted demo readings on Android.

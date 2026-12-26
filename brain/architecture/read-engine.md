@@ -58,7 +58,9 @@ The Rust library built for `aarch64-linux-android` with NDK 28.2 and
 the API 28 Clang toolchain. The [Flutter app](flutter-app.md) runs it on an
 Android emulator with synthetic accounts. On the Linux host the iOS
 dependency build requires Apple's SDK tools. No physical phone has run it.
-The Android app can separately protect a copy of fictional readings on disk.
+The private Android build can protect one complete reading on disk.
+Its foreground handle gates each outbound request, including sign-in.
+See [the app boundary](flutter-app.md) for cancellation and offline access.
 
 ## Sources
 

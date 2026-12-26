@@ -18,7 +18,7 @@
 
 **Evidence** The maintainer explicitly separated app access from bank authentication on 2026-12-26. The [monthly password requirement](DEC-20261226-6c5bd6-biometric-access.md) still applies.
 
-**Revisit** Before storing any real provider authorization, require protected token storage and ensure reset discards every retained authorization before the app can return to demo mode. No live token is present in the Android build.
+**Revisit** The [private reader](DEC-20261226-582d94-private-reader.md) ends its in-memory bank connection on every lock. Before storing any real provider authorization, require protected token storage and ensure reset discards every retained authorization before the app can return to demo mode. No live token is present in the demo.
 
 **Alternatives** Tying the lock to token expiry would leave a valid session accessible. Inferring enrollment only from a saved balance would silently unlock the app if that file disappeared.
 

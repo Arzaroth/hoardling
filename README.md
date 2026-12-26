@@ -2,7 +2,7 @@
 
 <img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
 
-A local, read-only Rust banking library, terminal probe and demo Android app. Fortuneo
+A local, read-only Rust banking library, terminal probe and Android prototype. Fortuneo
 is the first live [provider](brain/architecture/providers.md).
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
@@ -20,11 +20,48 @@ describes the differences between the current interfaces and this probe.
 The [read engine](brain/architecture/read-engine.md) exposes a single
 account, balance and transactions. Sign-in is explicit. Refresh uses the
 active session without prompting. The last successful reading stays in
-memory until disconnect or drop. The Android demo can save its own encrypted copy of fictional data.
+memory until disconnect or drop. Android can save an encrypted copy of the last successful reading.
 
-## Android app
+## Hoardling Private for Android
 
-The [Flutter app](brain/architecture/flutter-app.md) runs on that engine
+This separate [Flutter prototype](brain/architecture/flutter-app.md) reads
+one Fortuneo EUR current account. It uses the website sign-in flow. The
+Android path has synthetic tests and still needs a private phone trial.
+Keep the official app for approvals, payments and anything missing here.
+
+On a trusted ARM64 phone with a strong biometric enrolled, install the
+personal build only if your bank permits this use. The APK uses your
+local debug signing key. Keep it private. After [setup](#build-and-test),
+with the Android SDK, NDK 28.2 and `ANDROID_HOME` available, run
+
+```sh
+FLAVOR=personal mise run apk
+adb install -r app/build/app/outputs/flutter-apk/app-personal-release.apk
+```
+
+1. Open **Hoardling Private** and select **Protect with biometrics**.
+   This sets up encrypted storage. No bank request has been made yet.
+2. Tap **Sign in to Fortuneo**. Check any SMS carefully before continuing.
+   Only request a code for your own sign-in. Read the notification in
+   place. Switching apps cancels the attempt. Stop on any unexpected
+   request or refusal. Never share credentials, codes or account data.
+3. Compare the balance and receipt time with the bank before relying on
+   the result. Activity can include pending items. Some accounts only
+   return card payments and cash withdrawals.
+4. Tap **Refresh** or pull down while connected. The reader stops making
+   new requests five minutes after authorization, or sooner on refusal.
+   Leaving the app or tapping **Lock** ends the local connection.
+5. Unlock offline to see the last successful reading and its original
+   time. Sign in explicitly for fresh data. A successful new reading
+   replaces the previous one in full. Use **Delete saved data** on the
+   lock screen before changing users.
+
+Hoardling stores no customer ID, password, SMS code or session in its
+encrypted copy. Input still passes through Android, Flutter and Rust.
+
+## Offline Android demo
+
+The [demo](brain/architecture/flutter-app.md) runs on that engine
 with invented accounts. It has no internet permission and never asks for
 bank details. Tap **Demo data** to see a bank outage or an expired session.
 
@@ -38,7 +75,7 @@ Building needs the Android SDK, NDK 28.2 and `ANDROID_HOME`. After setup run
 
 ```sh
 mise run apk
-adb install -r app/build/app/outputs/flutter-apk/app-release.apk
+adb install -r app/build/app/outputs/flutter-apk/app-demo-release.apk
 ```
 
 For an x86_64 emulator use `TARGET=android-x64 mise run apk`.

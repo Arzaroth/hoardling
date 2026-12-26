@@ -18,7 +18,7 @@
 
 **Evidence** The release APK ran on an Android 16 x86_64 emulator, where every demo state was exercised. Its manifest has no internet permission. No physical phone or iPhone has run it.
 
-**Revisit** When a real provider needs prompts in the app, a Mac is available for iOS, or the application ID must become permanent.
+**Revisit** The offline restrictions apply to the demo. The [private reader](DEC-20261226-582d94-private-reader.md) uses a separate Android package and input channel. When a real provider needs prompts in the app, a Mac is available for iOS, or the application ID must become permanent.
 
 **Alternatives** flutter_rust_bridge generates typed bindings and streams, at the cost of generated code and a pinned generator for five operations. Rewriting the reader in Dart would discard the tested engine.
 

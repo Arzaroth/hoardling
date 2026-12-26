@@ -21,6 +21,10 @@ The tests use invented session data.
 
 ## Library and terminal
 
+The [private Android build](flutter-app.md) uses the read engine with a
+cancellation check before each outgoing request. It has no shared keyring
+and never attempts the official app's enrollment procedure.
+
 The [read engine](read-engine.md) and terminal probe share the same
 sign-in, current account and history parsers. Both require a EUR balance
 and reject a conflicting transaction currency. The library accepts an
