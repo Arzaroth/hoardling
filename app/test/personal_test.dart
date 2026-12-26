@@ -225,6 +225,34 @@ void main() {
     expect(find.text('€1.00'), findsNothing);
   });
 
+  testWidgets(
+    'a failed first read keeps the previous sign-in separate until success',
+    (tester) async {
+      await open(tester);
+      client.events.addAll([
+        'done',
+        result(452),
+        'done',
+        error('unavailable'),
+        result(198),
+      ]);
+      await tap(tester, 'Sign in to Fortuneo');
+      await leave(tester);
+      final first = utf8.decode(stored!);
+      await tap(tester, 'Unlock with biometrics');
+      await tap(tester, 'Sign in to Fortuneo');
+      expect(find.textContaining('Previous sign-in'), findsOneWidget);
+      expect(find.text('€4.52'), findsOneWidget);
+      expect(utf8.decode(stored!), first);
+      await tap(tester, 'Refresh');
+      expect(client.starts, 2);
+      expect(find.textContaining('Previous sign-in'), findsNothing);
+      expect(find.text('€1.98'), findsOneWidget);
+      expect(find.text('€4.52'), findsNothing);
+      expect(utf8.decode(stored!), isNot(first));
+    },
+  );
+
   testWidgets('expired prompt does not resubmit', (tester) async {
     await open(tester);
     client.events.add({'prompt': 'password'});
