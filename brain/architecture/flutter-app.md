@@ -42,6 +42,13 @@ have loaded. Android asks for a strong biometric to enable storage. Tap
 unlock restores the saved readings with their original times. It makes no
 refresh request. Only an explicit refresh starts a new demo connection.
 
+The [app lock](../decisions/DEC-20261226-3ac15e-app-unlock.md) applies
+even if the bank would accept a refresh without a password. One unlock
+covers the current foreground visit. After the app goes into the background,
+the next visit requires biometrics again. The lock persists independently of
+the saved readings. On upgrade, an existing encrypted copy also activates
+the lock. Only explicit deletion resets protection in the demo.
+
 The Android Keystore key requires biometric authorization for each use.
 The system prompt authorizes wrapping or unwrapping a random 256-bit data
 key. While unlocked, that key lets each successful read replace the local

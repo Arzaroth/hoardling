@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep biometric protection enabled even if the saved demo readings disappear.
+
 - Added optional biometric unlock for encrypted demo readings on Android.
 
 - Added an Android app with fictional accounts, day-grouped payments, light and dark themes and visible refresh failures.

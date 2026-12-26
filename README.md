@@ -30,7 +30,8 @@ bank details. Tap **Demo data** to see a bank outage or an expired session.
 
 Choose **Protect with biometrics** there to encrypt the last readings on
 this device. Tap **Lock** or leave the app, then unlock to see the saved
-copy and its original time. **Delete saved data** turns off protection and
+copy and its original time. With protection enabled, a valid bank session
+never skips the app lock. **Delete saved data** turns off protection and
 starts a fresh demo. This does not extend any bank session.
 
 Building needs the Android SDK, NDK 28.2 and `ANDROID_HOME`. After setup run

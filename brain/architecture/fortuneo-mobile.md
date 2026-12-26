@@ -55,6 +55,33 @@ connects the screens to the following behavior.
   Its presence is evidence of a possible way to study screens without
   a bank account. Availability on this emulator was never tested.
 
+## What follows a biometric check
+
+On 2026-12-26 the base APK hash and signing certificate were verified
+again. Android SDK DEX inspection of build 28742 went beyond the earlier
+navigation and resource analysis. The observations below concern code
+paths, with no customer session or network trace.
+
+- **Activation.** The app constructs an `ActivateBiometryRequest` with
+  `StrongSecurityData`. The biometric setup flow handles a `BiometryToken`
+  with separate token, refresh token and hashed customer reference fields.
+- **Later sign-in.** The result handler for `BiometryLoginFragment` has
+  separate branches for changed credentials, failure and success. On one
+  success path the app reads the saved refresh token and hashed reference.
+  The two reads correspond to the same fields written by the session
+  code. Missing values lead to `PasswordRequiredException`.
+- **Bank session.** With those inputs the app can request authorization,
+  process a returned secure token and enter the shared single sign-on
+  and Arkéa `SecurityContext.startSession` path. The shared session code
+  also checks for a nonempty refresh token before updating local state.
+
+This supports a fresh sign-in using retained authorization after a local
+biometric check. It does not show a month-long active session. Android's
+[Keystore](https://developer.android.com/privacy-and-security/keystore)
+can restrict a key to one app. The same phone and fingerprint do not give
+Hoardling access to another app's private keys. The exact binding and
+protection of Fortuneo's retained authorization are unverified.
+
 ## Assessment for Hoardling
 
 Fortuneo's [mobile terms](https://www.fortuneo.fr/mentions-legales-avertissement-legal)
@@ -76,9 +103,10 @@ documents an independent enrollment path.
 
 ## Unknowns
 
-Static inspection cannot establish which bank requests follow a biometric
-prompt, whether a session is renewed or replaced, or whether an independent
-provider can enroll. No iOS implementation has been inspected.
+Static inspection cannot establish which path the server accepts for a
+specific phone, token lifetime or rotation, whether a new session replaces
+an old one, or whether an independent client can enroll. No iOS
+implementation has been inspected.
 
 Keep local access to cached information separate from permission to fetch
 new data. The existing provider uses the web session only. Its five-minute
