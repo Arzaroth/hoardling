@@ -84,6 +84,38 @@ many associated devices. It warns that three incorrect security codes
 can block account access (`enrollment_failed_wrong_pass_title`).
 No enrollment, code submission or device removal was attempted.
 
+## Can another Android app use the enrollment?
+
+**Shared enrollment is disabled in this build.** The Arkéa library
+contains code for sharing enrollment between apps. The Fortuneo build
+configures no peers. Three observations from build 28742 support this.
+
+1. The resource `anrlib_enrollment_shared_permission` is empty and
+   `anrlib_enrollment_shared_packages` has zero entries. Neither installed
+   split overrides them.
+2. The package lookup used by Arkéa's `UserService` returns the empty
+   list when the permission string is empty. The check precedes package
+   enumeration. This is an active check in the code that reads local
+   enrollment state.
+3. The library includes a `UserContentProvider` class. None of the three
+   manifests declares that provider. [Android requires a manifest declaration](https://developer.android.com/guide/topics/manifest/provider-element)
+   before it will run a content provider.
+
+**Third-party consent is a separate flow.** The app's `App2AppResultType`
+has both `TPP_INFO` and `NOT_RECOGNIZED` branches. The first presents
+the provider's commercial name and asks the customer to approve account
+access. The second says Fortuneo does not recognize the app as a trusted
+partner. Both outcomes have call sites outside the enum and corresponding
+UI resources (`app2app_tpp_info` and `app2app_application_not_recognized_info`).
+This is a way to ask Fortuneo to authorize another provider. It gives
+no evidence of the provider receiving the phone's enrollment.
+
+**Independent enrollment remains unverified.** The Arkéa library can
+process a server-supplied list of allowed enrollment methods. Finding
+that code in the library does not establish which methods Fortuneo
+offers, or that Hoardling can register its own app identity. Neither
+of the two findings above settles that question.
+
 ## What follows a biometric check
 
 On 2026-12-26 the base APK hash and signing certificate were verified
@@ -118,15 +150,26 @@ describe biometric sign-in for its own application and reserve the option
 to require a password again. Its [strong authentication guide](https://www.fortuneo.fr/securite/proteger-operations-et-donnees/double-securite)
 says the bank requests strong authentication at least every 90 days on
 sign-in. That frequency gives no guaranteed session lifetime. The separate
-[third-party account access terms, article 8](https://www.fortuneo.fr/datas/files/fortuneo_cg.pdf#page=20)
-describe registered or approved providers.
+[third-party account access terms, articles 8 and 8.1](https://mabanque.fortuneo.fr/datas/files/fortuneo_cg.pdf#page=20)
+describe registered or approved providers and a 90-day account information
+authorization. The [terms dated 18 January 2027](https://www.fortuneo.fr/files/fortuneo-cg-18012027.pdf#page=23)
+retain that period. It says nothing about the lifetime of a biometric
+refresh token or the frequency of additional password challenges.
 
-Arkéa lists Fortuneo in its [DSP2 coverage](https://getarkea.com/fr/psd2/compliance/).
+Arkéa's [security flow matrix](https://getarkea.com/fr/psd2/compliance/)
+lists web and app-to-app redirects as available for Fortuneo. It marks
+embedded and decoupled authentication as unplanned.
 Its [account information API](https://getarkea.com/fr/products/fff2413f-df66-42ac-9ae8-c104c60c25b8/)
 offers balances and transactions with customer consent and strong
-authentication. Arkéa describes this service for approved aggregators.
+authentication. Arkéa describes this service for [approved aggregators](https://getarkea.com/fr/usecase/5ab94d4a-cf04-41c9-a710-07599b42546c/).
 The advertised sandbox gives no evidence that a personal app can obtain
 production access or enroll as a trusted phone.
+
+The open question for [Arkéa developer support](https://getarkea.com/fr/support/)
+is whether an individual can register a read-only Android client for
+their own Fortuneo account without an intermediary. A useful answer
+would identify a test environment, the available production registration
+path and the conditions for renewing access after a session expires.
 
 The reviewed sources give no procedure for enrolling Hoardling as an
 independent biometric client. Keep web sign-in explicit. On expiry the
