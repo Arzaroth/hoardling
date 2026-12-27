@@ -581,6 +581,80 @@ void main() {
     },
   );
 
+  for (final interrupt in [false, true]) {
+    testWidgets(
+      'a receipt needs confirmation and a foreground picker (interrupt = $interrupt)',
+      (tester) async {
+        await open(tester);
+        final data = result(500) as Json;
+        final reading = data['reading']! as Json;
+        final entries = reading['transactions']! as List;
+        final row = entries.cast<Json>().firstWhere(
+          (v) => v['label'] == 'Refund',
+        );
+        row['has_details'] = true;
+        const channel = MethodChannel('hoardling/export');
+        final writes = <String>[];
+        final pdf = utf8.encode('%PDF-1.6 test %%EOF');
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              writes.add(call.method);
+              expect(call.arguments, pdf);
+              return null;
+            });
+        client.events.addAll([
+          'done',
+          data,
+          workflow({
+            'info': ['Sender · Example'],
+            'receiptReview': 4,
+          }),
+          workflow({'ticket': 5}),
+          workflow({'ticket': 6}),
+          if (!interrupt) workflow({'archive': base64Encode(pdf)}),
+        ]);
+        await tap(tester, 'Sign in to Fortuneo');
+        final original = stored;
+        await tester.tap(find.byTooltip('Search activity'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'refund');
+        await tester.pumpAndSettle();
+        await tap(tester, 'Refund');
+        await tap(tester, 'Get payment details');
+        final before = client.queries.length;
+        await tap(tester, 'Download transfer receipt');
+        await tap(tester, 'Cancel');
+        expect(client.queries, hasLength(before));
+        expect(writes, isEmpty);
+        await tap(tester, 'Download transfer receipt');
+        await action(tester, 'Request PDF');
+        expect((client.queries[before] as ActionQuery).request, {
+          'op': 'generate_receipt',
+          'review': 4,
+        });
+        expect((client.queries.last as ActionQuery).request, {
+          'op': 'check_receipt',
+          'ticket': 5,
+        });
+        if (interrupt) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tester.pump();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(client.queries, hasLength(before + (interrupt ? 2 : 3)));
+        expect(writes, interrupt ? isEmpty : ['receipt']);
+        expect(find.text('Download transfer receipt'), findsNothing);
+        expect(stored, same(original));
+      },
+    );
+  }
+
   testWidgets(
     'existing virtual card details, purchases and separate irreversible confirmation',
     (tester) async {

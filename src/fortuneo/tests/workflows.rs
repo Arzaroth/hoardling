@@ -1663,3 +1663,179 @@ fn name_replacement_is_bound_to_one_verified_recipient_and_a_fresh_directory() {
         });
     }
 }
+
+const DETAIL: &str = "/payment-request/v1/accounts/item-3/payments/operation/details";
+const RECEIPT: &str = "/accounts/item-3/payments/operation/receipts";
+fn receipt_link(link: &str) -> Response {
+    body(
+        json!({"payment":{
+            "id":"operation","href":link,"debtor":{"account":{"contractId":"item-3"}},
+            "creditor":{"counterPart":{"name":"Example"}}
+        }})
+        .to_string(),
+    )
+}
+
+fn receipt_session(responses: Vec<Response>, run: impl FnOnce(&mut Connection, u64)) {
+    let mut row: Value = serde_json::from_str(ROW).unwrap();
+    row["originalOperationId"] = json!("operation");
+    row["description"] = json!({"transactionCategory":"VIRT"});
+    row["href"] = json!(DETAIL);
+    let mut steps = replies()
+        .into_iter()
+        .take(FIRST_HISTORY)
+        .chain([body(json!([row]).to_string())])
+        .chain(responses)
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (i, response) = steps.next().unwrap();
+        if i > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            assert_eq!(req.url().host_str(), Some("api.fortuneo.fr"));
+            assert!(req.url().query().is_none());
+            assert_eq!(req.headers()["apikey"], "fixture");
+            assert!(req.body().is_none());
+            let path = req.url().path();
+            if path == format!("/payment-request/v1{RECEIPT}") {
+                assert_eq!(req.method(), reqwest::Method::POST);
+                assert_eq!(req.headers()["origin"], SITE);
+            } else {
+                assert_eq!(req.method(), reqwest::Method::GET);
+                let check = format!("/payment-request/v1{RECEIPT}/job");
+                assert!(path == DETAIL || path == check || path == format!("{check}/download"));
+            }
+        }
+        Ok(response)
+    });
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    let at = connection
+        .refresh()
+        .unwrap()
+        .received_at
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    run(&mut connection, at);
+    drop(connection);
+    assert!(steps.next().is_none());
+}
+
+fn receipt_details(received_at_ms: u64) -> crate::engine::Action {
+    TransactionDetails {
+        account: 0,
+        index: 0,
+        received_at_ms,
+    }
+}
+
+#[test]
+fn receipt_links_and_job_references_stay_in_the_provider() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let pdf = "%PDF-1.6\nTest\n%%EOF\n";
+    receipt_session(
+        vec![
+            receipt_link(RECEIPT),
+            body(r#"{"id":"job"}"#),
+            body("{}"),
+            body(json!({"downloadUrl":format!("{RECEIPT}/job/download")}).to_string()),
+            body(pdf),
+        ],
+        |c, at| {
+            let result = c.action(receipt_details(at)).unwrap();
+            assert_eq!(
+                result,
+                json!({"info":["Recipient · Example"],"receiptReview":1})
+            );
+            assert_eq!(
+                c.action(GenerateReceipt { review: 1 }).unwrap(),
+                json!({"ticket":2})
+            );
+            assert_eq!(
+                c.action(CheckReceipt { ticket: 2 }).unwrap(),
+                json!({"ticket":3})
+            );
+            let saved = c.action(CheckReceipt { ticket: 3 }).unwrap();
+            assert_eq!(saved, json!({"archive":STANDARD.encode(pdf)}));
+            assert!(c.action(CheckReceipt { ticket: 3 }).is_err());
+            assert!(c.action(GenerateReceipt { review: 1 }).is_err());
+        },
+    );
+    assert!(
+        serde_json::from_value::<crate::engine::Action>(
+            json!({"op":"generate_receipt","review":1,"href":RECEIPT})
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn receipts_reject_unbound_links_replays_and_bad_documents() {
+    for link in [
+        format!("https://example.invalid{RECEIPT}"),
+        format!("{RECEIPT}?redirect=elsewhere"),
+        RECEIPT.replace("item-3", "other"),
+        RECEIPT.replace("operation", "different"),
+        RECEIPT.replace("receipts", "state"),
+        "/payment-requests".into(),
+    ] {
+        receipt_session(vec![receipt_link(&link)], |c, at| {
+            assert!(
+                c.action(receipt_details(at))
+                    .unwrap()
+                    .get("receiptReview")
+                    .is_none()
+            );
+            assert!(c.action(GenerateReceipt { review: 1 }).is_err());
+        });
+    }
+    receipt_session(
+        vec![receipt_link(RECEIPT), receipt_link(RECEIPT)],
+        |c, at| {
+            c.action(receipt_details(at)).unwrap();
+            c.action(receipt_details(at)).unwrap();
+            assert!(c.action(GenerateReceipt { review: 1 }).is_err());
+            assert!(c.action(GenerateReceipt { review: 2 }).is_err());
+        },
+    );
+    receipt_session(
+        vec![receipt_link(RECEIPT), body(r#"{"id":"../job"}"#)],
+        |c, at| {
+            c.action(receipt_details(at)).unwrap();
+            assert!(c.action(GenerateReceipt { review: 1 }).is_err());
+            assert!(c.action(GenerateReceipt { review: 1 }).is_err());
+        },
+    );
+    for finish in [
+        vec![body(r#"{"id":"other"}"#)],
+        vec![body(r#"{"downloadUrl":"https://example.invalid/pdf"}"#)],
+        vec![body(
+            json!({"downloadUrl":format!("{RECEIPT}/other/download")}).to_string(),
+        )],
+        vec![
+            body(json!({"downloadUrl":format!("{RECEIPT}/job/download")}).to_string()),
+            body("%PDF-truncated"),
+        ],
+    ] {
+        let mut responses = vec![receipt_link(RECEIPT), body(r#"{"id":"job"}"#)];
+        responses.extend(finish);
+        receipt_session(responses, |c, at| {
+            c.action(receipt_details(at)).unwrap();
+            c.action(GenerateReceipt { review: 1 }).unwrap();
+            assert!(c.action(CheckReceipt { ticket: 2 }).is_err());
+            assert!(c.action(CheckReceipt { ticket: 2 }).is_err());
+        });
+    }
+    let mut waiting = vec![receipt_link(RECEIPT), body(r#"{"id":"job"}"#)];
+    waiting.extend((0..10).map(|_| body("{}")));
+    receipt_session(waiting, |c, at| {
+        c.action(receipt_details(at)).unwrap();
+        c.action(GenerateReceipt { review: 1 }).unwrap();
+        for ticket in 2..11 {
+            assert_eq!(
+                c.action(CheckReceipt { ticket }).unwrap()["ticket"],
+                ticket + 1
+            );
+        }
+        assert!(c.action(CheckReceipt { ticket: 11 }).is_err());
+    });
+}
