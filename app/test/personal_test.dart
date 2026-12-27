@@ -1372,6 +1372,34 @@ void main() {
     expect(stored, same(original));
   });
 
+  testWidgets('statements use the selected document type until reset', (
+    tester,
+  ) async {
+    await services(tester);
+    for (final version in [1, 2, 3]) {
+      client.events.add(
+        workflow({
+          'version': version,
+          'rows': [],
+          'kinds': ['Relevé de compte'],
+          'limit': '100',
+        }),
+      );
+    }
+    await tap(tester, 'More');
+    await tap(tester, 'Statements');
+    expect(find.textContaining('Up to 100 results'), findsOneWidget);
+    for (final name in ['Relevé de compte', 'All documents']) {
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+      expect(
+        (client.queries.last as ActionQuery).request['kind'],
+        name == 'All documents' ? null : name,
+      );
+    }
+  });
   testWidgets('protected statements only send an explicitly verified code', (
     tester,
   ) async {

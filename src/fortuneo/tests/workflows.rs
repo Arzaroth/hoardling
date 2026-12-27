@@ -70,6 +70,17 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 assert_eq!(req.headers()["selected-account-id"], "item-3");
                 assert_eq!(req.headers()["selected-account-type"], "courant");
             }
+            if req.url().path().ends_with("/rechercher-document.jsp")
+                || path.ends_with("/Ereleve.pdf")
+                || path.ends_with("/valider-securite-document.jsp")
+            {
+                let data = std::str::from_utf8(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                if data.contains("dateDebut=02%2F01") {
+                    assert!(data.ends_with("&typeDocumentSelectionne=RELEVE&longueur=100"));
+                } else {
+                    assert!(data.contains("&typeDocumentSelectionne=TOUS&longueur=20"));
+                }
+            }
             if req.url().path().ends_with("/valider-securite-document.jsp") {
                 assert_eq!(req.method(), reqwest::Method::POST);
                 let body = std::str::from_utf8(req.body().unwrap().as_bytes().unwrap()).unwrap();
@@ -1203,6 +1214,51 @@ fn card_alert_patches_only_the_reviewed_field() {
             })
             .unwrap();
             assert!(c.action(Confirm { version: 3 }).is_err());
+        },
+    );
+}
+
+#[test]
+fn statement_type_is_bound_to_the_account_and_pdf() {
+    let form = r#"<form name=RechercherDocumentForm data-ftodocuments_verifierdocumentprotege="javascript:handleLegacyForm('fr/prive/mes-comptes/consulter-doc.jsp','x')">
+    <select name=compteSelectionne><option selected value=first>Example</option></select>
+    <div data-ftodocuments_document_numcontrat=first>
+     <div data-ftodocuments_document_type=RELEVE data-ftodocuments_document_lib="Relevé de compte"></div>
+    </div>
+    <div data-ftodocuments_document_numcontrat=other>
+     <div data-ftodocuments_document_type=OTHER data-ftodocuments_document_lib="Other account"></div>
+    </div>
+    <select name=longueur><option value=20 selected>20</option><option value=50>50</option><option value=100>100</option></select></form>
+    <table id=table_resultat><tbody><tr data-ftodocuments_iddocument="doc-test" data-ftodocuments_libelledocument="Test &amp; data"><td>Statement</td></tr></tbody></table>"#;
+    let query = |kind: &str| Statements {
+        account: 0,
+        kind: Some(kind.into()),
+        start: "02/01/2026".into(),
+        end: "31/01/2026".into(),
+    };
+    exercise(
+        vec![
+            body(form),
+            body(form.replace("RELEVE", "../path")),
+            body(form),
+            body(form),
+            body("afficher_pdf_ok"),
+            body("%PDF-1.6\n%%EOF\n"),
+        ],
+        |c| {
+            assert!(c.action(query("Other account")).is_err());
+            assert!(c.action(query("Relevé de compte")).is_err());
+            let reply = c.action(query("Relevé de compte")).unwrap();
+            assert_eq!(reply["kinds"], json!(["Relevé de compte"]));
+            assert_eq!(reply["limit"], "100");
+            assert!(
+                c.action(Select {
+                    version: 3,
+                    index: 0
+                })
+                .unwrap()["archive"]
+                    .is_string()
+            );
         },
     );
 }
