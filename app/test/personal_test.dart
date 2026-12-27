@@ -1101,6 +1101,34 @@ void main() {
     );
   });
 
+  testWidgets('weekly card options expand without requesting a bank change', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    client.events.addAll([
+      service({'active_card': true}),
+      workflow({
+        'version': 1,
+        'rows': [
+          {
+            'title': 'Temporary · Weekly payments',
+            'options': [20000, 30000],
+          },
+        ],
+      }),
+    ]);
+    await tap(tester, 'Cards');
+    await tap(tester, 'Card limits');
+    expect(find.text('€200.00'), findsNothing);
+    await tap(tester, 'Temporary · Weekly payments');
+    expect(find.text('€200.00'), findsOneWidget);
+    expect(find.text('€300.00'), findsOneWidget);
+    expect(client.queries, hasLength(2));
+    expect((client.queries.last as ActionQuery).request['page'], 'limits');
+    expect(stored, same(original));
+  });
+
   testWidgets('approval device list is read on demand outside saved balances', (
     tester,
   ) async {

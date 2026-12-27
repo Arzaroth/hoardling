@@ -733,3 +733,58 @@ fn approval_devices_omit_identifiers_and_never_expose_management_actions() {
         },
     );
 }
+
+#[test]
+fn card_report_links_only_matching_accounts_and_discloses_no_reference() {
+    exercise(
+        vec![body(
+            r#"[{"description":{"name":"Synthetic"},"cardNumber":"secret0987","creationDate":"2026-03-01","associatedProducts":[{"id":"item-3"},{"id":"unknown"}],"services":[{"paymentServiceId":"Online","state":"ON","eligible":true},{"paymentServiceId":"Other","eligible":false}]},{"description":{"name":"Different"},"associatedProducts":[{"id":"unrelated"}]}]"#,
+        )],
+        |c| {
+            let result =
+                serde_json::to_value(c.service_info(ServiceQuery::Cards).unwrap()).unwrap();
+            let first = result["report"][0].to_string();
+            assert!(first.contains("Current account") && first.contains("2026-03-01"));
+            assert!(first.contains("Eligible") && first.contains("Ineligible"));
+            assert!(!first.contains("item-3") && !first.contains("secret"));
+            assert!(!result["report"][1].to_string().contains("Linked account"));
+        },
+    );
+}
+
+#[test]
+fn weekly_card_limit_choices_only_include_supported_enabled_options() {
+    let form = r#"<form name=AugmentationPlafondsCarteForm>
+      <table id=tabPlafondsActuels class=tablePager><tbody><tr><td>Current</td></tr></tbody></table>
+      <input type=radio name=modeDeplafonnement value=TEMPORAIRE id=deplafonnementInf>
+      <input type=radio name=modeDeplafonnement value=PERMANENT id=deplafonnementSup>
+      <select name=plafondPaiementSlider><option value=100></option><option disabled value=200></option><option value=300></option></select>
+      <select name=plafondRetraitLongueDuree><option value=0></option><option value=100></option><option value=200></option></select>
+      </form>"#;
+    exercise(
+        vec![
+            body(form),
+            body(
+                form.replace("value=300", "value=90")
+                    .replace("value=0", "value=10"),
+            ),
+            body(
+                form.replace("value=300", "value=invalid")
+                    .replace("id=deplafonnementSup", "disabled"),
+            ),
+            body(format!("{form}{form}")),
+        ],
+        |c| {
+            let reply = c.action(open("limits")).unwrap();
+            assert_eq!(reply["rows"][1]["options"], json!([30000]));
+            assert_eq!(reply["rows"][2]["options"], json!([10000, 20000]));
+            assert!(!reply.to_string().contains("edit"));
+            assert!(c.action(review(1, "300")).is_err());
+            for _ in 0..3 {
+                let reply = c.action(open("limits")).unwrap();
+                assert!(!reply.to_string().contains("options"));
+                assert_eq!(reply["rows"][0]["title"], "Current");
+            }
+        },
+    );
+}
