@@ -85,8 +85,17 @@ fn details(value: &Value) -> Result<ReportRow> {
     Ok(row)
 }
 
+pub(super) fn virtual_ending(value: &Value) -> Option<String> {
+    let s = value.as_str()?;
+    if s.len() == 19 && !s.contains(char::is_whitespace) {
+        return ending(&Value::from(s.get(..16)?));
+    }
+    ending(value)
+}
+
 fn virtual_card(value: &Value) -> Result<ReportRow> {
     let mut row = ReportRow::new(&Value::from("Virtual card"), &value["maskedPan"])?;
+    row.ending = virtual_ending(&value["maskedPan"]);
     row.field("Last merchant", &value["lastTransactionMerchant"]["name"]);
     row.field("Expires", &value["expiryDate"]);
     row.amount("Available", &value["availableAmount"])?;
@@ -96,6 +105,7 @@ fn virtual_card(value: &Value) -> Result<ReportRow> {
 
 fn activity(value: &Value) -> Result<ReportRow> {
     let mut row = ReportRow::new(&value["merchant"]["name"], &value["card"]["maskedPan"])?;
+    row.ending = virtual_ending(&value["card"]["maskedPan"]);
     row.field("Date", &value["transaction"]["date"]);
     row.amount("Amount", &value["transaction"]["amount"])?;
     Ok(row)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,8 +9,10 @@ import 'account.dart';
 import 'engine.dart';
 import 'services.dart';
 import 'model.dart';
+import 'operation.dart';
 
 enum BankTask {
+  manage('Manage virtual cards', Icons.credit_card_outlined),
   inbox('Inbox', Icons.mail_outline_rounded),
   contact('Write to Fortuneo', Icons.edit_note_rounded),
   thresholds('Alert thresholds', Icons.notifications_active_outlined),
@@ -53,7 +56,27 @@ class WorkflowPage extends StatefulWidget {
   State<WorkflowPage> createState() => _WorkflowState();
 }
 
-class _WorkflowState extends State<WorkflowPage> {
+class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
+  Json? details;
+  Timer? conceal;
+  void hide() {
+    conceal?.cancel();
+    if (mounted) setState(() => details = null);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && details != null) hide();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    conceal?.cancel();
+    details = null;
+    super.dispose();
+  }
+
   List<Json> rows = [];
   int version = 0;
   int page = 1;
@@ -72,6 +95,7 @@ class _WorkflowState extends State<WorkflowPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           widget.task != BankTask.history &&
@@ -203,12 +227,94 @@ class _WorkflowState extends State<WorkflowPage> {
       if (mounted && reply != null) setState(() => message = reply);
       return;
     }
-    final input = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (_) => _Editor(row),
-    );
+    String? input;
+    if (row['edit'] == 'virtual') {
+      input = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(row['title']! as String),
+                subtitle: Text(row['detail']! as String),
+              ),
+              ListTile(
+                leading: const Icon(Icons.visibility_outlined),
+                title: const Text('Reveal card'),
+                onTap: () => Navigator.pop(ctx, 'reveal'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: const Text('Card purchases'),
+                onTap: () => Navigator.pop(ctx, 'purchases'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline),
+                title: const Text('Delete virtual card'),
+                textColor: Theme.of(ctx).colorScheme.error,
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || input == null) return;
+      if (input != 'delete') {
+        final reply = await run({
+          'op': 'virtual_card',
+          'version': version,
+          'index': index,
+          'reveal': input == 'reveal',
+        });
+        if (!mounted ||
+            reply == null ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+          return;
+        }
+        if (input == 'reveal') {
+          setState(() => details = reply);
+          conceal = Timer(const Duration(seconds: 30), hide);
+        } else {
+          final purchases = (reply['rows']! as List).cast<Json>();
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(row['title']! as String),
+              scrollable: true,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (purchases.isEmpty) const Text('No purchases returned.'),
+                  for (final item in purchases)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item['title']! as String),
+                      subtitle: Text(item['detail']! as String),
+                    ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+    } else {
+      input = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (_) => _Editor(row),
+      );
+    }
     if (!mounted || input == null) return;
     final preview = await run({
       'op': 'review',
@@ -222,7 +328,11 @@ class _WorkflowState extends State<WorkflowPage> {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: Text(
-          row['edit'] == 'message' ? 'Review message' : 'Review change',
+          row['edit'] == 'virtual'
+              ? 'Delete virtual card?'
+              : row['edit'] == 'message'
+              ? 'Review message'
+              : 'Review change',
         ),
         content: Text(preview['summary']! as String),
         actions: [
@@ -233,7 +343,11 @@ class _WorkflowState extends State<WorkflowPage> {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
-              row['edit'] == 'message' ? 'Send message' : 'Confirm change',
+              row['edit'] == 'virtual'
+                  ? 'Permanently delete'
+                  : row['edit'] == 'message'
+                  ? 'Send message'
+                  : 'Confirm change',
             ),
           ),
         ],
@@ -271,7 +385,15 @@ class _WorkflowState extends State<WorkflowPage> {
               const Text(
                 'Select a current account and refresh its balance first.',
               )
-            else if (task == BankTask.history) ...[
+            else if (details case final shown?) ...[
+              const Text(
+                'These details hide after 30 seconds or when you leave the app.',
+              ),
+              const SizedBox(height: 20),
+              VirtualDetails(shown),
+              const SizedBox(height: 20),
+              FilledButton(onPressed: hide, child: const Text('Hide card')),
+            ] else if (task == BankTask.history) ...[
               const Text(
                 'Save a ZIP from Fortuneo for the selected current account. The file is outside the app lock. Choose a private location.',
               ),

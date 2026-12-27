@@ -103,6 +103,11 @@ pub enum Period {
 #[derive(serde::Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    VirtualCard {
+        version: u64,
+        index: usize,
+        reveal: bool,
+    },
     Statements {
         account: usize,
         start: String,

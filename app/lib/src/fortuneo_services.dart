@@ -344,6 +344,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   BankTask.contactless,
                   BankTask.online,
                 ],
+                FortuneoSection.virtual => [BankTask.manage],
                 FortuneoSection.transfers => [BankTask.orders],
                 FortuneoSection.beneficiaries => [BankTask.external],
                 FortuneoSection.alerts => [

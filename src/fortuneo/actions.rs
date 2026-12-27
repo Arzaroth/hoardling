@@ -5,6 +5,7 @@ use scraper::{Html, Selector};
 use serde_json::json;
 use std::time::Instant;
 
+mod cards;
 mod forms;
 const BAD: Failure = "Fortuneo did not return the expected information. Reload this service.";
 const STALE: Failure = "This selection has expired. Reload the service.";
@@ -57,6 +58,7 @@ pub(super) struct Workspace {
 }
 
 enum Choice {
+    Virtual(cards::Existing),
     Ambiguous,
     Message(i64, String),
     Alert(Value),
@@ -64,6 +66,7 @@ enum Choice {
     Region(forms::Region),
 }
 enum Change {
+    Delete(cards::Existing),
     Alert(Value, i64),
     Contact([i64; 3], String),
     Region(forms::Region, bool, bool),
@@ -111,6 +114,14 @@ impl Workspace {
                 self.open(s, key, &page, current(account))
                     .map(|rows| json!({"version":self.version,"rows":rows}))
             }
+            Action::VirtualCard {
+                version,
+                index,
+                reveal,
+            } if self.version == version => match self.choices.get(index) {
+                Some(Choice::Virtual(card)) => card.view(s, reveal),
+                _ => Err(STALE),
+            },
             Action::Select { version, index } if self.version == version => {
                 match self.choices.get(index) {
                     Some(Choice::Message(id, kind)) => message(s, key, *id, kind),
@@ -279,6 +290,7 @@ impl Workspace {
                     .ok_or(BAD)?;
                 rows.push(json!({"title":"IBAN","detail":iban.as_bytes().chunks(4).map(|v|std::str::from_utf8(v).unwrap()).collect::<Vec<_>>().join(" ")}));
             }
+            "manage" => return cards::open(s, &mut self.choices),
             "region" => {
                 let setting = forms::region(s, key, current.ok_or(STALE)?)?;
                 rows.push(setting.row());
@@ -315,6 +327,7 @@ impl Workspace {
                     format!("{subject}\n\n{}", input.trim()),
                 )
             }
+            Choice::Virtual(card) if input == "delete" => card.review(),
             Choice::Region(old) => old.change(input)?,
             _ => return Err(STALE),
         };
@@ -403,6 +416,7 @@ impl Change {
                 }
                 "Fortuneo confirmed the new alert threshold."
             }
+            Self::Delete(card) => card.delete(s)?,
             Self::Region(old, block, notify) => old.submit(s, key, block, notify)?,
         };
         Ok(json!({"result":result}))
