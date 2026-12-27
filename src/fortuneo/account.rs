@@ -1,7 +1,7 @@
 use super::{API, CHALLENGE, Result, Session};
 use crate::{
     Snapshot, cents,
-    engine::{Account, Currency, HistoryScope, Product, Transaction, TransactionDate},
+    engine::{Account, Currency, HistoryScope, Product, Reading, Transaction, TransactionDate},
 };
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{blocking::RequestBuilder, header::HeaderValue};
@@ -15,6 +15,25 @@ use time::{
 use url::Url;
 
 const EQUIPMENT: &str = "query Equipment { equipment { banking { current { accounts { id balance { amount currency } } } } } }";
+const PORTFOLIO: &str = r#"query Equipment {
+    equipment {
+        banking {
+            current { accounts { id balance { amount currency } } }
+            savings { accounts { id balance { amount currency } } }
+            external { accounts { id balance { amount currency } } }
+        }
+        financialPortfolio {
+            lifeInsurance { accounts { id balance { amount currency } } }
+            retirementSavingsPlan { accounts { id balance { amount currency } } }
+            shareSavingsPlan { accounts { id balance { amount currency } } }
+            ordinarySecurities { accounts { id balance { amount currency } } }
+            cash { accounts { id balance { amount currency } } }
+            mortgages { accounts { id balance: remainingCapital { amount currency } } }
+            external { accounts { id balance { amount currency } } }
+        }
+    }
+}"#;
+const APP_MAX_PAGES: usize = 64;
 const SELECTION: &str = "Expected exactly one current account in the modern account list.";
 const ID: &str = "Missing or invalid current account identifier.";
 const PARTIAL: &str = "Fortuneo returned incomplete account information. No comparison made.";
@@ -150,19 +169,27 @@ pub(super) fn page(bytes: &[u8]) -> Result<Html> {
     Ok(html)
 }
 
-fn current_account(body: &Value) -> Result<(String, i64)> {
+fn equipment_data(body: &Value) -> Result<&Value> {
     if body.get("hasNext").is_some_and(|flag| flag != false)
         || body.get("incremental").is_some()
         || body.get("pending").is_some()
     {
         return Err(PARTIAL);
     }
-    let accounts = body["data"]["equipment"]["banking"]["current"]["accounts"]
+    Ok(&body["data"]["equipment"])
+}
+
+fn current_account(body: &Value) -> Result<(String, i64)> {
+    let accounts = equipment_data(body)?["banking"]["current"]["accounts"]
         .as_array()
         .ok_or(SELECTION)?;
     let [account] = accounts.as_slice() else {
         return Err(SELECTION);
     };
+    account_balance(account)
+}
+
+fn account_balance(account: &Value) -> Result<(String, i64)> {
     let id = account["id"].as_str().ok_or(ID)?;
     if id.is_empty()
         || id.len() > 512
@@ -177,6 +204,54 @@ fn current_account(body: &Value) -> Result<(String, i64)> {
         return Err(BALANCE);
     }
     Ok((id.to_owned(), amount(&balance["amount"])?))
+}
+
+fn portfolio_accounts(body: &Value) -> Result<Vec<Account>> {
+    let data = equipment_data(body)?;
+    let banking = &data["banking"];
+    let investments = &data["financialPortfolio"];
+    let mut accounts = Vec::new();
+    let mut seen = HashSet::new();
+    for (group, kind, product) in [
+        (banking, "current", Product::Current),
+        (banking, "savings", Product::Savings),
+        (banking, "external", Product::External),
+        (investments, "lifeInsurance", Product::LifeInsurance),
+        (investments, "retirementSavingsPlan", Product::Retirement),
+        (investments, "shareSavingsPlan", Product::ShareSavings),
+        (investments, "ordinarySecurities", Product::Securities),
+        (investments, "cash", Product::Cash),
+        (investments, "mortgages", Product::Mortgage),
+        (investments, "external", Product::ExternalInvestment),
+    ] {
+        if group[kind].is_null() {
+            continue;
+        }
+        let list = group[kind]["accounts"].as_array().ok_or(PARTIAL)?;
+        let first = accounts.len();
+        for row in list {
+            let (reference, balance_minor) = account_balance(row)?;
+            if !seen.insert(reference.clone()) {
+                return Err(PARTIAL);
+            }
+            accounts.push(Account {
+                reference,
+                product,
+                currency: Currency {
+                    code: "EUR",
+                    minor_digits: 2,
+                },
+                balance_minor,
+                scope: HistoryScope::BalanceOnly,
+                transactions: Vec::new(),
+            });
+        }
+        accounts[first..].sort_by(|a, b| a.reference.cmp(&b.reference));
+    }
+    if accounts.is_empty() {
+        return Err("No supported accounts were returned.");
+    }
+    Ok(accounts)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -254,13 +329,14 @@ impl Session<'_> {
         key: &HeaderValue,
         id: &str,
         format: HistoryFormat,
+        max_pages: usize,
     ) -> Result<Vec<Payment>> {
         eprintln!("Reading transaction history.");
         let base = format.url(id);
         let mut url = base.clone();
         let mut seen = HashSet::new();
         let mut rows = Vec::new();
-        for _ in 0..MAX_PAGES {
+        for _ in 0..max_pages {
             let cursor = self.read_json(self.client.get(url).header("apikey", key), |body| {
                 let list = match (body, format) {
                     (Value::Array(list), HistoryFormat::List) => list,
@@ -300,57 +376,65 @@ impl Session<'_> {
         if let Some(first) = previous {
             first.check_account(&id)?;
         }
-        let rows = self.payments(key, &id, format)?;
+        let rows = self.payments(key, &id, format, MAX_PAGES)?;
         Snapshot::new(id, balance, rows)
     }
 
-    pub(super) fn account(&mut self, key: &HeaderValue, previous: Option<&str>) -> Result<Account> {
+    pub(super) fn portfolio(
+        &mut self,
+        key: &HeaderValue,
+        previous: Option<&Reading>,
+    ) -> Result<Vec<Account>> {
         let format = self.history_format()?;
-        let (reference, balance_minor) = self.balance(key)?;
-        if previous.is_some_and(|id| id != reference) {
+        let mut accounts = self.equipment(key, PORTFOLIO, portfolio_accounts)?;
+        if previous.is_some_and(|last| !last.matches(&accounts)) {
             return Err(crate::DIFFERENT);
         }
-        let transactions = self
-            .payments(key, &reference, format)?
-            .into_iter()
-            .map(|row| Transaction {
-                amount_minor: row.amount,
-                label: row
-                    .labels
-                    .into_iter()
-                    .rev()
-                    .flatten()
-                    .next()
-                    .expect("validated label"),
-                transaction_date: row.transaction,
-                booking_date: row.booking,
-                accounting_date: row.accounting,
-                value_date: row.value,
-            })
-            .collect();
-        Ok(Account {
-            reference,
-            product: Product::Current,
-            currency: Currency {
-                code: "EUR",
-                minor_digits: 2,
-            },
-            balance_minor,
-            scope: match format {
+        for account in &mut accounts {
+            if !matches!(account.product, Product::Current | Product::Savings) {
+                continue;
+            }
+            account.scope = match format {
                 HistoryFormat::List => HistoryScope::ReturnedActivity,
                 HistoryFormat::Paged => HistoryScope::CardsAndAtms,
-            },
-            transactions,
-        })
+            };
+            account.transactions = self
+                .payments(key, &account.reference, format, APP_MAX_PAGES)?
+                .into_iter()
+                .map(|row| Transaction {
+                    amount_minor: row.amount,
+                    label: row
+                        .labels
+                        .into_iter()
+                        .rev()
+                        .flatten()
+                        .next()
+                        .expect("validated label"),
+                    transaction_date: row.transaction,
+                    booking_date: row.booking,
+                    accounting_date: row.accounting,
+                    value_date: row.value,
+                })
+                .collect();
+        }
+        Ok(accounts)
     }
 
     fn balance(&mut self, key: &HeaderValue) -> Result<(String, i64)> {
-        eprintln!("Reading the current account and balance.");
+        self.equipment(key, EQUIPMENT, current_account)
+    }
+
+    fn equipment<T>(
+        &mut self,
+        key: &HeaderValue,
+        query: &str,
+        decode: impl FnOnce(&Value) -> Result<T>,
+    ) -> Result<T> {
         let request = self
             .client
             .post(format!("{API}/account-items-bff/graphql"))
             .header("apikey", key)
-            .json(&json!({"operationName":"Equipment", "variables":{}, "query":EQUIPMENT}));
-        self.read_json(request, current_account)
+            .json(&json!({"operationName":"Equipment", "variables":{}, "query":query}));
+        self.read_json(request, decode)
     }
 }

@@ -72,9 +72,9 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
                 Ok(input)
             },
         )?;
-        Ok(Connection::new(id, move |previous| {
+        Ok(Connection::portfolio(id, move |previous| {
             session
-                .account(&key, previous)
+                .portfolio(&key, previous)
                 .map_err(|error| match error {
                     DENIED | CHALLENGE | SCA | SCA_SMS | REDIRECT => ReadError::SignInRequired,
                     crate::DIFFERENT => ReadError::AccountChanged,
