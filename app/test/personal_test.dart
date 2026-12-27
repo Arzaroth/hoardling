@@ -1246,6 +1246,53 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+  testWidgets('card alert delivery and threshold each require review', (
+    tester,
+  ) async {
+    await services(tester);
+    for (final choice in ['SMS', '€150']) {
+      client.events.addAll([
+        workflow({
+          'version': 1,
+          'rows': [
+            {
+              'title': 'Paiements en ligne',
+              'detail': 'Example',
+              'edit': 'cardAlert',
+              'channels': ['PUSH'],
+              'levels': [0, 150, 200],
+              'level': choice == 'SMS' ? null : 200,
+              'smsPricing': true,
+            },
+          ],
+        }),
+        workflow({'version': 2, 'summary': 'All cards'}),
+        workflow({'result': 'Alert updated'}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Alert thresholds');
+      await tap(tester, 'Paiements en ligne');
+      expect(find.text('Turn off'), findsOneWidget);
+      expect(find.textContaining('charges for SMS'), findsOneWidget);
+      if (choice == 'SMS') {
+        await tap(tester, 'Cancel');
+        expect((client.queries.last as ActionQuery).request['op'], 'open');
+        await tap(tester, 'Paiements en ligne');
+      }
+      await tap(tester, choice);
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'review',
+        'index': 0,
+        'version': 1,
+        'input': choice == 'SMS' ? 'SMS' : '150',
+      });
+      expect(find.text('All cards'), findsOneWidget);
+      await tap(tester, 'Confirm change');
+      expect(find.text('Alert updated'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+  });
   testWidgets('cancel and lock both discard a review', (tester) async {
     await services(tester);
     client.events.addAll([

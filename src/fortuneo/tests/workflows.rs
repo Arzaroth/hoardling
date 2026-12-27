@@ -98,7 +98,34 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 assert_eq!(req.method(), reqwest::Method::POST);
                 assert_eq!(req.body().unwrap().as_bytes().unwrap(),b"ribMiseAJour=test-key&nomTitulaireMiseAjour=Updated&libellePersonnaliseMiseAJour=Home");
             }
-            if req.method() == reqwest::Method::PATCH {
+            if path.starts_with("/customer-alert/")
+                && req.method() != reqwest::Method::GET
+                && !path.ends_with("/bank/ref")
+            {
+                let b: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(b["status"], "ACTIVATED");
+                assert_eq!(b["cardContractId"], "ALL");
+                assert_eq!(b["threshold"]["ccy"], "EUR");
+                if req.method() == reqwest::Method::POST {
+                    assert!(path.ends_with("/bank"));
+                    assert!(b.get("id").is_none());
+                    assert_eq!(b["type"], "CARD_REMOTE");
+                    assert_eq!(b["threshold"]["value"], "0.0");
+                    assert_eq!(b["media"], json!([{"type":"SMS"}]));
+                } else {
+                    assert_eq!(req.method(), reqwest::Method::PATCH);
+                    assert!(path.ends_with("/bank/card-one"));
+                    assert_eq!(b["id"], "card-one");
+                    assert_eq!(b["type"], "CARD_PROXIMITY");
+                    assert_eq!(b["accountId"], "original");
+                    match b["threshold"]["value"].as_str().unwrap() {
+                        "150" => assert_eq!(b["media"], json!([{"type":"PUSH"}])),
+                        "200.00" => assert_eq!(b["media"], json!([])),
+                        _ => panic!(),
+                    }
+                }
+            } else if req.method() == reqwest::Method::PATCH {
                 assert!(req.url().path().ends_with("/bank/ref"));
                 let b: Value =
                     serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
@@ -1052,4 +1079,127 @@ fn reject_documents_above_the_combined_size_limit_without_uploading() {
         assert!(c.action(draft).is_err());
         assert!(c.action(Confirm { version: 2 }).is_err());
     })
+}
+
+fn alert_review(index: usize, input: &str) -> crate::engine::Action {
+    Review {
+        version: 1,
+        index,
+        input: input.to_string(),
+    }
+}
+
+#[test]
+fn card_alert_creation_checks_scope_channels_and_confirmation() {
+    let reply = json!({"id":"new-one","type":"CARD_REMOTE","status":"ACTIVATED","cardContractId":"ALL","media":[{"type":"SMS"}],"threshold":{"value":"0.00","ccy":"EUR"}});
+    for variant in [
+        "accepted",
+        "id",
+        "media",
+        "type",
+        "status",
+        "cardContractId",
+        "threshold",
+    ] {
+        let mut response = reply.clone();
+        if variant != "accepted" {
+            response[variant] = Value::Null;
+        }
+        exercise(
+            vec![body("[]"), body("[]"), body(response.to_string())],
+            |c| {
+                let list = c.action(open("thresholds")).unwrap();
+                assert_eq!(list["rows"].as_array().unwrap().len(), 5);
+                assert_eq!(list["rows"][0]["levels"], json!([]));
+                assert_eq!(list["rows"][2]["levels"], json!([150, 200, 500]));
+                assert_eq!(list["rows"][4]["smsPricing"], false);
+                for (index, value) in [(0, "200"), (1, "100.1"), (2, "50"), (3, "BOTH")] {
+                    assert!(c.action(alert_review(index, value)).is_err());
+                }
+                let review = c.action(alert_review(1, "SMS")).unwrap();
+                let summary = review["summary"].as_str().unwrap();
+                assert!(summary.contains("charges for SMS") && summary.contains("All cards"));
+                assert_eq!(
+                    c.action(Confirm { version: 2 }).is_ok(),
+                    variant == "accepted"
+                );
+                assert!(c.action(Confirm { version: 2 }).is_err());
+            },
+        );
+    }
+}
+
+#[test]
+fn card_alert_patches_only_the_reviewed_field() {
+    let original = json!({"id":"card-one","accountId":"original","type":"CARD_PROXIMITY","status":"ACTIVATED","cardContractId":"ALL","media":[{"type":"PUSH"}],"threshold":{"value":"200.00","ccy":"EUR"}});
+    let list = json!([original]).to_string();
+    for input in ["150", "PUSH", "wrong"] {
+        let mut reply = original.clone();
+        reply.as_object_mut().unwrap().remove("accountId");
+        match input {
+            "150" => reply["threshold"]["value"] = json!("150.00"),
+            "PUSH" => reply["media"] = json!([]),
+            _ => reply["id"] = json!("other"),
+        }
+        exercise(
+            vec![
+                body(list.clone()),
+                body(list.clone()),
+                body(reply.to_string()),
+            ],
+            |c| {
+                let rows = c.action(open("thresholds")).unwrap();
+                assert_eq!(rows["rows"][2]["level"], 200);
+                assert!(!rows.to_string().contains("card-one"));
+                assert!(c.action(alert_review(2, "200")).is_err());
+                let preview = c
+                    .action(alert_review(
+                        2,
+                        if input == "wrong" { "PUSH" } else { input },
+                    ))
+                    .unwrap();
+                assert_eq!(
+                    preview["summary"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Delivery off"),
+                    input != "150"
+                );
+                assert_eq!(c.action(Confirm { version: 2 }).is_ok(), input != "wrong");
+            },
+        );
+    }
+    for (field, bad) in [
+        ("id", json!("../other")),
+        ("status", json!("UNKNOWN")),
+        ("media", json!([{"type":"FAX"}])),
+        ("threshold", json!({"value":"2.00","ccy":"USD"})),
+    ] {
+        let mut row = original.clone();
+        row[field] = bad;
+        exercise(vec![body(json!([row]).to_string())], |c| {
+            let data = c.action(open("thresholds")).unwrap();
+            assert_eq!(data["rows"][2]["edit"], Value::Null);
+            assert!(c.action(alert_review(2, "MAIL")).is_err());
+        });
+    }
+    exercise(
+        vec![
+            body(json!([original, original]).to_string()),
+            body("[]"),
+            body(list),
+        ],
+        |c| {
+            let data = c.action(open("thresholds")).unwrap();
+            assert_eq!(data["rows"][2]["edit"], Value::Null);
+            c.action(open("thresholds")).unwrap();
+            c.action(Review {
+                version: 2,
+                index: 2,
+                input: "150".into(),
+            })
+            .unwrap();
+            assert!(c.action(Confirm { version: 3 }).is_err());
+        },
+    );
 }
