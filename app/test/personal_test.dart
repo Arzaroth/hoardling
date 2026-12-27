@@ -374,6 +374,7 @@ void main() {
       await request(tester);
       await leave(tester);
       expect(find.text('Unlock with biometrics'), findsNothing);
+      expect(find.textContaining('Code filled.'), findsOneWidget);
       expect(
         tester
             .widgetList<TextField>(find.byType(TextField))

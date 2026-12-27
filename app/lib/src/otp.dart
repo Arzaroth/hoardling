@@ -20,7 +20,7 @@ class _OtpFieldsState extends State<OtpFields> {
   );
   final focus = List.generate(6, (_) => FocusNode());
   bool edited = false;
-  bool unrecognized = false;
+  String? feedback;
 
   @override
   void initState() {
@@ -32,9 +32,16 @@ class _OtpFieldsState extends State<OtpFields> {
     final code = await SmsConsent.read();
     if (!mounted || edited || code == null) return;
     if (RegExp(r'^[0-9]{6}$').hasMatch(code)) {
+      setState(
+        () => feedback =
+            'Code filled. Verify only if the SMS is for this sign-in.',
+      );
       _fill(code);
     } else {
-      setState(() => unrecognized = true);
+      setState(
+        () => feedback =
+            'Couldn’t identify a single sign-in code. Only enter a code for this sign-in.',
+      );
     }
   }
 
@@ -102,12 +109,10 @@ class _OtpFieldsState extends State<OtpFields> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (unrecognized && !edited)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: Text(
-            'Couldn’t identify a single sign-in code. Check the message, then enter or paste the six digits.',
-          ),
+      if (!edited && feedback != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Semantics(liveRegion: true, child: Text(feedback!)),
         ),
       _digits(),
     ],
