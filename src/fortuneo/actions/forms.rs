@@ -339,3 +339,57 @@ fn date_range(start: &str, end: &str) -> Result<()> {
     }
     Ok(())
 }
+
+fn statement_account(doc: &Html) -> Result<&str> {
+    let options = selector(
+        "form[name=RechercherDocumentForm] select[name=compteSelectionne] option[selected]",
+    );
+    let mut matched = doc.select(&options);
+    let account = matched
+        .next()
+        .and_then(|n| n.value().attr("value"))
+        .filter(|v| !v.is_empty() && v.len() <= 64 && v.bytes().all(|c| c.is_ascii_alphanumeric()))
+        .ok_or(BAD)?;
+    if matched.next().is_some() {
+        return Err(BAD);
+    }
+    Ok(account)
+}
+
+pub(super) fn statements(
+    s: &mut Session,
+    key: &HeaderValue,
+    id: &str,
+    start: &str,
+    end: &str,
+) -> Result<Value> {
+    date_range(start, end)?;
+    let doc = fetch(
+        s,
+        key,
+        id,
+        "releves-documents-consultation/releves-documents-consultation.jsp",
+    )?;
+    let account = statement_account(&doc)?;
+    let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
+    let req = s
+        .client
+        .post(endpoint(&format!("{base}/rechercher-document.jsp")))
+        .form(&[
+            ("defaultSaisie", "false"),
+            ("triColonne", "-3"),
+            ("offset", "0"),
+            ("client", "true"),
+            ("dateDebut", start),
+            ("dateFin", end),
+            ("compteSelectionne", account),
+            ("typeDocumentSelectionne", "TOUS"),
+            ("longueur", "20"),
+        ]);
+    let result = parse(s.body(request(req, key, id))?)?;
+    if statement_account(&result)? != account {
+        return Err(BAD);
+    }
+    let rows = table_rows(&result, "documents", "#table_resultat")?;
+    Ok(json!({"rows":rows,"version":0}))
+}

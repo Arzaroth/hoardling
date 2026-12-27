@@ -150,6 +150,7 @@ class _WorkflowState extends State<WorkflowPage> {
             );
             if (range != null && mounted) {
               setState(() => dates = range);
+              if (widget.task == BankTask.documents) await load();
             }
           },
   );
@@ -163,7 +164,14 @@ class _WorkflowState extends State<WorkflowPage> {
       search = '';
     });
     final response = await run(
-      widget.task == BankTask.inbox
+      widget.task == BankTask.documents
+          ? {
+              'op': 'statements',
+              'account': widget.account.selected,
+              'start': day(dates.start),
+              'end': day(dates.end),
+            }
+          : widget.task == BankTask.inbox
           ? {'op': 'mailbox', 'page': page, 'unread': unread}
           : {
               'op': 'open',
@@ -288,6 +296,13 @@ class _WorkflowState extends State<WorkflowPage> {
                 child: Text(busy ? 'Downloading…' : 'Download ZIP'),
               ),
             ] else ...[
+              if (task == BankTask.documents) ...[
+                datePicker(),
+                const Text(
+                  'Up to 20 results. Narrow the date range to find older statements.',
+                ),
+                const SizedBox(height: 12),
+              ],
               if (task == BankTask.inbox && message == null)
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,

@@ -84,6 +84,16 @@ impl Workspace {
                 .map(|a| a.reference.as_str())
         };
         let result = match action {
+            Action::Statements {
+                account,
+                start,
+                end,
+            } => {
+                self.reset();
+                current(account)
+                    .ok_or(STALE)
+                    .and_then(|id| forms::statements(s, key, id, &start, &end))
+            }
             Action::History {
                 account,
                 start,

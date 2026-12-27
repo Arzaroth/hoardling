@@ -82,6 +82,11 @@ impl Reading {
 #[derive(serde::Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Statements {
+        account: usize,
+        start: String,
+        end: String,
+    },
     PrepareTransfer {
         version: u64,
         source: usize,
