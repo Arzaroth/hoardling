@@ -137,6 +137,11 @@ lookup includes the account index, transaction index and reading timestamp.
 A refresh invalidates older selections. Terminal snapshot comparisons
 continue using the payment data alone.
 
+The optional receipt action takes a review number. Status checks take
+single-use tickets. Each expires after two minutes or an unrelated action.
+The connector keeps the receipt link and job reference in memory. An
+account refresh can neither generate nor save a receipt.
+
 ## Operation codes
 
 The request and confirmation actions take a review number. The connector

@@ -179,6 +179,10 @@ The private app uses separate service reads for forecast groups and
 bank-linked payment details. Neither action updates the reading or extends
 the CLI comparison. Closing the session drops the lookup references.
 
+A transfer receipt review and each follow-up ticket are single-use.
+Changing views or losing focus stops further checks. A receipt can contain
+bank details. A PDF saved through Android remains outside the app lock.
+
 ## Private Android services
 
 Operation SMS requires the session that submitted the reviewed instruction.

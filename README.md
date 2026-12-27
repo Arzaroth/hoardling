@@ -85,6 +85,11 @@ beneficiary, amount and reference in both apps.
   beneficiary name**. For an eligible close match, **Review suggested name**
   shows the old and new names and masked IBAN. **Replace name** updates the
   saved beneficiary. Starting a transfer requires a separate review.
+- In **Activity**, open a transfer and select **Get payment details**.
+  **Download transfer receipt** appears only for a recognized bank link.
+  Review the payment and tap **Request PDF**. Keep the screen open while
+  Fortuneo prepares the file. The Android picker saves it outside the lock.
+  Receipt links have only been exercised with synthetic responses.
 - If **Check this transfer** appears, read Fortuneo's reason and compare the
   reviewed details with the bank before clearing the warning. A possible
   duplicate may already exist. Hoardling never forces another transfer.

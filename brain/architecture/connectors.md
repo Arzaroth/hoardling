@@ -284,6 +284,14 @@ can return a fixed local notice. A challenge header, order or operation ID,
 successful result, multiple errors or unknown code keeps the outcome unknown.
 No server error text crosses the bridge.
 
+The [receipt handler](../../src/fortuneo/actions/receipt.rs) verifies a relative
+payment link against the payment identifier from the detail route. The
+resource names accepted for generation and download are conservative filters,
+untested against a live result. The request uses the returned link verbatim
+under the payment API. An opaque job identifier extends that path for at
+most ten checks. The final bank link must remain bound to the same job.
+Only a bounded PDF with both file markers reaches Android.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

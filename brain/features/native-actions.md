@@ -39,7 +39,7 @@ authority. The prototype can issue real requests when the owner confirms.
 | Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval, experimental order status and instant delivery checks | Standard and scheduled state response verification, settlement lookup, fees and timing quote, editing or cancelling existing orders |
 | Beneficiaries | External account and recipient lists, activation state and date, BIC search, name checks, confirmed close-match corrections and edits to holder name or personal label | Adding, replacing an IBAN and removal |
 | Cards | Read linked accounts, service eligibility and weekly limit options, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
-| Accounts | IBAN, forecasts with expected debits, pending cards, cheque holds and deferred dates, supported card and transfer details, statement type search up to 100 results and PDF export with optional document OTP, filtered direct debits, mandates, bank ZIP export and in-memory EUR history search | Transfer receipt PDFs, other document challenges, mandate edits and complete in-app transaction coverage |
+| Accounts | IBAN, forecasts with expected debits, pending cards, cheque holds and deferred dates, supported card and transfer details, experimental receipt export, statement type search up to 100 results and PDF export with optional document OTP, filtered direct debits, mandates, bank ZIP export and in-memory EUR history search | Live receipt links, other document challenges, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages and unread filter, message deletion, supported PDF and image attachments, contact topics and missing-document responses | Other file types, blocked topics and separate procedures |
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
@@ -60,8 +60,10 @@ transactions used app approval. The SMS path has synthetic tests only.
 
 The [forecast views](../decisions/DEC-20261227-1a88f7-fortuneo-activity.md)
 follow the customer web client’s read requests. The [activity detail view](../decisions/DEC-20261227-bd6c32-fortuneo-transaction-details.md)
-requires a matching bank link. The web client can also generate transfer
-receipt PDFs. The captures do not establish the PDF generation path.
+requires a matching bank link. The [receipt flow](../decisions/DEC-20261227-c2cb21-fortuneo-transfer-receipts.md)
+uses the payment's own receipt link and the bank's download link.
+The web client shows the sequence. No successful receipt or concrete link
+shape was captured. Unsupported links leave payment details available.
 
 The [withdrawal decision](../decisions/DEC-20261227-aa80f8-fortuneo-approval-withdrawal.md)
 covers a pending transfer or virtual card approval in the current session.
