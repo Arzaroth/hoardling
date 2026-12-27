@@ -5,6 +5,7 @@ use scraper::{Html, Selector};
 use serde_json::json;
 use std::time::Instant;
 
+mod alerts;
 mod archive;
 mod cards;
 mod forms;
@@ -70,6 +71,7 @@ enum Choice {
     Virtual(cards::Existing),
     Ambiguous,
     Message(i64, String),
+    CardAlert(alerts::Alert),
     Alert(Value),
     Contact(mail::Topic),
     Request(mail::Request),
@@ -79,6 +81,7 @@ enum Change {
     Control(forms::Control),
     Payee(forms::Payee, String, String),
     Delete(cards::Existing),
+    CardAlert(alerts::Update),
     Alert(Value, i64),
     Letter(mail::Letter),
     RemoveMessage(mail::Message),
@@ -337,8 +340,13 @@ impl Workspace {
             }
             "thresholds" => {
                 let list = get(s, key, ALERTS)?;
-                for item in list.as_array().ok_or(BAD)? {
-                    if item["threshold"]["ccy"] != "EUR" {
+                let list = list.as_array().ok_or(BAD)?;
+                for item in list {
+                    if item["type"]
+                        .as_str()
+                        .is_some_and(|v| v.starts_with("CARD_"))
+                        || item["threshold"]["ccy"] != "EUR"
+                    {
                         continue;
                     }
                     let value =
@@ -369,6 +377,7 @@ impl Workspace {
                         }
                     }
                 }
+                alerts::extend(list, &mut rows, &mut self.choices);
             }
             "contact" => return mail::topics(s, key, &mut self.choices),
             "requests" => return mail::requests(s, key, &mut self.choices),
@@ -418,6 +427,7 @@ impl Workspace {
 
     fn review(&mut self, index: usize, input: &str, files: Vec<(String, String)>) -> Result<Value> {
         let (change, summary) = match self.choices.get(index).ok_or(STALE)? {
+            Choice::CardAlert(alert) if files.is_empty() => alert.review(input)?,
             Choice::Alert(old) => {
                 let amount = cents(input).map_err(|_| STALE)?;
                 let was = cents(old["threshold"]["value"].as_str().ok_or(BAD)?).map_err(|_| BAD)?;
@@ -473,6 +483,7 @@ impl Change {
         let result = match self {
             Self::RemoveMessage(message) => message.delete(s, key)?,
             Self::Letter(letter) => letter.send(s, key)?,
+            Self::CardAlert(alert) => alert.submit(s, key)?,
             Self::Alert(old, amount) => {
                 let id = old["id"]
                     .as_str()
