@@ -542,6 +542,46 @@ void main() {
   });
 
   testWidgets(
+    'a booked payment loads bank details on demand outside saved data',
+    (tester) async {
+      await open(tester);
+      final data = result(500) as Json;
+      final reading = data['reading']! as Json;
+      final entries = reading['transactions']! as List;
+      final index = entries.indexWhere((v) => (v as Json)['label'] == 'Refund');
+      (entries[index] as Json)['has_details'] = true;
+      client.events.addAll([
+        'done',
+        data,
+        error('unavailable'),
+        workflow({
+          'info': ['Sender · Example'],
+        }),
+      ]);
+      await tap(tester, 'Sign in to Fortuneo');
+      final original = stored;
+      await tester.tap(find.byTooltip('Search activity'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'refund');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Refund');
+      expect(client.queries, isEmpty);
+      await tap(tester, 'Get payment details');
+      expect(find.text('Synthetic failure.'), findsOneWidget);
+      await tap(tester, 'Get payment details');
+      expect(find.text('Sender · Example'), findsOneWidget);
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'transaction_details',
+        'account': 0,
+        'index': index,
+        'received_at_ms': reading['received_at_ms'],
+      });
+      expect(stored, same(original));
+      expect(utf8.decode(stored!), isNot(contains('has_details')));
+    },
+  );
+
+  testWidgets(
     'existing virtual card details, purchases and separate irreversible confirmation',
     (tester) async {
       await services(tester);

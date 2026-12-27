@@ -1461,3 +1461,95 @@ fn deferred_dates_follow_the_bank_format_and_preserve_duplicate_purchases() {
         },
     );
 }
+
+#[test]
+fn booked_activity_only_follows_the_matching_account_and_original_operation() {
+    let payment = "/payment-request/v1/accounts/item-3/payments/operation/details";
+    let card = "/card-api/v1/accounts/item-3/cards-transactions/operation?date=2026-03-16";
+    let item = |kind: &str, href: &str| {
+        let mut row: Value = serde_json::from_str(ROW).unwrap();
+        row["originalOperationId"] = json!("operation");
+        row["description"] = json!({"transactionCategory":kind});
+        row["href"] = json!(href);
+        row
+    };
+    let rows = json!([
+        item("CARD", card),
+        item("VIRT", payment),
+        item("CARD", &card.replace("item-3", "other")),
+        item("VIRT", &payment.replace("operation", "different")),
+        item("CARD", &format!("{card}&redirect=true")),
+        item("VIRT", &format!("https://example.invalid{payment}")),
+        item("CARD", &card.replace("03-16", "02-30")),
+        item("OTHER", payment),
+    ]);
+    let target = json!({"counterPart":{"name":"A. Example"},"account":{"iban":"XX0012345678","bic":"EXAMPLE"}});
+    let own = json!({"account":{"contractId":"item-3"}});
+    let data = json!({"payment":{"debtor":own,"creditor":target,"label":{"creditLabel":"Reimbursement"},"executionTransferType":"IP"},"audits":[{"auditDate":"2026-03-16","simplifiedAuditLabel":"Completed"}]});
+    let incoming = json!({"payment":{"creditor":own,"debtor":target}});
+    let mut replies = replies()
+        .into_iter()
+        .take(FIRST_HISTORY)
+        .chain([
+            body(rows.to_string()),
+            body(r#"{"merchant":{"name":"Store"}}"#),
+            body("{}"),
+            body(json!({"payment":{"creditor":own}}).to_string()),
+            body(data.to_string()),
+            body(incoming.to_string()),
+        ])
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (i, reply) = replies.next().unwrap();
+        if i > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            let relative = if i == FIRST_HISTORY + 1 {
+                card
+            } else {
+                payment
+            };
+            assert_eq!(req.url().as_str(), format!("{API}{relative}"));
+            assert_eq!(req.method(), reqwest::Method::GET);
+            assert_eq!(req.headers()["apikey"], "fixture");
+        }
+        Ok(reply)
+    });
+    let mut c = bank.connect(&mut synthetic_answer).unwrap();
+    let current = c.refresh().unwrap();
+    let at = current
+        .received_at
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let query = |index, received_at_ms| TransactionDetails {
+        account: 0,
+        index,
+        received_at_ms,
+    };
+    assert!(c.action(query(0, at - 1)).is_err());
+    for i in 2..9 {
+        assert!(c.action(query(i, at)).is_err());
+    }
+    assert_eq!(c.action(query(0, at)).unwrap()["info"], json!(["Store"]));
+    assert!(c.action(query(1, at)).is_err());
+    assert!(c.action(query(1, at)).is_err());
+    let result = c.action(query(1, at)).unwrap().to_string();
+    for field in [
+        "Transfer type · IP",
+        "Reference · Reimbursement",
+        "Recipient · A. Example",
+        "IBAN ending · 5678",
+        "2026-03-16 · Completed",
+    ] {
+        assert!(result.contains(field));
+    }
+    assert!(!result.contains("XX001234"));
+    assert!(
+        c.action(query(1, at))
+            .unwrap()
+            .to_string()
+            .contains("Sender · A. Example")
+    );
+    drop(c);
+    assert!(replies.next().is_none());
+}
