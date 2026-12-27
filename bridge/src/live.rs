@@ -205,6 +205,8 @@ pub extern "C" fn hoardling_report(id: u64, kind: u8, account: usize) -> *mut c_
         3 => ServiceQuery::Alerts,
         4 => ServiceQuery::Forecast { account },
         5 => ServiceQuery::AccountDetails,
+        6 => ServiceQuery::Messages,
+        7 => ServiceQuery::Requests,
         _ => {
             return CString::new(serde_json::to_vec(&Reply::stopped(CLOSED)).unwrap())
                 .unwrap()

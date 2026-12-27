@@ -107,7 +107,64 @@ fn segment(raw: &str) -> Result<String> {
     Ok(percent_encoding::utf8_percent_encode(raw, percent_encoding::NON_ALPHANUMERIC).to_string())
 }
 
+fn forecast(v: &Value) -> Result<Vec<ReportRow>> {
+    let mut row = ReportRow::new(&Value::from("Forecast balance"), &Value::Null)?;
+    row.field("As of", &v["date"]);
+    row.amount("Balance", &v["amount"])?;
+    if let Some(parts) = v["familyBreakdown"].as_array() {
+        for part in parts {
+            row.amount(&label(&part["family"]).ok_or(BAD)?, &part["amount"])?;
+        }
+    }
+    Ok(vec![row])
+}
+
 impl Session<'_> {
+    fn correspondence(&mut self, messages: bool, key: &HeaderValue) -> Result<Vec<ReportRow>> {
+        let (op, query) = if messages {
+            (
+                "Messages",
+                r#"query Messages { cockpit { messages { list(pageNumber:1, pageSize:100, publicationType:"SYNTHESE_TC", order:"mention") { content { subject startDate isRead } } } } }"#,
+            )
+        } else {
+            (
+                "Requests",
+                r#"query Requests { cockpit { requests(status:["OPEN","CANCELED","DONE","IN_PROGRESS","PENDING"]) { created description status_label } } }"#,
+            )
+        };
+        let request = self
+            .client
+            .post(format!("{API}/cockpit-bff/graphql"))
+            .header("apikey", key)
+            .json(&serde_json::json!({"operationName":op,"query":query}));
+        let body = self.json(request)?;
+        let data = &body["data"]["cockpit"];
+        if messages {
+            list(&data["messages"]["list"]["content"])?
+                .iter()
+                .map(|message| {
+                    let mut row = ReportRow::new(&message["subject"], &Value::Null)?;
+                    row.field("Received", &message["startDate"]);
+                    if let Some(read) = message["isRead"].as_bool() {
+                        row.fields
+                            .push(("Status".into(), if read { "Read" } else { "Unread" }.into()));
+                    }
+                    Ok(row)
+                })
+                .collect()
+        } else {
+            list(&data["requests"])?
+                .iter()
+                .map(|item| {
+                    let mut row = ReportRow::new(&item["description"], &Value::Null)?;
+                    row.field("Created", &item["created"]);
+                    row.field("Status", &item["status_label"]);
+                    Ok(row)
+                })
+                .collect()
+        }
+    }
+
     pub(super) fn report(
         &mut self,
         query: ServiceQuery,
@@ -144,15 +201,13 @@ impl Session<'_> {
                     return Err("Select a current account and refresh first.");
                 };
                 let id = segment(&account.reference)?;
-                get(self,&format!("account-api/v2/accounts/{id}/forecasted-balance?breakdown=calendar,origin&forecastedAccountingTransactionBreakdown=carte_dd")).and_then(|v|{
-                    let mut row=ReportRow::new(&Value::from("Forecast balance"),&Value::Null)?;
-                    row.field("As of",&v["date"]);
-                    row.amount("Balance",&v["amount"])?;
-                    if let Some(parts)=v["familyBreakdown"].as_array(){
-                        for part in parts{row.amount(&label(&part["family"]).ok_or(BAD)?,&part["amount"])?;}
-                    }
-                    Ok(vec![row])
-                })
+                let path = format!(
+                    "account-api/v2/accounts/{id}/forecasted-balance?breakdown=calendar,origin&forecastedAccountingTransactionBreakdown=carte_dd"
+                );
+                get(self, &path).and_then(|v| forecast(&v))
+            }
+            ServiceQuery::Messages | ServiceQuery::Requests => {
+                self.correspondence(matches!(query, ServiceQuery::Messages), key)
             }
             ServiceQuery::VirtualCards | ServiceQuery::VirtualActivity => {
                 self.virtual_report(matches!(query, ServiceQuery::VirtualActivity))

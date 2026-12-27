@@ -79,7 +79,7 @@ fn only_the_current_foreground_attempt_accepts_an_answer() {
             assert_eq!(value["error"]["kind"], "unavailable");
         }
     }
-    for kind in 0..=6 {
+    for kind in 0..=8 {
         unsafe {
             crate::hoardling_free(hoardling_report(id, kind, 0));
         }

@@ -2124,3 +2124,31 @@ fn service_reports_are_minimal_get_only_and_not_persisted() {
     drop(conn);
     assert!(responses.next().is_none());
 }
+
+#[test]
+fn inbox_and_requests_read_summaries_only() {
+    use crate::engine::ServiceQuery::*;
+    let mut replies=replies().into_iter().take(FORMAT).chain([
+        body(r#"{"data":{"cockpit":{"messages":{"list":{"content":[{"subject":"Hello","isRead":false,"startDate":"2026-01-03","id":"hidden"}]}}}}}"#),
+        body(r#"{"data":{"cockpit":{"requests":[{"description":"Change","status_label":"Open","created":"2026-01-04"}]}}}"#),
+        body(r#"{"errors":[{}]}"#)
+    ]).enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (index, reply) = replies.next().unwrap();
+        if index >= FORMAT {
+            let req = builder.build().unwrap();
+            assert_eq!(req.url().path(), "/cockpit-bff/graphql");
+            let body: Value =
+                serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+            assert!(body["query"].as_str().unwrap().starts_with("query "));
+        }
+        Ok(reply)
+    });
+    let mut conn = bank.connect(&mut synthetic_answer).unwrap();
+    for (q, expected) in [(Messages, "Unread"), (Requests, "Open")] {
+        let text = serde_json::to_string(&conn.service_info(q).unwrap()).unwrap();
+        assert!(text.contains(expected));
+        assert!(!text.contains("hidden"));
+    }
+    assert!(conn.service_info(Messages).is_err());
+}

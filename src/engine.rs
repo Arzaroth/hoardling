@@ -91,6 +91,8 @@ pub enum ServiceQuery {
         account: usize,
     },
     AccountDetails,
+    Messages,
+    Requests,
     Directory,
     Limits {
         version: u64,
