@@ -79,28 +79,84 @@ impl Reading {
     }
 }
 
-type Reader<'a> = dyn FnMut(Option<&Reading>) -> Result<Vec<Account>, ReadError> + 'a;
+pub enum ServiceQuery {
+    CardStatus {
+        account: usize,
+    },
+    Directory,
+    Limits {
+        version: u64,
+        source: usize,
+        target: usize,
+    },
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceInfo {
+    ActiveCard(bool),
+    Directory {
+        version: u64,
+        sources: Vec<TransferSource>,
+    },
+    Limits(Vec<TransferLimit>),
+}
+
+#[derive(serde::Serialize)]
+pub struct TransferLimit {
+    pub kind: &'static str,
+    pub minimum: Option<i64>,
+    pub maximum: Option<i64>,
+    pub inactive: bool,
+}
+
+#[derive(serde::Serialize)]
+pub struct TransferSource {
+    pub label: String,
+    pub recipients: Vec<Recipient>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Recipient {
+    pub label: String,
+    pub bank: Option<String>,
+}
+
+pub(crate) trait Reader {
+    fn read(&mut self, previous: Option<&Reading>) -> Result<Vec<Account>, ReadError>;
+
+    fn service_info(
+        &mut self,
+        _query: ServiceQuery,
+        _reading: Option<&Reading>,
+    ) -> Result<ServiceInfo, ReadError> {
+        Err(ReadError::Unavailable("Transfer accounts unavailable."))
+    }
+}
+
+struct Single<F>(F);
+
+impl<F: FnMut(Option<&str>) -> Result<Account, ReadError>> Reader for Single<F> {
+    fn read(&mut self, previous: Option<&Reading>) -> Result<Vec<Account>, ReadError> {
+        (self.0)(previous.map(|r| r.account.reference.as_str())).map(|account| vec![account])
+    }
+}
 
 pub struct Connection<'a> {
     provider_id: &'static str,
-    reader: Option<Box<Reader<'a>>>,
+    reader: Option<Box<dyn Reader + 'a>>,
     last: Option<Reading>,
 }
 
 impl<'a> Connection<'a> {
     pub fn new(
         provider_id: &'static str,
-        mut read: impl FnMut(Option<&str>) -> Result<Account, ReadError> + 'a,
+        read: impl FnMut(Option<&str>) -> Result<Account, ReadError> + 'a,
     ) -> Self {
-        Self::portfolio(provider_id, move |previous| {
-            read(previous.map(|r| r.account.reference.as_str())).map(|account| vec![account])
-        })
+        Self::portfolio(provider_id, Single(read))
     }
 
-    pub(crate) fn portfolio(
-        provider_id: &'static str,
-        read: impl FnMut(Option<&Reading>) -> Result<Vec<Account>, ReadError> + 'a,
-    ) -> Self {
+    pub(crate) fn portfolio(provider_id: &'static str, read: impl Reader + 'a) -> Self {
         Self {
             provider_id,
             reader: Some(Box::new(read)),
@@ -116,10 +172,25 @@ impl<'a> Connection<'a> {
         self.last.as_ref()
     }
 
+    pub fn service_info(&mut self, query: ServiceQuery) -> Result<ServiceInfo, ReadError> {
+        let result = self
+            .reader
+            .as_mut()
+            .ok_or(ReadError::SignInRequired)?
+            .service_info(query, self.last.as_ref());
+        if result
+            .as_ref()
+            .is_err_and(|e| !matches!(e, ReadError::Unavailable(_)))
+        {
+            self.reader = None;
+        }
+        result
+    }
+
     pub fn refresh(&mut self) -> Result<&Reading, ReadError> {
         let reader = self.reader.as_mut().ok_or(ReadError::SignInRequired)?;
         let previous = self.last.as_ref();
-        let mut accounts = match reader(previous) {
+        let mut accounts = match reader.read(previous) {
             Ok(account) => account,
             Err(error) => {
                 if !matches!(error, ReadError::Unavailable(_)) {

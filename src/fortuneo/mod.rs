@@ -3,6 +3,7 @@ mod auth;
 #[cfg(target_os = "linux")]
 mod local;
 mod sms;
+mod transfers;
 
 use crate::{
     Failure, cents,
@@ -60,7 +61,7 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
 
     fn connect(&mut self, ask: &mut Ask<'_>) -> Result<Connection<'_>> {
         let id = self.info().id;
-        let (mut session, key) = open_session(
+        let (session, key) = open_session(
             client().cookie_store(true),
             &mut self.0,
             false,
@@ -72,17 +73,10 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
                 Ok(input)
             },
         )?;
-        Ok(Connection::portfolio(id, move |previous| {
-            session
-                .portfolio(&key, previous)
-                .map_err(|error| match error {
-                    DENIED | CHALLENGE | SCA | SCA_SMS | REDIRECT => ReadError::SignInRequired,
-                    crate::DIFFERENT => ReadError::AccountChanged,
-                    NETWORK | CANCELLED | RATE_LIMIT | UNAVAILABLE => ReadError::Unavailable(error),
-                    _ if session.retain_session => ReadError::Unavailable(error),
-                    _ => ReadError::Stopped(error),
-                })
-        }))
+        Ok(Connection::portfolio(
+            id,
+            transfers::WebReader::new(session, key),
+        ))
     }
 
     fn probe(&mut self, options: Options, ask: &mut Ask<'_>) -> Result<usize> {
