@@ -34,7 +34,15 @@ enum BankTask {
   iban('Account IBAN', Icons.numbers_rounded, true),
   archive('Search bank history', Icons.manage_search_rounded, true),
   history('Export history', Icons.download_rounded, true),
-  documents('Statements', Icons.description_outlined, true);
+  documents('Statements', Icons.description_outlined, true),
+  upcoming(
+    'Upcoming transfers and debits',
+    Icons.calendar_month_outlined,
+    true,
+  ),
+  authorizations('Pending card payments', Icons.credit_card_outlined, true),
+  deferred('Deferred card payments', Icons.date_range_outlined, true),
+  holds('Cheque holds', Icons.receipt_long_outlined, true);
 
   const BankTask(this.title, this.icon, [this.current = false]);
   final String title;
@@ -469,6 +477,21 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
 
   Future<void> select(int index) async {
     final row = rows[index];
+    if (row['edit'] == 'forecastDetail') {
+      final reply = await run({
+        'op': 'select',
+        'version': version,
+        'index': index,
+      });
+      if (!mounted || reply == null) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (ctx) => _ForecastDetail(row, reply),
+      );
+      return;
+    }
     if (row['edit'] == 'pdf') {
       result = null;
       final reply = await run({
@@ -925,7 +948,14 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                   ),
                 for (final (i, row) in rows.indexed)
                   if (matches(row)) ...[
-                    if (row['options'] case final List amounts)
+                    if (row['minor'] is int)
+                      _ForecastEntry(
+                        row,
+                        onTap: busy || row['edit'] == null
+                            ? null
+                            : () => select(i),
+                      )
+                    else if (row['options'] case final List amounts)
                       ExpansionTile(
                         key: ValueKey((version, i)),
                         tilePadding: EdgeInsets.zero,
@@ -1456,6 +1486,111 @@ class _DebitFiltersState extends State<_DebitFilters> {
               child: const Text('Search direct debits'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ForecastEntry extends StatelessWidget {
+  const _ForecastEntry(this.row, {this.onTap});
+  final Json row;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final minor = row['minor']! as int;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    row['title']! as String,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                if (row['edit'] != null) const Icon(Icons.chevron_right),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                Text(
+                  row['detail']! as String,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: Hoard.of(context).quiet,
+                  ),
+                ),
+                Text(
+                  money(minor, 'EUR', 2, sign: true),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: minor > 0 ? Hoard.of(context).credit : null,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ForecastDetail extends StatelessWidget {
+  const _ForecastDetail(this.row, this.data);
+  final Json row;
+  final Json data;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = (data['info'] as List? ?? []).cast<String>();
+    final items = (data['rows'] as List? ?? []).cast<Json>();
+    return SafeArea(
+      child: FractionallySizedBox(
+        heightFactor: .82,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ForecastEntry({...row, 'edit': null}),
+              const Divider(),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: items.isNotEmpty
+                      ? items.length
+                      : lines.isNotEmpty
+                      ? lines.length
+                      : 1,
+                  itemBuilder: (_, index) {
+                    if (items.isNotEmpty) return _ForecastEntry(items[index]);
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        lines.isEmpty ? 'No entries to display.' : lines[index],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -86,7 +86,14 @@ class ServiceMenu extends StatelessWidget {
                     onTap: () => Navigator.pop(ctx, s),
                   ),
                 const Divider(),
-                for (final t in BankTask.values)
+                for (final t in BankTask.values.where(
+                  (t) => !const {
+                    BankTask.upcoming,
+                    BankTask.authorizations,
+                    BankTask.deferred,
+                    BankTask.holds,
+                  }.contains(t),
+                ))
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                     leading: Icon(t.icon, color: theme.colorScheme.primary),
@@ -338,15 +345,26 @@ class _FortuneoServicesState extends State<FortuneoServices> {
               ),
             if (!widget.account.needsSignIn && !busy)
               for (final task in switch (widget.section) {
+                FortuneoSection.forecast => [
+                  BankTask.upcoming,
+                  BankTask.authorizations,
+                  BankTask.deferred,
+                  BankTask.holds,
+                ],
                 FortuneoSection.cards => [
                   BankTask.region,
                   BankTask.limits,
                   BankTask.contactless,
                   BankTask.online,
                   BankTask.thresholds,
+                  BankTask.authorizations,
+                  BankTask.deferred,
                 ],
                 FortuneoSection.virtual => [BankTask.manage],
-                FortuneoSection.transfers => [BankTask.orders],
+                FortuneoSection.transfers => [
+                  BankTask.orders,
+                  BankTask.upcoming,
+                ],
                 FortuneoSection.beneficiaries => [
                   BankTask.payees,
                   BankTask.external,
