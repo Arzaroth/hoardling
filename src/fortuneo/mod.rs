@@ -265,12 +265,16 @@ impl Session<'_> {
 
     fn json(&mut self, request: RequestBuilder) -> Result<Value> {
         let data = self.body(request)?;
+        Self::decode_json(&data)
+    }
+
+    fn decode_json(data: &[u8]) -> Result<Value> {
         if data.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'<') {
-            account::page(&data)?;
+            account::page(data)?;
             return Err("Fortuneo returned a web page where JSON was expected. Stopped.");
         }
         let value: Value =
-            serde_json::from_slice(&data).map_err(|_| "Expected a JSON response from Fortuneo.")?;
+            serde_json::from_slice(data).map_err(|_| "Expected a JSON response from Fortuneo.")?;
         check_result(&value)?;
         Ok(value)
     }
