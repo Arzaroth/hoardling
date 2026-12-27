@@ -28,6 +28,10 @@ whether the engine can request limits for that pair. Card status requires a curr
 reading on this connection. The [bridge](../../bridge/src/live.rs)
 serializes requests. A service reply cannot update the reading timestamp.
 
+The [report decoder](../../src/fortuneo/reports.rs) returns typed rows with a title,
+an optional ending, text fields and integer EUR amounts. Unknown currency
+amounts fail the report. It cannot change the active account or write a snapshot.
+
 ## What is in a reading
 
 One connection covers a provider portfolio. The first successful refresh

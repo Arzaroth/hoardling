@@ -167,6 +167,22 @@ active-card boolean for a current account. The implementation uses synthetic
 [contract tests](../../src/fortuneo/tests.rs). Live response compatibility
 remains unverified.
 
+## Additional service reports
+
+The [report reader](../../src/fortuneo/reports.rs) requests physical cards, alerts,
+current-account forecasts and visible unrestricted account details from the
+existing API origin. The cockpit queries return up to 100 message subjects
+and the status of service requests. They never request a message body or send
+a reply. Each virtual card view reads the eligible card list from the customer
+origin and uses its contract references only on that origin. It requests
+active cards or their transactions. No API key is copied to that origin.
+Card and IBAN suffixes are at most four digits. The service data never updates
+the saved reading. The native reader does not initiate a change or an approval.
+
+Directory entries with just a type and provider describe routing options.
+They have no recipient identity. Labeled entries can include a bank-reported
+activation flag and the last four digits of a masked IBAN.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

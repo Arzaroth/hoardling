@@ -21,7 +21,9 @@ or bank test credentials. There is no live submission adapter.
 The [native service decision](../decisions/DEC-20261227-c7bca6-fortuneo-action-origin.md)
 replaces the customer site shortcut. The [native screen](../../app/lib/src/fortuneo_services.dart)
 requests the bank's transfer directory and limits for one selected pair,
-or checks for an active card. The browser does not open. Recipients
+or checks for an active card. The [report views](../architecture/connectors.md#additional-service-reports)
+also show card service states, active virtual cards and their activity, account
+details, forecasts, bank alerts, message summaries and service requests. The browser does not open. Recipients
 include any internal accounts in the transfer list. Reported ranges are
 informational. A local comparison never initiates a payment. The app keeps
 payees out of the encrypted account snapshot.

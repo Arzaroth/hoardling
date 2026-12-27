@@ -32,7 +32,14 @@ Select a debit account and search by recipient or bank. Some recipients
 can only be displayed. For others, tap the name to check the bank's limits
 and compare an amount locally. This does not verify a payee or guarantee
 a transfer. **Cards** checks whether the selected current account has
-an active card. The result is a yes or no, with a retry if the read fails.
+an active card. Open **My cards** to see card details and reported
+settings. **Virtual cards** and **Virtual card activity** read active
+cards and their transactions separately.
+
+**More** includes those views plus **Account details**, **Forecast**,
+**Bank alerts**, **Message subjects** and **Service requests**. Forecast
+requires a current account. Use the magnifier next to **Activity** to
+search a transaction label locally, including within a selected month.
 
 The [native reads](brain/features/native-actions.md) use the signed-in session.
 They have synthetic tests and still need live confirmation. Nothing opens in

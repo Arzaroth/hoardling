@@ -1,0 +1,454 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T17:57:03.290Z",
+  "title": "Design System: Hoardling",
+  "extensions": {
+    "colorMeta": {
+      "lagoon": {
+        "role": "primary",
+        "displayName": "Ultramarine",
+        "canonical": "#202D97",
+        "tonalRamp": [
+          "oklch(15% 0.0342 269.7)",
+          "oklch(26% 0.0770 269.7)",
+          "oklch(38% 0.1283 269.7)",
+          "oklch(49% 0.1711 269.7)",
+          "oklch(61% 0.1711 269.7)",
+          "oklch(72% 0.1283 269.7)",
+          "oklch(84% 0.0770 269.7)",
+          "oklch(95% 0.0239 269.7)"
+        ]
+      },
+      "lagoon-dark": {
+        "role": "primary",
+        "displayName": "Deep ultramarine",
+        "canonical": "#151E6C",
+        "tonalRamp": [
+          "oklch(15% 0.0267 270.1)",
+          "oklch(26% 0.0601 270.1)",
+          "oklch(38% 0.1002 270.1)",
+          "oklch(49% 0.1336 270.1)",
+          "oklch(61% 0.1336 270.1)",
+          "oklch(72% 0.1002 270.1)",
+          "oklch(84% 0.0601 270.1)",
+          "oklch(95% 0.0187 270.1)"
+        ]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Action blue",
+        "canonical": "#293AC5",
+        "tonalRamp": [
+          "oklch(15% 0.0426 269.1)",
+          "oklch(26% 0.0958 269.1)",
+          "oklch(38% 0.1597 269.1)",
+          "oklch(49% 0.2129 269.1)",
+          "oklch(61% 0.2129 269.1)",
+          "oklch(72% 0.1597 269.1)",
+          "oklch(84% 0.0958 269.1)",
+          "oklch(95% 0.0298 269.1)"
+        ]
+      },
+      "action-dark": {
+        "role": "primary",
+        "displayName": "Action periwinkle",
+        "canonical": "#B7C3FF",
+        "tonalRamp": [
+          "oklch(15% 0.0171 275.6)",
+          "oklch(26% 0.0384 275.6)",
+          "oklch(38% 0.0641 275.6)",
+          "oklch(49% 0.0854 275.6)",
+          "oklch(61% 0.0854 275.6)",
+          "oklch(72% 0.0641 275.6)",
+          "oklch(84% 0.0384 275.6)",
+          "oklch(95% 0.0120 275.6)"
+        ]
+      },
+      "on-action": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(15% 0.0000 162.1)",
+          "oklch(26% 0.0000 162.1)",
+          "oklch(38% 0.0000 162.1)",
+          "oklch(49% 0.0000 162.1)",
+          "oklch(61% 0.0000 162.1)",
+          "oklch(72% 0.0000 162.1)",
+          "oklch(84% 0.0000 162.1)",
+          "oklch(95% 0.0000 162.1)"
+        ]
+      },
+      "on-action-dark": {
+        "role": "neutral",
+        "displayName": "Midnight blue",
+        "canonical": "#13206D",
+        "tonalRamp": [
+          "oklch(15% 0.0266 268.6)",
+          "oklch(26% 0.0599 268.6)",
+          "oklch(38% 0.0999 268.6)",
+          "oklch(49% 0.1331 268.6)",
+          "oklch(61% 0.1331 268.6)",
+          "oklch(72% 0.0999 268.6)",
+          "oklch(84% 0.0599 268.6)",
+          "oklch(95% 0.0186 268.6)"
+        ]
+      },
+      "gold": {
+        "role": "secondary",
+        "displayName": "Apricot",
+        "canonical": "#FFBE89",
+        "tonalRamp": [
+          "oklch(15% 0.0203 60.0)",
+          "oklch(26% 0.0457 60.0)",
+          "oklch(38% 0.0762 60.0)",
+          "oklch(49% 0.1015 60.0)",
+          "oklch(61% 0.1015 60.0)",
+          "oklch(72% 0.0762 60.0)",
+          "oklch(84% 0.0457 60.0)",
+          "oklch(95% 0.0142 60.0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Seal ink",
+        "canonical": "#141844",
+        "tonalRamp": [
+          "oklch(15% 0.0164 274.3)",
+          "oklch(26% 0.0369 274.3)",
+          "oklch(38% 0.0614 274.3)",
+          "oklch(49% 0.0819 274.3)",
+          "oklch(61% 0.0819 274.3)",
+          "oklch(72% 0.0614 274.3)",
+          "oklch(84% 0.0369 274.3)",
+          "oklch(95% 0.0115 274.3)"
+        ]
+      },
+      "thread": {
+        "role": "secondary",
+        "displayName": "Blue thread",
+        "canonical": "#91ABFF",
+        "tonalRamp": [
+          "oklch(15% 0.0250 270.1)",
+          "oklch(26% 0.0562 270.1)",
+          "oklch(38% 0.0936 270.1)",
+          "oklch(49% 0.1248 270.1)",
+          "oklch(61% 0.1248 270.1)",
+          "oklch(72% 0.0936 270.1)",
+          "oklch(84% 0.0562 270.1)",
+          "oklch(95% 0.0175 270.1)"
+        ]
+      },
+      "butter": {
+        "role": "neutral",
+        "displayName": "Ivory",
+        "canonical": "#F8F9FF",
+        "tonalRamp": [
+          "oklch(15% 0.0016 278.6)",
+          "oklch(26% 0.0036 278.6)",
+          "oklch(38% 0.0060 278.6)",
+          "oklch(49% 0.0080 278.6)",
+          "oklch(61% 0.0080 278.6)",
+          "oklch(72% 0.0060 278.6)",
+          "oklch(84% 0.0036 278.6)",
+          "oklch(95% 0.0011 278.6)"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#D0D9FF",
+        "tonalRamp": [
+          "oklch(15% 0.0106 274.8)",
+          "oklch(26% 0.0239 274.8)",
+          "oklch(38% 0.0399 274.8)",
+          "oklch(49% 0.0532 274.8)",
+          "oklch(61% 0.0532 274.8)",
+          "oklch(72% 0.0399 274.8)",
+          "oklch(84% 0.0239 274.8)",
+          "oklch(95% 0.0075 274.8)"
+        ]
+      },
+      "mist-dark": {
+        "role": "neutral",
+        "displayName": "Night mist",
+        "canonical": "#C3CDFF",
+        "tonalRamp": [
+          "oklch(15% 0.0141 276.0)",
+          "oklch(26% 0.0317 276.0)",
+          "oklch(38% 0.0529 276.0)",
+          "oklch(49% 0.0705 276.0)",
+          "oklch(61% 0.0705 276.0)",
+          "oklch(72% 0.0529 276.0)",
+          "oklch(84% 0.0317 276.0)",
+          "oklch(95% 0.0099 276.0)"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Periwinkle paper",
+        "canonical": "#F6F7FF",
+        "tonalRamp": [
+          "oklch(15% 0.0021 280.5)",
+          "oklch(26% 0.0048 280.5)",
+          "oklch(38% 0.0080 280.5)",
+          "oklch(49% 0.0107 280.5)",
+          "oklch(61% 0.0107 280.5)",
+          "oklch(72% 0.0080 280.5)",
+          "oklch(84% 0.0048 280.5)",
+          "oklch(95% 0.0015 280.5)"
+        ]
+      },
+      "sheet-dark": {
+        "role": "neutral",
+        "displayName": "Night paper",
+        "canonical": "#11142D",
+        "tonalRamp": [
+          "oklch(15% 0.0099 275.9)",
+          "oklch(26% 0.0223 275.9)",
+          "oklch(38% 0.0372 275.9)",
+          "oklch(49% 0.0496 275.9)",
+          "oklch(61% 0.0496 275.9)",
+          "oklch(72% 0.0372 275.9)",
+          "oklch(84% 0.0223 275.9)",
+          "oklch(95% 0.0069 275.9)"
+        ]
+      },
+      "on-sheet": {
+        "role": "neutral",
+        "displayName": "Ledger ink",
+        "canonical": "#14183E",
+        "tonalRamp": [
+          "oklch(15% 0.0144 274.7)",
+          "oklch(26% 0.0324 274.7)",
+          "oklch(38% 0.0540 274.7)",
+          "oklch(49% 0.0719 274.7)",
+          "oklch(61% 0.0719 274.7)",
+          "oklch(72% 0.0540 274.7)",
+          "oklch(84% 0.0324 274.7)",
+          "oklch(95% 0.0101 274.7)"
+        ]
+      },
+      "on-sheet-dark": {
+        "role": "neutral",
+        "displayName": "Pale ledger ink",
+        "canonical": "#F0F2FF",
+        "tonalRamp": [
+          "oklch(15% 0.0035 279.1)",
+          "oklch(26% 0.0079 279.1)",
+          "oklch(38% 0.0131 279.1)",
+          "oklch(49% 0.0175 279.1)",
+          "oklch(61% 0.0175 279.1)",
+          "oklch(72% 0.0131 279.1)",
+          "oklch(84% 0.0079 279.1)",
+          "oklch(95% 0.0025 279.1)"
+        ]
+      },
+      "quiet": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#51597B",
+        "tonalRamp": [
+          "oklch(15% 0.0112 273.9)",
+          "oklch(26% 0.0252 273.9)",
+          "oklch(38% 0.0421 273.9)",
+          "oklch(49% 0.0561 273.9)",
+          "oklch(61% 0.0561 273.9)",
+          "oklch(72% 0.0421 273.9)",
+          "oklch(84% 0.0252 273.9)",
+          "oklch(95% 0.0079 273.9)"
+        ]
+      },
+      "quiet-dark": {
+        "role": "neutral",
+        "displayName": "Light slate",
+        "canonical": "#AEB7DF",
+        "tonalRamp": [
+          "oklch(15% 0.0116 275.1)",
+          "oklch(26% 0.0260 275.1)",
+          "oklch(38% 0.0433 275.1)",
+          "oklch(49% 0.0578 275.1)",
+          "oklch(61% 0.0578 275.1)",
+          "oklch(72% 0.0433 275.1)",
+          "oklch(84% 0.0260 275.1)",
+          "oklch(95% 0.0081 275.1)"
+        ]
+      },
+      "credit": {
+        "role": "tertiary",
+        "displayName": "Credit green",
+        "canonical": "#006B54",
+        "tonalRamp": [
+          "oklch(15% 0.0184 171.2)",
+          "oklch(26% 0.0413 171.2)",
+          "oklch(38% 0.0689 171.2)",
+          "oklch(49% 0.0918 171.2)",
+          "oklch(61% 0.0918 171.2)",
+          "oklch(72% 0.0689 171.2)",
+          "oklch(84% 0.0413 171.2)",
+          "oklch(95% 0.0129 171.2)"
+        ]
+      },
+      "credit-dark": {
+        "role": "tertiary",
+        "displayName": "Credit mint",
+        "canonical": "#79E6C1",
+        "tonalRamp": [
+          "oklch(15% 0.0230 169.2)",
+          "oklch(26% 0.0517 169.2)",
+          "oklch(38% 0.0861 169.2)",
+          "oklch(49% 0.1148 169.2)",
+          "oklch(61% 0.1148 169.2)",
+          "oklch(72% 0.0861 169.2)",
+          "oklch(84% 0.0517 169.2)",
+          "oklch(95% 0.0161 169.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "displayLarge": {
+        "displayName": "Display large",
+        "purpose": "Account balance"
+      },
+      "headlineSmall": {
+        "displayName": "Headline small",
+        "purpose": "Sheet and section headings"
+      },
+      "appBar": {
+        "displayName": "App bar",
+        "purpose": "Service page title"
+      },
+      "titleLarge": {
+        "displayName": "Title large",
+        "purpose": "Bank name"
+      },
+      "titleMedium": {
+        "displayName": "Title medium",
+        "purpose": "Day headings and transaction amounts"
+      },
+      "bodyLarge": {
+        "displayName": "Body large",
+        "purpose": "Transaction labels and instructions"
+      },
+      "bodyMedium": {
+        "displayName": "Body medium",
+        "purpose": "Read time and supporting text"
+      },
+      "labelLarge": {
+        "displayName": "Label large",
+        "purpose": "Text actions"
+      },
+      "filledButton": {
+        "displayName": "Filled button",
+        "purpose": "Filled action labels"
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "seal",
+        "value": "700ms linear alternate",
+        "purpose": "While busy, rotate the rings by 0.18 radians and lift the dragon by 3 logical pixels."
+      },
+      {
+        "name": "refresh",
+        "value": "480ms cubic-bezier(0.215,0.61,0.355,1)",
+        "purpose": "Turn the cropped engraving by 0.04 turns on refresh. Keep the resting position under reduced motion."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Sign in",
+      "kind": "button",
+      "refersTo": "button-filled",
+      "description": "Submit a sign-in form on paper.",
+      "html": "<button class=\"ds-button-filled\">Sign in</button>",
+      "css": ".ds-button-filled{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:#293AC5;color:#FFFFFF;font:660 17px/1.2 \"Bricolage Grotesque\",sans-serif;border-radius:16px;width:100%;min-height:54px} .ds-button-filled:hover{filter:brightness(.96)} .ds-button-filled:focus-visible{outline:2px solid #FFFFFF;outline-offset:2px} .ds-button-filled:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Refresh",
+      "kind": "button",
+      "refersTo": "button-note",
+      "description": "Refresh the balance on ultramarine.",
+      "html": "<div style=\"background:#202D97;padding:12px\"><button class=\"ds-button-note\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M20 5v6h-6 M20 11a8 8 0 1 0-2 7\"/></svg>Refresh</button></div>",
+      "css": ".ds-button-note{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:#FFBE89;color:#141844;font:660 17px/1.2 \"Bricolage Grotesque\",sans-serif;border-radius:16px;min-width:100px;padding:0 20px} .ds-button-note:hover{filter:brightness(.96)} .ds-button-note:focus-visible{outline:2px solid #141844;outline-offset:2px} .ds-button-note:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Retry",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "Retry a service request.",
+      "html": "<button class=\"ds-button-outlined\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M20 5v6h-6 M20 11a8 8 0 1 0-2 7\"/></svg>Retry</button>",
+      "css": ".ds-button-outlined{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:transparent;color:#293AC5;font:600 16px/1.2 \"Bricolage Grotesque\",sans-serif;border-radius:14px;border:1px solid #C5C6D0;padding:0 20px} .ds-button-outlined:hover{filter:brightness(.96)} .ds-button-outlined:focus-visible{outline:2px solid #293AC5;outline-offset:2px} .ds-button-outlined:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Cancel",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Dismiss the sign-in sheet.",
+      "html": "<button class=\"ds-button-text\">Cancel</button>",
+      "css": ".ds-button-text{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:transparent;color:#293AC5;font:600 16px/1.2 \"Bricolage Grotesque\",sans-serif;border-radius:0;padding:0 12px} .ds-button-text:hover{filter:brightness(.96)} .ds-button-text:focus-visible{outline:2px solid #293AC5;outline-offset:2px} .ds-button-text:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Customer ID",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Mask the account identifier on entry.",
+      "html": "<label style=\"display:block;position:relative\"><span style=\"position:absolute;left:16px;top:18px;color:#51597B\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M5 21v-2q0-5 7-5t7 5v2z M16 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0\"/></svg></span><input class=\"ds-field\" type=\"password\" aria-label=\"Customer ID\" placeholder=\"Customer ID\"></label>",
+      "css": ".ds-field{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:transparent;color:#14183E;font:475 16px/1.35 \"Bricolage Grotesque\",sans-serif;border-radius:16px;width:100%;background:#E9EBFB;padding:18px 18px 18px 52px} .ds-field::placeholder{color:#51597B} .ds-field:hover{filter:brightness(.96)} .ds-field:focus-visible{outline:2px solid #293AC5;outline-offset:-2px} .ds-field:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Bank picker",
+      "kind": "card",
+      "refersTo": "bank-card",
+      "description": "Select a bank to read its accounts.",
+      "html": "<button class=\"ds-bank-card\"><span><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M2 9l10-6 10 6z M5 11v8m5-8v8m4-8v8m5-8v8M2 21h20\"/></svg></span><b>Fortuneo<small>Accounts and activity</small></b><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M9 6l6 6-6 6\"/></svg></button>",
+      "css": ".ds-bank-card{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:#F6F7FF;color:#14183E;font:650 20px/1.25 \"Bricolage Grotesque\",sans-serif;border-radius:20px;padding:16px 20px;width:100%;gap:16px;text-align:left} .ds-bank-card span{background:#DFE2F9;color:#293AC5;display:grid;place-items:center;width:48px;height:48px;border-radius:50%} .ds-bank-card b{flex:1;font-weight:650} .ds-bank-card small{display:block;color:#51597B;font:460 14px/1.4 \"Bricolage Grotesque\",sans-serif} .ds-bank-card:hover{filter:brightness(.96)} .ds-bank-card:focus-visible{outline:2px solid #14183E;outline-offset:2px} .ds-bank-card:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Services",
+      "kind": "nav",
+      "refersTo": "service",
+      "description": "Open the list of additional services.",
+      "html": "<nav style=\"background:#202D97;padding:8px\"><button class=\"ds-service\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M4 12h3m4 0h3m4 0h3\"/></svg>More</button></nav>",
+      "css": ".ds-service{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:transparent;color:#F8F9FF;font:460 14px/1.4 \"Bricolage Grotesque\",sans-serif;border-radius:14px;flex-direction:column;gap:6px;font-size:13px;font-weight:600} .ds-service svg{background:rgba(248,249,255,.13);width:24px;height:24px;padding:12px;border-radius:50%;stroke-width:3} .ds-service:hover{filter:brightness(.96)} .ds-service:focus-visible{outline:2px solid #F8F9FF;outline-offset:2px} .ds-service:active{filter:brightness(.90)}"
+    },
+    {
+      "name": "Credit",
+      "kind": "custom",
+      "refersTo": "ledger-row",
+      "description": "Open a transaction detail sheet.",
+      "html": "<button class=\"ds-ledger-row\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M18 6L6 18M6 8v10h10\"/></svg>Refund<strong>+€50.00</strong></button>",
+      "css": ".ds-ledger-row{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;min-width:48px;border:0;background:#F6F7FF;color:#14183E;font:475 16px/1.35 \"Bricolage Grotesque\",sans-serif;border-radius:0;padding:12px 24px;gap:12px;width:100%} .ds-ledger-row svg{background:#E9EBFB;color:#006B54;width:18px;height:18px;padding:9px;border-radius:50%} .ds-ledger-row strong{font-weight:625;font-variant-numeric:tabular-nums;margin-left:auto;color:#006B54} .ds-ledger-row:hover{filter:brightness(.96)} .ds-ledger-row:focus-visible{outline:2px solid #14183E;outline-offset:2px} .ds-ledger-row:active{filter:brightness(.90)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The engraved banknote",
+    "overview": "A dragon guards the center of a two-color guilloche seal. Once a balance is available, the dragon gives way to the figures. Part of the engraving remains visible at the right edge, fading as it approaches the text.\n\nThe account reads like a single note resting on a ledger. The blue field holds the account name, balance and read time together. The paper below gives each payment a line, with room for a long bank label and a fixed right edge for the amount.",
+    "keyCharacteristics": [
+      "Ultramarine ground with apricot details",
+      "A full seal at entry and a cropped rosette behind the balance",
+      "Large white figures and a right-aligned column of signed amounts",
+      "A continuous ledger with day headings"
+    ],
+    "rules": [
+      {
+        "name": "Transaction signs",
+        "body": "Keep the sign on every transaction amount. A credit must still read as incoming when the color and arrow are absent.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do retain the bank’s original labels within the English interface.",
+      "Do let service actions wrap as text grows and keep touch targets at least 48 wide and tall.",
+      "Do pair refresh motion with a text status and respect reduced motion."
+    ],
+    "donts": [
+      "Don't place individual payments in separate cards.",
+      "Don't extend the full dragon seal behind the balance.",
+      "Don't rely on green alone to distinguish a credit."
+    ]
+  }
+}

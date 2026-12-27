@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Redesign Android around a gold dragon seal and engraved banknote. Search activity locally, view recipient status and open native account, forecast, alert, card, virtual card and correspondence reports.
+
 - Remove simulated accounts and banking actions from Android. Open Transfers, Beneficiaries or Cards directly and keep usable entries visible in partial lists.
 - Replace the browser shortcut with native Fortuneo beneficiary search, transfer limit checks and active card status. Live access remains read-only.
 

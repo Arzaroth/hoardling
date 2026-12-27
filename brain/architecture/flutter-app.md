@@ -110,7 +110,16 @@ ignores the offset.
 - Personal mode distinguishes a saved copy from the active session and
   **Previous sign-in** data. The app never merges readings across sessions.
 - The activity view marks card and cash coverage above the list, even when filtered.
-- The dragon moves only during a refresh, and stays still with reduced motion.
+- Activity search is local and resets with a changed reading.
+- The [engraved seal](../../app/lib/src/dragon.dart) honors reduced motion.
+- **More** opens the [service reports](../../src/fortuneo/reports.rs).
+  Cards also links to card and virtual card lists and virtual card purchases.
+  Each report is requested separately and discarded on lock. Account details
+  cover visible unrestricted products. They are separate from balance history.
+- The [design guide](../../DESIGN.md) records the approved visual direction.
+  Both the Android foreground and the in-app emblem use the owner's requested
+  ImageGen artwork of a curled dragon with a coin. Flutter draws the surrounding
+  rosette with paths.
 
 ## Biometric access on Android
 
