@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'account.dart';
 import 'dragon.dart';
@@ -45,7 +46,7 @@ class _AccountPageState extends State<AccountPage>
               ),
               sliver: SliverPadding(
                 padding: const EdgeInsets.only(top: 12),
-                sliver: _History(account.reading),
+                sliver: _History(account.displayed),
               ),
             ),
             SliverFillRemaining(
@@ -75,7 +76,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final reading = account.reading;
+    final reading = account.displayed;
     final problem = account.problem;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,6 +86,7 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (account.personal && reading != null) _Accounts(account),
               if (!account.personal || reading != null)
                 SizedBox(
                   height: MediaQuery.textScalerOf(context).scale(60),
@@ -116,7 +118,9 @@ class _Header extends StatelessWidget {
               ),
               if (account.personal && reading != null)
                 Text(
-                  reading.cardsAndAtmsOnly
+                  reading.balanceOnly
+                      ? 'Balance only'
+                      : reading.cardsAndAtmsOnly
                       ? 'Cards and cash only · activity may be pending'
                       : 'Activity may include pending payments',
                   style: text.bodyMedium?.copyWith(
@@ -201,57 +205,168 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _History extends StatelessWidget {
-  const _History(this.reading);
+class _Accounts extends StatelessWidget {
+  const _Accounts(this.account);
+  final Account account;
 
+  @override
+  Widget build(BuildContext context) {
+    final first = account.reading!;
+    final entries = [first, ...first.others];
+    final style = Theme.of(
+      context,
+    ).textTheme.titleMedium?.copyWith(color: Hoard.butter);
+    if (entries.length == 1) return Text(first.productName, style: style);
+    String label(int index) {
+      final item = entries[index];
+      final same = entries.where((r) => r.product == item.product).toList();
+      return same.length == 1
+          ? item.productName
+          : '${item.productName} ${same.indexOf(item) + 1}';
+    }
+
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<int>(
+        value: account.selected,
+        isExpanded: true,
+        iconEnabledColor: Hoard.gold,
+        onChanged: account.busy ? null : (index) => account.select(index!),
+        selectedItemBuilder: (_) => [
+          for (final i in entries.asMap().keys)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${label(i)} · ${i + 1}/${entries.length}',
+                style: style,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        items: [
+          for (final (i, entry) in entries.indexed)
+            DropdownMenuItem(
+              value: i,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(label(i), overflow: TextOverflow.ellipsis),
+                  ),
+                  Text(
+                    money(
+                      entry.balanceMinor,
+                      entry.currency,
+                      entry.minorDigits,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _History extends StatefulWidget {
+  const _History(this.reading);
   final Reading? reading;
+
+  @override
+  State<_History> createState() => _HistoryState();
+}
+
+class _HistoryState extends State<_History> {
+  String? month;
+
+  @override
+  void didUpdateWidget(_History oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reading != widget.reading) month = null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final quiet = Hoard.of(context).quiet;
-    final reading = this.reading;
+    final reading = widget.reading;
     if (reading == null) return const SliverToBoxAdapter();
-    final rows = reading.transactions;
+    if (reading.balanceOnly) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('Activity is unavailable for this account type.'),
+        ),
+      );
+    }
+    final format = DateFormat.yMMMM();
+    String period(Transaction row) =>
+        row.day == null ? 'Undated' : format.format(row.day!);
+    final months = reading.transactions.map(period).toSet();
+    final rows = month == null
+        ? reading.transactions
+        : reading.transactions.where((row) => period(row) == month).toList();
     final now = DateTime.now();
-    return SliverList.builder(
-      itemCount: rows.length + 1,
-      itemBuilder: (context, index) {
-        if (index == rows.length) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-            child: Text(
-              rows.isEmpty
-                  ? 'The bank returned no payments for this account.'
-                  : reading.cardsAndAtmsOnly
-                  ? 'Card payments and cash withdrawals only. '
-                        'The bank left out everything else.'
-                  : 'That is everything the bank returned. '
-                        'Older payments may exist.',
-              style: text.bodyMedium?.copyWith(color: quiet),
-            ),
-          );
-        }
-        final row = rows[index];
-        final entry = _Row(row: row, reading: reading);
-        if (index > 0 && rows[index - 1].day == row.day) return entry;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  dayName(row.day, now),
-                  style: text.bodyMedium?.copyWith(color: quiet),
-                ),
+    return SliverMainAxisGroup(
+      slivers: [
+        if (months.length > 1)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: DropdownButton<String>(
+                value: month ?? '',
+                isExpanded: true,
+                onChanged: (value) =>
+                    setState(() => month = value == '' ? null : value),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('All months')),
+                  for (final value in months)
+                    DropdownMenuItem(value: value, child: Text(value)),
+                ],
               ),
             ),
-            entry,
-          ],
-        );
-      },
+          ),
+        SliverList.builder(
+          itemCount: rows.length + 1,
+          itemBuilder: (context, index) {
+            if (index == rows.length) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                child: Text(
+                  month != null
+                      ? 'Showing ${rows.length} of ${reading.transactions.length} entries.'
+                      : rows.isEmpty
+                      ? 'The bank returned no payments for this account.'
+                      : reading.cardsAndAtmsOnly
+                      ? 'Card payments and cash withdrawals only. '
+                            'The bank left out everything else.'
+                      : 'That is everything the bank returned. '
+                            'Older payments may exist.',
+                  style: text.bodyMedium?.copyWith(color: quiet),
+                ),
+              );
+            }
+            final row = rows[index];
+            final entry = _Row(row: row, reading: reading);
+            if (index > 0 && rows[index - 1].day == row.day) return entry;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      dayName(row.day, now),
+                      style: text.bodyMedium?.copyWith(color: quiet),
+                    ),
+                  ),
+                ),
+                entry,
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }

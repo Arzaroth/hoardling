@@ -36,6 +36,9 @@ class Reading {
     required this.minorDigits,
     required this.balanceMinor,
     required this.cardsAndAtmsOnly,
+    this.product = 'current',
+    this.balanceOnly = false,
+    this.others = const [],
     required this.transactions,
   });
 
@@ -47,6 +50,12 @@ class Reading {
       minorDigits = json['minor_digits']! as int,
       balanceMinor = json['balance_minor']! as int,
       cardsAndAtmsOnly = json['history'] == 'cards_and_atms',
+      balanceOnly = json['history'] == 'balance_only',
+      product = json['product'] as String? ?? 'current',
+      others = [
+        for (final item in json['others'] as List<Object?>? ?? const [])
+          Reading.fromJson(item! as Map<String, Object?>),
+      ],
       transactions = [
         for (final row in json['transactions']! as List<Object?>)
           Transaction.fromJson(row! as Map<String, Object?>),
@@ -57,6 +66,23 @@ class Reading {
   final int minorDigits;
   final int balanceMinor;
   final bool cardsAndAtmsOnly;
+  final bool balanceOnly;
+  final String product;
+  final List<Reading> others;
+
+  String get productName => switch (product) {
+    'current' => 'Current account',
+    'savings' => 'Savings account',
+    'external' => 'External account',
+    'life_insurance' => 'Life insurance',
+    'retirement' => 'Retirement savings',
+    'share_savings' => 'Share savings plan',
+    'securities' => 'Securities',
+    'cash' => 'Cash account',
+    'mortgage' => 'Mortgage outstanding',
+    'external_investment' => 'External investment',
+    _ => 'Account',
+  };
   final List<Transaction> transactions;
 
   Map<String, Object?> toJson() => {
@@ -64,7 +90,13 @@ class Reading {
     'currency': currency,
     'minor_digits': minorDigits,
     'balance_minor': balanceMinor,
-    'history': cardsAndAtmsOnly ? 'cards_and_atms' : 'returned_activity',
+    'history': balanceOnly
+        ? 'balance_only'
+        : cardsAndAtmsOnly
+        ? 'cards_and_atms'
+        : 'returned_activity',
+    'product': product,
+    if (others.isNotEmpty) 'others': others,
     'transactions': transactions,
   };
 }

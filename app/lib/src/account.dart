@@ -27,6 +27,16 @@ class Account extends ChangeNotifier {
   final AccountChoice choice;
 
   Reading? reading;
+  int _selected = 0;
+  int get selected => _selected;
+  Reading? get displayed =>
+      _selected == 0 ? reading : reading!.others[_selected - 1];
+
+  void select(int index) {
+    _selected = index;
+    notifyListeners();
+  }
+
   Problem? problem;
   bool busy = false;
   bool _disposed = false;
@@ -34,6 +44,7 @@ class Account extends ChangeNotifier {
   Future<void> connect() => _run(() async {
     if (personal) {
       restored = reading != null;
+      _selected = 0;
     } else if (!restored) {
       reading = null;
     }
@@ -48,6 +59,7 @@ class Account extends ChangeNotifier {
   Future<void> _read() async {
     final update = await _engine.refresh(choice.id);
     if (_disposed) return;
+    if (_selected > update.others.length) _selected = 0;
     reading = update;
     restored = false;
     onRead?.call(choice.id, update);
