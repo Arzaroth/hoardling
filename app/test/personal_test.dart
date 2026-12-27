@@ -576,6 +576,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'portfolio switching and month filters work offline and after restart',
+    (tester) async {
+      final primary = reading(
+        balance: 105,
+        rows: [
+          Transaction(
+            amountMinor: -102,
+            label: 'Newer',
+            paid: DateTime(2026, 12, 12),
+          ),
+          Transaction(
+            amountMinor: 230,
+            label: 'Earlier',
+            paid: DateTime(2026, 3, 10),
+          ),
+        ],
+      ).toJson();
+      primary['others'] = [
+        {...reading(balance: 275, rows: []).toJson(), 'product': 'savings'},
+        {
+          ...reading(balance: 317, rows: []).toJson(),
+          'product': 'mortgage',
+          'history': 'balance_only',
+        },
+        {...reading(balance: 180, rows: []).toJson(), 'product': 'savings'},
+      ];
+      await open(tester);
+      client.events.addAll([
+        'done',
+        jsonDecode(jsonEncode({'reading': primary})) as Object,
+      ]);
+      await tap(tester, 'Sign in to Fortuneo');
+      await tap(tester, 'All months');
+      await tap(tester, 'March 2026');
+      expect(find.text('Newer'), findsNothing);
+      expect(find.text('Earlier'), findsOneWidget);
+      await tap(tester, 'March 2026');
+      await tap(tester, 'All months');
+      expect(find.text('Newer'), findsOneWidget);
+      await tap(tester, 'Current account · 1/4');
+      await tap(tester, 'Savings account 2');
+      expect(find.text('€1.80'), findsOneWidget);
+      expect(find.text('Earlier'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      await tap(tester, 'Current account · 1/4');
+      await tap(tester, 'Mortgage outstanding');
+      expect(find.text('€3.17'), findsOneWidget);
+      expect(find.text('Balance only'), findsOneWidget);
+      expect(find.textContaining('Activity is unavailable'), findsOneWidget);
+      expect(client.starts, 1);
+      expect(client.requests, [false, true]);
+    },
+  );
+
   testWidgets('enrollment is required before sign-in', (tester) async {
     enrolled = false;
     await tester.pumpWidget(

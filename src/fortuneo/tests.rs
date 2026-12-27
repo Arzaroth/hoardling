@@ -1715,3 +1715,111 @@ fn interrupted_and_transient_reads_leave_the_session_available_until_bank_denial
     }
     assert_eq!(connection.cached().unwrap().account.balance_minor, -1240);
 }
+
+#[test]
+fn portfolio_keeps_products_separate_and_checks_every_reference_before_history() {
+    use crate::engine::{HistoryScope, Product};
+    let holdings = |savings: &str| {
+        let group = |id: &str| serde_json::json!({"accounts":[{"id":id,"balance":{"amount":"0.51","currency":"EUR"}}]});
+        body(serde_json::json!({"data":{"equipment":{
+            "banking":{"current":group("checking"),"savings":group(savings),"external":group("elsewhere")},
+            "financialPortfolio":{
+                "mortgages":group("loan"), "ordinarySecurities":group("securities"),
+                "cash":group("cash"), "lifeInsurance":group("life"), "external":group("other"),
+                "shareSavingsPlan":group("shares"), "retirementSavingsPlan":group("retirement")
+            }
+        }}}).to_string())
+    };
+    let mut responses = replies().into_iter().take(FIRST_ACCOUNT).chain([
+        holdings("savings"),
+        body(format!("[{ROW}]")),
+        body(format!("[{PENDING}]")),
+        body(r#"{"enabled":false}"#),
+        holdings("different"),
+    ]);
+    let mut paths = Vec::new();
+    let mut bank = Fortuneo(|request: RequestBuilder| {
+        let request = request.build().unwrap();
+        paths.push(request.url().path().to_owned());
+        if request.url().path().ends_with("/graphql") {
+            let query = std::str::from_utf8(request.body().unwrap().as_bytes().unwrap()).unwrap();
+            assert!(query.contains("savings") && query.contains("remainingCapital"));
+            assert!(!query.contains("accountNumber"));
+        }
+        Ok(responses.next().expect("unexpected request"))
+    });
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    let reading = connection.refresh().unwrap();
+    assert_eq!(reading.accounts().count(), 10);
+    assert_eq!(reading.account.transactions[0].label, "Market");
+    assert!(reading.others[0].product == Product::Savings);
+    assert_eq!(reading.others[0].transactions[0].label, "Order");
+    assert!(
+        reading.others[1..]
+            .iter()
+            .all(|a| a.scope == HistoryScope::BalanceOnly && a.transactions.is_empty())
+    );
+    assert!(matches!(
+        connection.refresh(),
+        Err(ReadError::AccountChanged)
+    ));
+    assert_eq!(connection.cached().unwrap().others[0].reference, "savings");
+    drop(connection);
+    assert!(paths[FIRST_HISTORY].ends_with("/checking/transactions"));
+    assert!(paths[FIRST_HISTORY + 1].ends_with("/savings/transactions"));
+    assert!(responses.next().is_none());
+}
+
+#[test]
+fn multiple_current_accounts_stay_ordered_and_a_partial_refresh_never_mixes_balances() {
+    let second = ACCOUNT.replace("item-3", "item-1");
+    let mut responses = replies().into_iter().take(FIRST_ACCOUNT).chain([
+        equipment(&format!("{ACCOUNT},{second}")),
+        body("[]"),
+        body(format!("[{ROW}]")),
+        body(r#"{"enabled":false}"#),
+        equipment(&format!("{second},{ACCOUNT}")),
+        body("[]"),
+        body("[]"),
+        body(r#"{"enabled":false}"#),
+        equipment(&format!("{second},{second}")),
+        body(r#"{"enabled":false}"#),
+        equipment(""),
+        body(r#"{"enabled":false}"#),
+        equipment(&format!("{second},{ACCOUNT}").replace("-12.40", "999")),
+        body("[]"),
+        status(503),
+    ]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(responses.next().unwrap()));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    assert_eq!(connection.refresh().unwrap().account.reference, "item-1");
+    let previous = connection.refresh().unwrap().received_at;
+    for _ in 0..3 {
+        assert!(matches!(
+            connection.refresh(),
+            Err(ReadError::Unavailable(_))
+        ));
+        let cached = connection.cached().unwrap();
+        assert_eq!(cached.received_at, previous);
+        assert!(
+            cached
+                .accounts()
+                .all(|account| account.balance_minor == -1240)
+        );
+    }
+}
+
+#[test]
+fn application_history_follows_cursors_beyond_the_probe_limit() {
+    let mut responses = replies()
+        .into_iter()
+        .take(FORMAT)
+        .chain([body(r#"{"enabled":true}"#), equipment(ACCOUNT)])
+        .chain((1..=17).map(|n| body(format!(r#"{{"transactions":[{ROW}],"nextCursor":{n}}}"#))))
+        .chain([body(format!(r#"{{"transactions":[{PENDING}]}}"#))]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(responses.next().unwrap()));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    let rows = &connection.refresh().unwrap().account.transactions;
+    assert_eq!(rows.len(), 18);
+    assert_eq!(rows[17].label, "Order");
+}
