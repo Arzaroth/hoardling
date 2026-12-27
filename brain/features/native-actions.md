@@ -46,11 +46,13 @@ for Fortuneo. It does not establish beneficiary write access or card controls.
 requires an eligible payment provider. Hoardling has no verified entitlement
 or bank test credentials. There is no live submission adapter.
 
-On the [bank picker](../../app/lib/src/banks.dart), **Open Fortuneo website**
-asks [Android](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt)
-to open the fixed [customer area](https://mabanque.fortuneo.fr/mon-espace)
-linked by [Fortuneo](https://www.fortuneo.fr/). It passes no account
-details, session or draft. Hoardling does not interpret return as approval.
+The [native service decision](../decisions/DEC-20261227-c7bca6-fortuneo-action-origin.md)
+replaces the customer site shortcut. The [native screen](../../app/lib/src/fortuneo_services.dart)
+requests the bank's transfer directory and limits for one selected pair,
+or checks for an active card. The browser does not open. Recipients
+include any internal accounts in the transfer list. Reported ranges are
+informational. A local comparison never initiates a payment. Nothing
+changes the demo or adds payees to the encrypted account snapshot.
 
 The following requirements apply before enabling each live operation.
 

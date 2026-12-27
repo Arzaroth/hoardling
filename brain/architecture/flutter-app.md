@@ -10,11 +10,14 @@ and Keystore namespace. Neither inherits data from the earlier IDs.
 
 Both flavors can open the [banking demo](../features/native-actions.md).
 It creates its own account fixtures and never receives a reader or storage
-handle. Closing the workspace discards its state. The personal bank picker
-also offers an external customer site. The [build configuration](../../app/android/app/build.gradle.kts)
-exposes the flavor to [MainActivity](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt).
-Only the personal flavor registers the channel to launch the fixed HTTPS URL.
-The app sends no draft, session or callback.
+handle. Closing the workspace discards its state.
+
+**Transfers & cards** opens the [native Fortuneo tools](../../app/lib/src/fortuneo_services.dart)
+from the account screen after sign-in. The [reader](../../app/lib/src/engine.dart)
+runs the requested service on its current worker. Only the directory version
+and local indexes cross back for the [limit check](../../app/lib/src/services.dart).
+The amount is compared in integer cents in Flutter. A lock discards the route
+and a late response cannot update the next visit. No browser channel remains.
 
 ## Personal build
 

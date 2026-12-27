@@ -8,6 +8,7 @@ holds the provider's session. No account data has been requested yet.
 | Call | Bank access | Result |
 | --- | --- | --- |
 | `refresh()` | One explicit read, possibly multiple pages | Complete reading or a typed error |
+| `service_info(query)` | One explicit provider read when supported and selection is valid | Transient service information, independent of the balance cache |
 | `cached()` | None | Last successful reading on this connection, if any |
 | `disconnect()` | None | Drops the local reader and cached data |
 
@@ -15,6 +16,16 @@ A reading includes the time this process received it. That time says
 nothing about when the bank last updated its ledger. Show it alongside
 cached data, including after a failed refresh. Never update it on a cache hit.
 Disconnect ends local access. It does not revoke a remote session.
+
+## Optional service reads
+
+The [Fortuneo session](../../src/fortuneo/transfers.rs) implements
+[service queries](../../src/engine.rs) alongside the portfolio reader.
+Unknown providers return unavailable. Reads share the existing failure
+and pause rules. Account identifiers stay in Rust. Directory reloads invalidate
+earlier selections. Card status requires a current account in the latest
+reading on this connection. The [bridge](../../bridge/src/live.rs)
+serializes requests. A service reply cannot update the reading timestamp.
 
 ## What is in a reading
 

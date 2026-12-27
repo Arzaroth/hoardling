@@ -154,6 +154,17 @@ and bank error checks. An interrupted comparison, a mismatch, malformed
 JSON or an authentication failure leaves no saved copy.
 No background process runs.
 
+## Optional Fortuneo services
+
+The [service reader](../../src/fortuneo/transfers.rs) follows the published
+[transfer and account menu clients](fortuneo-web-actions.md). It reads
+the transfer account list without limits. Each source owns its target
+list. Selecting a pair requests limits for those two products and providers.
+Both references must match the reply. The card query requests only the
+active-card boolean for a current account. The implementation uses synthetic
+[contract tests](../../src/fortuneo/tests.rs). Live response compatibility
+remains unverified.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

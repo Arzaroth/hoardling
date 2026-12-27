@@ -49,16 +49,21 @@ should be used to calculate Fortuneo dates or eligibility.
 
 ## Implications for Hoardling
 
-The [reader connection](../../src/fortuneo/mod.rs) only exposes portfolio
-reads. Its [sign-in code](../../src/fortuneo/auth.rs) verifies a login
+The [reader connection](../../src/fortuneo/mod.rs) exposes portfolio
+reads and [optional native services](../../src/fortuneo/transfers.rs).
+The transfer UI loads debit products, then retrieves limits for a selected
+pair. Its three limit categories are standard, instant and scheduled.
+The account menu checks a current account for an active card. Neither a
+listed recipient nor an active card proves eligibility for an action.
+The native reads follow these UI contracts using synthetic test fixtures. Its [sign-in code](../../src/fortuneo/auth.rs) verifies a login
 challenge. It has no operation approval or reconciliation capability.
 The paged activity view covers only cards and withdrawals, so a missing
 transfer there cannot establish failure.
 
 The main unknown is whether an independent client can use the customer
 workflow with bank authorization and retrieve a definitive result for
-the same instruction. Until that is established, keep the [customer
-site handoff](../features/native-actions.md) for live changes. For an
+the same instruction. Until that is established, [live changes](../features/native-actions.md)
+remain unavailable. For an
 approved test environment, check these cases before any live trial.
 
 - Both methods offered, app only, code only, extra question, refusal,
@@ -74,7 +79,7 @@ The [scope decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
 separates reading from approval. See [reader tests](../../src/fortuneo/tests.rs)
 for the sign-in boundary, [demo tests](../../app/test/actions_test.dart) for
 simulated recovery and [Android app tests](../../app/test/personal_test.dart)
-for the argument-free handoff.
+for the native service views.
 
 
 The public [customer area](https://mabanque.fortuneo.fr/mon-espace)

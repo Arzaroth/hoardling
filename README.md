@@ -25,10 +25,19 @@ memory until disconnect or drop. Android can save an encrypted copy of the last 
 ## Hoardling Private for Android
 
 This separate [Flutter prototype](brain/architecture/flutter-app.md) reads
-Fortuneo EUR accounts through the website sign-in flow. Live access is read-only. **Open Fortuneo website** opens the
-bank's customer area outside Hoardling. Sign in there separately. No session,
-account choice or transfer details are sent by Hoardling. Keep the official app
-for bank approvals. The Android path still needs a private phone trial.
+Fortuneo EUR accounts through the website sign-in flow. Live access is read-only.
+
+After signing in, tap **Transfers & cards**. Choose **Load accounts and
+beneficiaries**, select a debit account, then search or tap a recipient.
+This reads the limits for that pair. Enter an amount to compare it locally
+with the standard, instant and scheduled limits the bank returned. This
+does not verify a payee or guarantee a transfer. For a current account,
+**Check card status** asks whether the bank reports an active card.
+
+The [native reads](brain/features/native-actions.md) use the signed-in session.
+They have synthetic tests and still need live confirmation. Nothing opens in
+a browser. Sending or scheduling money, changing beneficiaries or card settings,
+and issuing virtual cards remain unavailable. Keep Fortuneo for those operations.
 
 Choose **Banking demo** on the bank picker or under **Demo data** in the
 offline build to try the [native actions](brain/features/native-actions.md).
