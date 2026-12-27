@@ -529,32 +529,40 @@ impl WebReader<'_> {
                 .client
                 .get(format!("{}/operations/{}", reports::VIRTUAL, pending.id));
         let data = self.session.json(req).map_err(|_| OUTCOME)?;
-        let details = &data["securedDetails"];
-        let digits = |key: &str, n: usize| {
-            details[key]
-                .as_str()
-                .is_some_and(|v| v.len() == n && v.bytes().all(|b| b.is_ascii_digit()))
-        };
-        if data["mainCardId"] != *contract
-            || data["virtual"] != true
-            || !data["active"].is_boolean()
-            || data["maxAmount"]["currency"] != "EUR"
-            || bound(&data["maxAmount"]).flatten() != Some(*minor)
-            || !(digits("cardNumber", 16) || digits("cardNumber", 19))
-            || !digits("CVV", 3)
-            || time::Date::parse(
-                details["validityEndDate"].as_str().ok_or(OUTCOME)?,
-                time::macros::format_description!("[year]-[month]-[day]"),
-            )
-            .is_err()
-        {
-            return Err(OUTCOME);
-        }
-        let number = details["cardNumber"].as_str().ok_or(OUTCOME)?;
-        Ok(
-            json!({"number":&number[..16],"code":details["CVV"],"expiry":details["validityEndDate"],"active":data["active"]}),
-        )
+        virtual_details(&data, contract, *minor)
     }
+}
+
+pub(in crate::fortuneo) fn virtual_details(
+    data: &Value,
+    contract: &str,
+    minor: i64,
+) -> Result<Value> {
+    let details = &data["securedDetails"];
+    let digits = |key: &str, n: usize| {
+        details[key]
+            .as_str()
+            .is_some_and(|v| v.len() == n && v.bytes().all(|b| b.is_ascii_digit()))
+    };
+    if data["mainCardId"] != contract
+        || data["virtual"] != true
+        || !data["active"].is_boolean()
+        || data["maxAmount"]["currency"] != "EUR"
+        || bound(&data["maxAmount"]).flatten() != Some(minor)
+        || !(digits("cardNumber", 16) || digits("cardNumber", 19))
+        || !digits("CVV", 3)
+        || time::Date::parse(
+            details["validityEndDate"].as_str().ok_or(OUTCOME)?,
+            time::macros::format_description!("[year]-[month]-[day]"),
+        )
+        .is_err()
+    {
+        return Err(OUTCOME);
+    }
+    let number = details["cardNumber"].as_str().ok_or(OUTCOME)?;
+    Ok(
+        json!({"number":&number[..16],"code":details["CVV"],"expiry":details["validityEndDate"],"active":data["active"]}),
+    )
 }
 
 fn schedule(

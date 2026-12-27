@@ -376,22 +376,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
               }),
               const SizedBox(height: 20),
               if (details case final data?) ...[
-                ExcludeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (data['number']! as String)
-                            .replaceAllMapped(RegExp('.{4}'), (m) => '${m[0]} ')
-                            .trim(),
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      Text("Expires ${data['expiry']}   CVV ${data['code']}"),
-                    ],
-                  ),
-                ),
-                if (data['active'] == false)
-                  const Text('Fortuneo reports this card as inactive.'),
+                VirtualDetails(data),
                 FilledButton(onPressed: hide, child: const Text('Hide card')),
               ] else if (state == 'card_approved')
                 FilledButton(
@@ -492,6 +477,36 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
           ],
         ),
       ),
+    );
+  }
+}
+
+class VirtualDetails extends StatelessWidget {
+  const VirtualDetails(this.data, {super.key});
+  final Json data;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                (data['number']! as String)
+                    .replaceAllMapped(RegExp('.{4}'), (m) => '${m[0]} ')
+                    .trim(),
+                style: theme.textTheme.titleLarge,
+              ),
+              Text("Expires ${data['expiry']}   CVV ${data['code']}"),
+            ],
+          ),
+        ),
+        if (data['active'] == false)
+          const Text('Fortuneo reports this card as inactive.'),
+      ],
     );
   }
 }

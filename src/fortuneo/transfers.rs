@@ -3,6 +3,7 @@ use super::*;
 use crate::engine::{
     Account, Reader, Reading, Recipient, ServiceInfo, ServiceQuery, TransferLimit, TransferSource,
 };
+pub(super) use operations::virtual_details;
 
 const INCOMPLETE: ReadError =
     ReadError::Unavailable("Fortuneo did not return usable limits for this recipient.");
