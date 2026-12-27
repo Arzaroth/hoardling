@@ -167,10 +167,9 @@ void main() {
 
   Future<void> services(WidgetTester tester) async {
     await open(tester);
-    expect(find.text('Transfers & cards'), findsNothing);
+    expect(find.text('Transfers'), findsOneWidget);
     client.events.addAll(['done', result(500)]);
     await tap(tester, 'Sign in to Fortuneo');
-    await tap(tester, 'Transfers & cards');
     expect(client.queries, isEmpty);
   }
 
@@ -184,16 +183,16 @@ void main() {
         {
           'label': 'Everyday',
           'recipients': [
-            {'label': 'Other account', 'bank': null},
-            {'label': 'River', 'bank': 'Test bank'},
+            {'label': 'Other account', 'bank': null, 'can_check_limits': true},
+            {'label': 'River', 'bank': 'Test bank', 'can_check_limits': true},
           ],
         },
       ],
     },
   });
 
-  const load = 'Load accounts and beneficiaries';
-  const reload = 'Reload accounts and beneficiaries';
+  const load = 'Transfers';
+  const reload = 'Reload beneficiaries';
 
   testWidgets(
     'native beneficiary and limit reads have no payment, browser or snapshot side effects',
@@ -225,9 +224,11 @@ void main() {
           'directory': {'version': 9, 'sources': []},
         }),
       ]);
-      await tap(tester, 'Check card status');
+      await tap(tester, 'Cards');
       expect(find.text('Active card on file'), findsOneWidget);
       expect((client.queries.single as CardQuery).account, 0);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tap(tester, load);
       await tap(tester, 'Debit account');
       await tap(tester, 'Joint');
@@ -270,7 +271,7 @@ void main() {
       expect(find.text('Unlock with biometrics'), findsOneWidget);
       await tap(tester, 'Unlock with biometrics');
       await tap(tester, 'Fortuneo');
-      await tap(tester, 'Transfers & cards');
+
       expect(find.text(load), findsOneWidget);
       expect(find.text('Active card on file'), findsNothing);
     },
@@ -283,13 +284,73 @@ void main() {
       client.events.addAll([error('unavailable'), error('sign_in_required')]);
       await tap(tester, load);
       expect(find.text('Synthetic failure.'), findsOneWidget);
-      await tap(tester, load);
+      await tap(tester, 'Retry');
       expect(find.textContaining('Return to the account'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Sign in to Fortuneo'), findsOneWidget);
       expect(find.text('€5.00'), findsOneWidget);
       expect(client.closed, [1]);
+    },
+  );
+
+  testWidgets('cards explains sign-in and shows progress, failure and retry', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(find.text('Read only'), findsNothing);
+    await tap(tester, 'Cards');
+    expect(find.textContaining('Return to the account'), findsOneWidget);
+    expect(client.queries, isEmpty);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final pending = Completer<Object>();
+    client.events.addAll([
+      'done',
+      result(400),
+      pending.future,
+      service({'active_card': false}),
+      service({'active_card': true}),
+    ]);
+    await tap(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Cards');
+    expect(find.text('Checking card status…'), findsOneWidget);
+    pending.complete(error('unavailable'));
+    await tester.pumpAndSettle();
+    expect(find.text('Synthetic failure.'), findsOneWidget);
+    await tap(tester, 'Retry');
+    expect(find.text('No active card on file'), findsOneWidget);
+    await tap(tester, 'Refresh card status');
+    expect(find.text('No active card on file'), findsNothing);
+    expect(find.text('Active card on file'), findsOneWidget);
+    expect(client.queries, hasLength(3));
+  });
+
+  testWidgets(
+    'beneficiaries preserves real labels when limits cannot be checked',
+    (tester) async {
+      await services(tester);
+      client.events.add(
+        service({
+          'directory': {
+            'version': 4,
+            'partial': true,
+            'sources': [
+              {
+                'label': 'Source',
+                'recipients': [
+                  {'label': 'Recipient A', 'can_check_limits': false},
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      await tap(tester, 'Beneficiaries');
+      expect(find.textContaining('list may be incomplete'), findsOneWidget);
+      expect(find.text('Limits unavailable'), findsOneWidget);
+      await tap(tester, 'Recipient A');
+      expect(client.queries.single, isA<DirectoryQuery>());
     },
   );
 
@@ -795,6 +856,11 @@ void main() {
       await tap(tester, 'Current account · 1/4');
       await tap(tester, 'Savings account 2');
       expect(find.text('€1.80'), findsOneWidget);
+      await tap(tester, 'Cards');
+      expect(find.textContaining('Select a current account'), findsOneWidget);
+      expect(client.queries, isEmpty);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('Earlier'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await open(tester);
