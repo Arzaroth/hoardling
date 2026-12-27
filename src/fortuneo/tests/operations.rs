@@ -27,6 +27,12 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
             if path.ends_with("/status") {
                 assert!(path.ends_with("/pending-operations/test-op/status"));
             }
+            if req.method() == reqwest::Method::DELETE {
+                assert_eq!(
+                    path,
+                    "/carte-virtuelle/api/virtual-card-api/v1/virtual-cards/item"
+                );
+            }
             if req.method() == reqwest::Method::POST {
                 let b: Value =
                     serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
@@ -406,5 +412,115 @@ fn instant_requires_current_reachability_and_separate_delivery_status() {
                 }
             },
         );
+    }
+}
+
+fn manage() -> crate::engine::Action {
+    Open {
+        page: "manage".into(),
+        account: 0,
+    }
+}
+fn remove() -> crate::engine::Action {
+    Review {
+        version: 1,
+        index: 0,
+        input: "delete".into(),
+    }
+}
+fn show(reveal: bool) -> crate::engine::Action {
+    VirtualCard {
+        version: 1,
+        index: 0,
+        reveal,
+    }
+}
+
+const LIST: &str = r#"{"activeCardsCount":1,"activeCardsList":[{"virtual":true,"id":"item","maskedPan":"0000********0000123","maxAmount":{"value":"8.35","currency":"EUR"},"availableAmount":{"value":"2.00","currency":"EUR"},"creationDate":"2029-12-01","expiryDate":"2030-01-31"}]}"#;
+fn active() -> String {
+    DETAILS.replace(r#""active":false"#, r#""active":true,"id":"item""#)
+}
+
+#[test]
+fn existing_card_reveal_purchases_and_deletion() {
+    let purchase = r#"[{"merchant":{"name":"Market"},"card":{"contractId":"item"},"transaction":{"date":"2029-12-03","amount":{"value":"-6.35","currency":"EUR"}}}]"#;
+    let empty = || {
+        http::Response::builder()
+            .status(204)
+            .body("")
+            .unwrap()
+            .into()
+    };
+    exercise(
+        vec![
+            body(CARD.replace("{},", "")),
+            body(LIST),
+            body(active()),
+            body(purchase),
+            empty(),
+            body(purchase.replace("item", "wrong")),
+            body(LIST),
+            body(active()),
+            empty(),
+            body(r#"{"activeCardsCount":0,"activeCardsList":[]}"#),
+        ],
+        |c| {
+            let list = c.action(manage()).unwrap();
+            assert_eq!(list["rows"][0]["title"], "Virtual card · •••• 0000");
+            assert!(!list.to_string().contains("item"));
+            assert_eq!(c.action(show(true)).unwrap()["code"], "000");
+            assert_eq!(
+                c.action(show(false)).unwrap()["rows"][0]["detail"],
+                "2029-12-03 · -6.35 EUR"
+            );
+            assert_eq!(c.action(show(false)).unwrap()["rows"], json!([]));
+            assert!(c.action(show(false)).is_err());
+            assert!(
+                c.action(remove()).unwrap()["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("permanent")
+            );
+            assert!(c.action(show(true)).is_err());
+            assert!(c.action(Confirm { version: 2 }).is_ok());
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        },
+    );
+}
+#[test]
+fn mismatches_and_refusals_do_not_report_success() {
+    let cards = || body(CARD.replace("{},", ""));
+    for data in [
+        LIST.replace("Count\":1", "Count\":2"),
+        LIST.replace("item", "../bad"),
+        LIST.replace("EUR", "GBP"),
+    ] {
+        exercise(vec![cards(), body(data)], |c| {
+            assert!(c.action(manage()).is_err());
+        });
+    }
+    for detail in [
+        active().replace("item", "different"),
+        active().replace("2030-01-31", "2030-02-01"),
+        active().replace("8.35", "8.36"),
+    ] {
+        exercise(vec![cards(), body(LIST), body(detail)], |c| {
+            c.action(manage()).unwrap();
+            assert!(c.action(show(true)).is_err());
+        });
+    }
+    for mut result in [
+        vec![body(LIST.replace("2.00", "1.00"))],
+        vec![body(LIST), body(active()), status(500)],
+        vec![body(LIST), body(active()), body("{}"), body(LIST)],
+    ] {
+        let mut responses = vec![cards(), body(LIST)];
+        responses.append(&mut result);
+        exercise(responses, |c| {
+            c.action(manage()).unwrap();
+            c.action(remove()).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
     }
 }

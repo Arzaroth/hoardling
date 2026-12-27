@@ -480,6 +480,63 @@ void main() {
   });
 
   testWidgets(
+    'existing virtual card details, purchases and separate irreversible confirmation',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      final card = workflow({
+        'number': '0000000000000000',
+        'code': '000',
+        'expiry': '2030-12-31',
+        'active': true,
+      });
+      client.events.addAll([
+        page('virtual'),
+        card,
+        card,
+        workflow({
+          'rows': [
+            {'title': 'Market', 'detail': 'Test amount'},
+          ],
+        }),
+        workflow({'version': 2, 'summary': 'Check last debit'}),
+        page('virtual', version: 3),
+        workflow({'version': 4, 'summary': 'Check last debit'}),
+        workflow({'result': 'Deletion confirmed'}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Manage virtual cards');
+      await tap(tester, 'Synthetic entry');
+      await tap(tester, 'Reveal card');
+      expect(find.textContaining('CVV'), findsOneWidget);
+      await tap(tester, 'Hide card');
+      await tap(tester, 'Synthetic entry');
+      await tap(tester, 'Reveal card');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.textContaining('CVV'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tap(tester, 'Synthetic entry');
+      await tap(tester, 'Card purchases');
+      expect(find.text('Market'), findsOneWidget);
+      await tap(tester, 'Close');
+      await tap(tester, 'Synthetic entry');
+      await tap(tester, 'Delete virtual card');
+      expect(find.text('Check last debit'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      expect((client.queries.last as ActionQuery).request['op'], 'open');
+      await tap(tester, 'Synthetic entry');
+      await tap(tester, 'Delete virtual card');
+      await tap(tester, 'Permanently delete');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'confirm',
+        'version': 4,
+      });
+      expect(find.text('Deletion confirmed'), findsOneWidget);
+      expect(stored, same(original));
+    },
+  );
+  testWidgets(
     'statement search uses the current account and accepts a date range',
     (tester) async {
       await services(tester);
