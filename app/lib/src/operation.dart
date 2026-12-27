@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'account.dart';
 import 'engine.dart';
 import 'model.dart';
+import 'otp.dart';
 import 'services.dart';
 
 enum Operation {
@@ -47,6 +48,9 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   String? error;
   String? state;
   String? summary;
+  Json? codePrompt;
+  String operationCode = '';
+  int codeEpoch = 0;
   int? withdrawReview;
   String? withdrawSummary;
   String? orderStatus;
@@ -194,6 +198,12 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
     if (lifecycle != AppLifecycleState.resumed && details != null) hide();
+    if (lifecycle != AppLifecycleState.resumed && codePrompt != null) {
+      setState(() {
+        operationCode = '';
+        codeEpoch++;
+      });
+    }
   }
 
   void hide() {
@@ -324,10 +334,48 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
 
   void updateApproval(Json response) {
     state = response['state']! as String;
+    operationCode = '';
+    codeEpoch++;
+    codePrompt = response['codeReview'] != null ? response : null;
     summary = response['summary'] as String?;
     withdrawReview = response['withdrawReview'] as int?;
     withdrawSummary = response['withdrawSummary'] as String?;
   }
+
+  Future<void> operationChallenge(Json prompt, {int? index}) => run(() async {
+    final sending = index != null;
+    final epoch = codeEpoch;
+    final summary = prompt['codeSummary']! as String;
+    final number = sending
+        ? (prompt['phones']! as List)[index]
+        : prompt['phone'];
+    if (!await confirm(
+          sending ? 'Request an operation code?' : 'Approve this operation?',
+          sending
+              ? '$summary\n\nSend a code to $number for this operation.'
+              : '$summary\n\nOnly approve if the operation matches the SMS sent to $number.',
+          sending ? 'Send code' : 'Approve operation',
+        ) ||
+        epoch != codeEpoch) {
+      return;
+    }
+    final request = <String, Object?>{
+      'op': sending ? 'request_operation_code' : 'confirm_operation_code',
+      'review': prompt['codeReview'],
+      if (sending) 'index': index else 'code': operationCode,
+    };
+    setState(() {
+      operationCode = '';
+      codePrompt = null;
+      state = null;
+    });
+    try {
+      final reply = await send(request);
+      updateApproval(reply);
+    } finally {
+      request.remove('code');
+    }
+  });
 
   Future<void> checkOrder() => run(() async {
     orderStatus = null;
@@ -338,6 +386,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   Future<void> check() => run(() async {
     hide();
     state = null;
+    operationCode = '';
+    codePrompt = null;
     withdrawReview = null;
     final response = await send({'op': 'approval'});
     updateApproval(response);
@@ -416,6 +466,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 const SizedBox(height: 18),
                 Text(switch (state) {
                   'pending' => 'Waiting for Fortuneo',
+                  'choose_code' => 'Choose an SMS number',
+                  'enter_code' => 'Enter the operation code',
                   'approval_canceled' => 'Approval cancelled',
                   'approval_expired' => 'Approval expired',
                   'instant_pending' => 'Delivery pending',
@@ -427,6 +479,10 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 }, style: theme.textTheme.headlineSmall),
                 const SizedBox(height: 12),
                 Text(switch (state) {
+                  'choose_code' =>
+                    'Fortuneo offers an SMS code for this operation. Check the details before requesting it.',
+                  'enter_code' =>
+                    'Use only the six-digit code for this operation. Never use a sign-in code.',
                   'approval_canceled' || 'approval_expired' =>
                     'Fortuneo closed the approval request. Verify the operation in Fortuneo before clearing this warning or starting another request.',
                   'instant_pending' =>
@@ -443,6 +499,39 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                     'Check the approval in the Fortuneo app. Return here and check status. If the session ended, verify the result directly with Fortuneo. Avoid submitting twice.',
                 }),
                 const SizedBox(height: 20),
+                if (codePrompt case final prompt?) ...[
+                  Text(
+                    prompt['codeSummary']! as String,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  if (prompt['phones'] case final List phones)
+                    for (final (index, number) in phones.cast<String>().indexed)
+                      OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => operationChallenge(prompt, index: index),
+                        icon: const Icon(Icons.sms_outlined),
+                        label: Text(number),
+                      )
+                  else ...[
+                    Text('Sent to ${prompt['phone']}'),
+                    const SizedBox(height: 12),
+                    OtpFields(
+                      key: ValueKey(codeEpoch),
+                      useSmsConsent: false,
+                      allowAutofill: false,
+                      onChanged: (v) => setState(() => operationCode = v),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: busy || operationCode.length != 6
+                          ? null
+                          : () => operationChallenge(prompt),
+                      child: const Text('Review approval'),
+                    ),
+                  ],
+                ],
                 if (summary case final text?)
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,

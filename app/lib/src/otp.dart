@@ -6,10 +6,12 @@ import 'sms.dart';
 class OtpFields extends StatefulWidget {
   const OtpFields({
     required this.useSmsConsent,
+    this.allowAutofill = true,
     required this.onChanged,
     super.key,
   });
   final bool useSmsConsent;
+  final bool allowAutofill;
   final ValueChanged<String> onChanged;
 
   @override
@@ -143,10 +145,12 @@ class _OtpFieldsState extends State<OtpFields> {
                 obscuringCharacter: fields[i].text == _empty ? _empty : '•',
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
-                autofillHints: [
-                  if (i == 0) AutofillHints.oneTimeCode,
-                  'smsOTPCode${i + 1}',
-                ],
+                autofillHints: !widget.allowAutofill
+                    ? null
+                    : [
+                        if (i == 0) AutofillHints.oneTimeCode,
+                        'smsOTPCode${i + 1}',
+                      ],
                 style: Theme.of(context).textTheme.titleLarge,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
