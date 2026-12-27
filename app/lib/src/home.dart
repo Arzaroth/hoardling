@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'account.dart';
 import 'account_page.dart';
+import 'actions/workspace.dart';
 import 'engine.dart';
 import 'model.dart';
 import 'protection.dart';
@@ -280,6 +281,12 @@ class _DemoSheet extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: Text('Banking demo', style: text.titleMedium),
+              subtitle: const Text('Try transfers, beneficiaries and cards.'),
+              onTap: () => openDemoBank(context),
             ),
             if (enable != null)
               ListTile(

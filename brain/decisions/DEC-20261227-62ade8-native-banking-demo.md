@@ -12,7 +12,7 @@
 
 **Why** The project has no approved payment provider integration or verified card management contract. Exercising the entire interaction offline keeps the reader isolated.
 
-**Where** `app/lib/src/actions/**`, `app/lib/src/home.dart#Home`, `app/lib/src/banks.dart#BankPicker`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/test/actions_test.dart`
+**Where** `app/android/app/build.gradle.kts`, `app/lib/src/actions/**`, `app/lib/src/home.dart#Home`, `app/lib/src/banks.dart#BankPicker`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/test/actions_test.dart`
 
 **Tests** `app/test/actions_test.dart` and `app/test/banking_demo_test.dart` cover review binding, recovery, transfers, schedules, recipients, settings and virtual cards.
 

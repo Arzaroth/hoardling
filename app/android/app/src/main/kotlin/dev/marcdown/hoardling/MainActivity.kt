@@ -1,6 +1,8 @@
 package dev.marcdown.hoardling
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -21,6 +23,24 @@ class MainActivity : FlutterActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/snapshots")
             .setMethodCallHandler(snapshots)
+        if (BuildConfig.FLAVOR == "personal") {
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/fortuneo")
+                .setMethodCallHandler { call, result ->
+                    if (call.method != "openCustomerSite") {
+                        result.notImplemented()
+                    } else {
+                        val site = Uri.parse("https://mabanque.fortuneo.fr/mon-espace")
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, site))
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("unavailable", "No browser available", null)
+                        } catch (_: SecurityException) {
+                            result.error("unavailable", "Browser unavailable", null)
+                        }
+                    }
+                }
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
