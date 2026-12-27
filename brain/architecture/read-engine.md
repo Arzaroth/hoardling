@@ -46,6 +46,11 @@ The [operation handler](../../src/fortuneo/transfers/operations.rs) retains an
 approval reference in memory while the session lives. It discards the draft on
 refresh, selection change or submission. Review validity is two minutes.
 
+The directory links internal targets to the latest EUR portfolio by ID
+and product type. The connector keeps this binding and applies a separate
+ownership check for an internal draft. Client input selects by index only.
+The approval flow uses the same reviewed draft and duplicate protections.
+
 A known transfer validation notice consumes the draft and returns its
 summary without creating an approval handle. A close name match during
 preparation instead stops before review and points back to the name check.

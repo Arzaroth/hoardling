@@ -68,6 +68,11 @@ The virtual activity report and active card manager share a purchase
 dialog. The initial amount, purchase total and calculated remainder appear
 when the service supplies a starting amount. An empty list clears totals.
 
+Internal recipients show a Fortuneo account label. The transfer screen
+uses eligible execution types from the reader and displays the masked
+account endings in the review. Beneficiary verification is available only
+for external recipients. Flutter cannot choose the provider or account IDs.
+
 The transfer notice screen displays the local explanation and reviewed
 summary. There is no approval reference to query. The account holder can
 clear the warning only after confirming an independent check with Fortuneo.

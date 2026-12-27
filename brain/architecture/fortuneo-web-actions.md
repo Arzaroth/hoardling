@@ -57,7 +57,12 @@ transfer there cannot establish failure.
 The main unknown is whether an independent client can use the customer
 workflow with bank authorization and retrieve a definitive result for
 the same instruction. The [private implementation](../features/native-actions.md)
-supports external EUR transfers and virtual card requests. The captured
+supports external EUR transfers, eligible internal transfers and virtual card requests.
+The web client passes the source and destination providers through its
+credit account request. It checks beneficiary names and instant eligibility
+for BEN targets. Its scheduling logic excludes the supported savings sources.
+The captures include a current account source and an external target.
+Internal destinations have only been exercised with synthetic responses. The captured
 transfer flow creates an order and requests approval against that order.
 Both flows show challenge validation. Neither proves final settlement.
 The virtual card flow includes a separate operation result. The app uses the

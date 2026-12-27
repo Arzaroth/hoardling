@@ -187,6 +187,11 @@ Virtual card purchase links stay in the current report. A new report or
 portfolio refresh clears them. Historical purchase lookups cannot reveal
 card details or authorize deletion.
 
+Internal transfers require two distinct accounts from the current portfolio.
+Refreshing the portfolio clears the transfer directory. Ownership checks
+run during review and again before submission. A change invalidates the
+review. The same unresolved-operation flag protects each transfer type.
+
 ## Private Android services
 
 Operation SMS requires the session that submitted the reviewed instruction.

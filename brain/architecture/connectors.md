@@ -298,6 +298,13 @@ For a consistent EUR initial amount, sum purchases in cents, subtract the
 total and clamp the displayed remainder to zero. The active card's available
 balance stays separate.
 
+The [internal route](../../src/fortuneo/transfers/own.rs) accepts ACC products
+only for matching current or supported savings accounts. The account API
+must show that the customer is the main holder of both accounts. Each
+must be visible and unrestricted with OK status and no pending first credit. Before submission the connector compares the bank
+labels, masked account endings, product types and limits to the review.
+The created order must repeat the product types before approval can start.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

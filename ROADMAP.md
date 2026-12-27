@@ -49,6 +49,7 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Distinguish known transfer validation responses and retain the warning until manual reconciliation.
 - [x] Support bank-linked receipt generation, bounded status checks and Android PDF export offline.
 - [x] Drill into virtual card activity by card and show purchase totals and the calculated remainder.
+- [x] Review standard and eligible scheduled internal transfers and verify bank approval handling with synthetic responses.
 - [x] Support inbox attachments, confirmed message deletion, contact files and responses to missing document requests.
 - [x] Handle bank-offered operation SMS for transfers and virtual cards with explicit selection and confirmation.
 - [x] Check pending approvals for expiry or cancellation and support confirmed withdrawal.

@@ -36,13 +36,19 @@ authority. The prototype can issue real requests when the owner confirms.
 
 | Area | Available | Missing or unverified |
 | --- | --- | --- |
-| Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval, experimental order status and instant delivery checks | Standard and scheduled state response verification, settlement lookup, fees and timing quote, editing or cancelling existing orders |
+| Transfers | Eligible internal transfers, external name checks, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval, experimental order status and instant delivery checks | Live internal transfers, standard and scheduled state response verification, settlement lookup, fees and timing quote, editing or cancelling existing orders |
 | Beneficiaries | External account and recipient lists, activation state and date, BIC search, name checks, confirmed close-match corrections and edits to holder name or personal label | Adding, replacing an IBAN and removal |
 | Cards | Read linked accounts, service eligibility and weekly limit options, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and totals from activity and delete an existing active virtual card | Limit changes, temporary lock and opposition |
 | Accounts | IBAN, forecasts with expected debits, pending cards, cheque holds and deferred dates, supported card and transfer details, experimental receipt export, statement type search up to 100 results and PDF export with optional document OTP, filtered direct debits, mandates, bank ZIP export and in-memory EUR history search | Live receipt links, other document challenges, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages and unread filter, message deletion, supported PDF and image attachments, contact topics and missing-document responses | Other file types, blocked topics and separate procedures |
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
+
+The [internal transfer decision](../decisions/DEC-20261227-bacf0e-fortuneo-own-accounts.md)
+covers EUR transfers between two accounts held by the signed-in customer.
+At least one must be a current account. The prototype excludes instant
+execution and scheduling from savings. It supports the existing app and
+SMS approval paths. Other approval methods still require checking Fortuneo.
 
 The [virtual purchase lookup](../decisions/DEC-20261227-4fdfc5-fortuneo-card-purchases.md)
 also works for historical cards linked from activity. The calculated
@@ -55,7 +61,7 @@ unavailable. The account holder must check the bank before clearing a warning.
 
 The [name check decision](../decisions/DEC-20261227-f82984-fortuneo-name-check.md)
 covers the bank's suggested correction for an active external beneficiary.
-A transfer still requires a fresh selection and a matching name.
+An external payment still requires a fresh selection and a matching name.
 
 The [operation code decision](../decisions/DEC-20261227-98607d-fortuneo-operation-code.md)
 covers the SMS path when app approval is absent. Voice, security questions

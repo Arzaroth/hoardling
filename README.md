@@ -37,6 +37,12 @@ beneficiary, amount and reference in both apps.
   a transfer purpose if needed. Recurring orders continue until cancelled.
   Instant transfers require a positive eligibility check. Check delivery
   separately from approval. Keep Fortuneo for order changes and cancellation.
+- For **Between your Fortuneo accounts**, select a different eligible EUR
+  account. Check both account labels and their last four digits at review.
+  Standard execution is available for supported pairs. Scheduling requires
+  a current account as the source. Fortuneo must confirm ownership and
+  limits. This path has synthetic tests only. If approval is unavailable,
+  check the original request in Fortuneo before trying again.
 - **Beneficiaries** searches owner names, personal labels and BICs. It shows
   activation times in UTC when supplied. Select an active recipient to
   check limits and start a transfer. You can edit the holder name and label.
