@@ -17,7 +17,11 @@ fn graphql(s: &mut Session, key: &HeaderValue, body: Value) -> Result<Value> {
 }
 
 fn uploads_enabled(s: &mut Session) -> Result<bool> {
-    let response = s.send(s.client.get(endpoint("flag-bff/flags/UPLOAD_FCA")))?;
+    let response = s.dispatch(s.client.get(endpoint("flag-bff/flags/UPLOAD_FCA")))?;
+    if response.status() == 404 && !sca_header(&response) {
+        return Ok(false);
+    }
+    let response = Session::classify(response)?;
     if response.status() != 200 {
         return Ok(false);
     }
