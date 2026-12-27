@@ -9,14 +9,14 @@ keeps synthetic providers in tests. The app has no simulated banking mode.
 The [customer website review](../architecture/fortuneo-web-actions.md)
 covers a separate route from the provider API below. The transfer screen
 prefers app approval when offered. A successful SMS login does not guarantee
-SMS approval. No independent client submission was tested.
+SMS approval. No live Hoardling submission was tested.
 
 The [Arkéa capability table](https://getarkea.com/en/psd2/compliance/)
 lists beneficiary access and standard, instant and scheduled payment initiation
 for Fortuneo. It does not establish beneficiary write access or card controls.
 [Arkéa's payment service](https://getarkea.com/fr/products/8dda88ff-98e6-4cf9-91fc-63b015aa9d37/)
 requires an eligible payment provider. Hoardling has no verified entitlement
-or bank test credentials. There is no live submission adapter.
+or bank test credentials. The prototype uses the customer session for separately confirmed actions.
 
 The [native service decision](../decisions/DEC-20261227-c7bca6-fortuneo-action-origin.md)
 replaces the customer site shortcut. The [native screen](../../app/lib/src/fortuneo_services.dart)
@@ -28,7 +28,23 @@ include any internal accounts in the transfer list. Reported ranges are
 informational. A local comparison never initiates a payment. The app keeps
 payees out of the encrypted account snapshot.
 
-The following requirements apply before enabling each live operation.
+## Private prototype coverage
+
+The [scope for this build](../decisions/DEC-20261227-d574c4-fortuneo-parity.md)
+permits native implementation and synthetic tests. It grants no live testing
+authority. The prototype can issue real requests when the owner confirms.
+
+| Area | Available | Missing or unverified |
+| --- | --- | --- |
+| Transfers | Directory, exact name check, standard external EUR requests, approval status and order lists | Final execution lookup, fees and timing quote, instant, schedule creation and changes |
+| Beneficiaries | External account and recipient lists, activation state and name checks | Create, edit and remove |
+| Cards | Read limits, contactless and internet status, change geographic protection, request a virtual card and reveal the approved result | Contactless and internet edits, limit changes, opposition and virtual card revocation |
+| Accounts | IBAN, forecasts, statement date search, direct debits, mandates and bank ZIP export | Document downloads, mandate edits and complete in-app transaction coverage |
+| Correspondence | Inbox pages, unread filter, plain text, contact topics without required attachments and service requests | Attachment transfer and special procedures |
+| Alerts | List, review and edit distinct EUR thresholds | New subscriptions and deletion |
+
+The remaining acceptance criteria below apply before relying on these
+operations for daily use. Keep the official app for approval and recovery.
 
 ## 1. Establish the bank contract
 
@@ -37,7 +53,7 @@ account and card eligibility, available test environment, validation rules,
 approval steps and status lookup. Confirm that Hoardling can use the interface.
 A feature in the bank's own app does not establish access for an independent app.
 Start with a synthetic provider that records test calls in memory. Keep unavailable
-actions out of the production UI. Do not reuse the reader's session to authorize a write.
+actions out of the production UI. A signed-in session alone cannot authorize a write.
 
 Expose capabilities per provider and per eligible account or card. Keep virtual
 cards specific to Fortuneo until another provider has a verified contract.

@@ -183,6 +183,24 @@ Directory entries with just a type and provider describe routing options.
 They have no recipient identity. Labeled entries can include a bank-reported
 activation flag and the last four digits of a masked IBAN.
 
+## Explicit service requests
+
+The [workspace](../../src/fortuneo/actions.rs) separates mailbox pages,
+message bodies, contact topics, IBAN reveal, name verification and threshold
+changes from reports. The [forms](../../src/fortuneo/actions/forms.rs) use a
+fixed bank origin and current-account headers derived from the latest reading.
+The parser reads known fields and tables without running scripts. Geographic
+protection changes require an unchanged form, a confirmation response and a
+matching reread. History export accepts a bank-generated archive name and ZIP
+signature. Statement search rejects a different returned account.
+
+[Order submission](../../src/fortuneo/transfers/operations.rs) verifies an
+active external recipient, standard EUR limit, balance and exact name match.
+The reviewed pair is rechecked before order creation and the returned order
+must match before requesting approval. Virtual card requests stay on the
+customer origin. A validated challenge allows a separate reveal request
+checked against the source contract and amount. No automatic retries.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

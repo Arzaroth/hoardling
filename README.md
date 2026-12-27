@@ -2,7 +2,7 @@
 
 <img src="app/assets/dragon.webp" width="160" alt="Hoardling dragon protecting a gold coin">
 
-A local, read-only Rust banking library, terminal probe and Android prototype. Fortuneo
+A local Rust banking library, read-only terminal probe and private Android prototype. Fortuneo
 is the first live [provider](brain/architecture/providers.md).
 The probe runs in a Linux terminal. It needs no browser, Woob installation,
 account aggregator or Hoardling server.
@@ -25,26 +25,27 @@ memory until disconnect or drop. Android can save an encrypted copy of the last 
 ## Hoardling Private for Android
 
 This separate [Flutter prototype](brain/architecture/flutter-app.md) reads
-Fortuneo EUR accounts through the website sign-in flow. Live access is read-only.
+Fortuneo EUR accounts through the website sign-in flow.
 
-Open **Beneficiaries** or **Transfers** to load the directory after sign-in.
-Select a debit account and search by recipient or bank. Some recipients
-can only be displayed. For others, tap the name to check the bank's limits
-and compare an amount locally. This does not verify a payee or guarantee
-a transfer. **Cards** checks whether the selected current account has
-an active card. Open **My cards** to see card details and reported
-settings. **Virtual cards** and **Virtual card activity** read active
-cards and their transactions separately.
+**This build can send real instructions.** Bank operations have synthetic
+tests only. The bank may require its own app for approval. Review the
+beneficiary, amount and reference in both apps.
 
-**More** includes those views plus **Account details**, **Forecast**,
-**Bank alerts**, **Message subjects** and **Service requests**. Forecast
-requires a current account. Use the magnifier next to **Activity** to
-search a transaction label locally, including within a selected month.
+- **Transfers** loads debit accounts, recipients and the limits for the
+  selected pair. Eligible external recipients support a standard EUR transfer
+  after an exact name match. Instant and scheduled limits are informational.
+- **Cards** has status, limits, geographic protection and virtual card
+  creation. Review the card, maximum amount and duration before confirming.
+- **More** includes **Approval status**, **Inbox**, **Write to Fortuneo**,
+  **Alert thresholds**, **Statements**, scheduled orders, direct debits,
+  account details and **Export history**. An exported ZIP is outside the lock.
+- After approval, open **More** then **Approval status** and check the
+  original request. Approval alone does not establish transfer execution.
+  Verify the result in Fortuneo before clearing the warning. If the session
+  ended, Hoardling cannot retrieve the original operation again.
 
-The [native reads](brain/features/native-actions.md) use the signed-in session.
-They have synthetic tests and still need live confirmation. Nothing opens in
-a browser. Sending or scheduling money, changing beneficiaries or card settings,
-and issuing virtual cards remain unavailable. Keep Fortuneo for those operations.
+The [native feature list](brain/features/native-actions.md) describes the
+remaining gaps. Keep Fortuneo available for unsupported actions and recovery.
 
 On a trusted ARM64 phone with a strong biometric enrolled, install the
 personal build only if your bank permits this use. The APK uses your

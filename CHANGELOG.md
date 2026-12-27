@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+- Add reviewed standard transfers and Fortuneo virtual card requests, bank approval status and a persistent unresolved-operation warning. These actions can send real requests. Tests used synthetic inputs only.
+- Read and send messages, adjust geographic protection and alert thresholds, search statements, inspect orders and direct debits, reveal the selected IBAN and export bank history.
+
 - Redesign Android around a gold dragon seal and engraved banknote. Search activity locally, view recipient status and open native account, forecast, alert, card, virtual card and correspondence reports.
 
 - Remove simulated accounts and banking actions from Android. Open Transfers, Beneficiaries or Cards directly and keep usable entries visible in partial lists.
-- Replace the browser shortcut with native Fortuneo beneficiary search, transfer limit checks and active card status. Live access remains read-only.
+- Replace the browser shortcut with native Fortuneo beneficiary search, transfer limit checks and active card status.
 
 - Keep private Fortuneo sessions in memory across biometric locks. Refresh explicitly until Fortuneo refuses the session. Sign out locally to drop it.
 - Switch between supported EUR accounts offline. Filter activity by month and follow up to 64 pages of the card and ATM feed.

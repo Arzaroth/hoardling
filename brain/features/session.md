@@ -108,6 +108,15 @@ Automated tests supply synthetic transport responses and check the outgoing
 requests. They also test visible and hidden prompts with a local pseudo-terminal.
 They establish neither real cookie behavior nor live bank compatibility.
 
+## Native service session
+
+The [Android bridge](../../bridge/src/live.rs) serializes explicit actions on
+the signed-in worker. Approval status uses the operation returned by the bank.
+Neither the unlock biometric nor the sign-in code can complete an order.
+Locking hides the route and pauses bank access. After a restart only a pending
+flag survives. Verify the outcome in Fortuneo before clearing it. Automatic
+refresh, sign-in and status checks cannot retry submission.
+
 ## Reusing a local session
 
 `--session` uses one slot in the Linux session keyring. Use it on both

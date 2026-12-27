@@ -17,6 +17,17 @@ and local indexes cross back for the [limit check](../../app/lib/src/services.da
 The amount is compared in integer cents in Flutter. A lock discards the route
 and a late response cannot update the next visit. No browser channel remains.
 
+The [service screens](../../app/lib/src/workflow.dart) bind taps to original
+row positions even after filtering. The [operation screen](../../app/lib/src/operation.dart)
+shows the reviewed values before requesting a transfer or virtual card. Android
+records one unresolved flag before submission. Open **More** then **Approval status**
+after unlocking. A status request cannot initiate another operation. The owner
+clears the flag after checking Fortuneo. Closing the bank session loses the
+operation reference. Card details appear on demand, disappear on loss of focus or
+after 30 seconds and stay out of the balance cache. Export writes the ZIP only to
+a destination chosen through the Android document picker. The resulting copy
+is outside the app lock.
+
 ## Personal build
 
 First use requires a strong biometric to protect an empty snapshot.

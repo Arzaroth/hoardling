@@ -1,6 +1,6 @@
 # Fortuneo website actions and approval
 
-Reviewed on 27 December 2026 using public material only. This supplements
+Reviewed on 27 December 2026 using public material and owner-supplied protocol evidence. This supplements
 the [account reader review](fortuneo-web.md).
 
 **The website supports transfers. An SMS-only replacement for the official
@@ -50,15 +50,25 @@ pair. Its three limit categories are standard, instant and scheduled.
 The account menu checks a current account for an active card. Neither a
 listed recipient nor an active card proves eligibility for an action.
 The native reads follow these UI contracts using synthetic test fixtures. Its [sign-in code](../../src/fortuneo/auth.rs) verifies a login
-challenge. It has no operation approval or reconciliation capability.
+challenge. Approval checks use a separate operation identifier.
 The paged activity view covers only cards and withdrawals, so a missing
 transfer there cannot establish failure.
 
 The main unknown is whether an independent client can use the customer
 workflow with bank authorization and retrieve a definitive result for
-the same instruction. Until that is established, [live changes](../features/native-actions.md)
-remain unavailable. For an
-approved test environment, check these cases before any live trial.
+the same instruction. The [private implementation](../features/native-actions.md)
+supports standard external transfers and virtual card requests. The captured
+transfer flow creates an order and requests approval against that order.
+Both flows show challenge validation. Neither proves final settlement.
+The virtual card flow includes a separate operation result. The app uses the
+first 16 digits as displayed by the customer client. It hides the details on
+background. No approval secrets or identifiers are written to disk.
+
+The observed contactless request returned the same selection. Balance alert
+creation returned an error. Neither establishes a successful update. No
+successful beneficiary edit or schedule creation was available to implement.
+
+For an approved test environment, check these cases before any live trial.
 
 - Both methods offered, app only, code only, extra question, refusal,
   expired challenge and an unsupported method. Preserve the bank's choice.

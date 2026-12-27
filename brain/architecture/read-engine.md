@@ -32,6 +32,15 @@ The [report decoder](../../src/fortuneo/reports.rs) returns typed rows with a ti
 an optional ending, text fields and integer EUR amounts. Unknown currency
 amounts fail the report. It cannot change the active account or write a snapshot.
 
+## Explicit operations
+
+The [action interface](../../src/engine.rs) is separate from service queries.
+Only a caller requesting a review and then submitting its single-use version can
+initiate an order. Refresh, reconnect and status checks never send an order.
+The [operation handler](../../src/fortuneo/transfers/operations.rs) retains an
+approval reference in memory while the session lives. It discards the draft on
+refresh, selection change or submission. Review validity is two minutes.
+
 ## What is in a reading
 
 One connection covers a provider portfolio. The first successful refresh

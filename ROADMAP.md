@@ -43,6 +43,8 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Restrict installed builds to actual bank readings and keep fixtures in tests.
 - [x] Read Fortuneo transfer accounts, recipients, pair limits and current account card status natively.
 - [x] Add native reports for account details, forecasts, alerts, cards, virtual cards, virtual card activity, message subjects and service request statuses.
+- [x] Implement the private standard transfer and virtual card request flows through bank approval status with synthetic tests.
+- [x] Add statement search, history export, direct debits, scheduled order lists, messages, alert thresholds and geographic protection.
 - [ ] Verify the new read contracts against authorized bank responses. Confirm treatment of inactive recipients and missing limits.
 - [ ] Obtain authorized provider access and verify approval and status in a bank test environment.
 
