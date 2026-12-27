@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardling/main.dart';
 import 'package:hoardling/src/engine.dart';
 import 'package:hoardling/src/model.dart';
+import 'package:hoardling/src/services.dart';
 
 import 'app_test.dart' show FakeEngine, reading;
 
@@ -26,6 +27,13 @@ class _Client implements LiveClient {
   void pause(int handle, bool paused) => pauses.add((handle, paused));
   final answers = <String>[];
   final requests = <bool>[];
+  final queries = <ServiceQuery>[];
+  @override
+  Future<Object?> service(int handle, ServiceQuery query) async {
+    queries.add(query);
+    return events.removeAt(0);
+  }
+
   int starts = 0;
   bool timedOut = false;
 

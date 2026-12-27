@@ -6,6 +6,7 @@ import 'package:ffi/ffi.dart';
 
 import 'model.dart';
 import 'sms.dart';
+import 'services.dart';
 
 @Native<Pointer<Utf8> Function(Pointer<Utf8>)>(symbol: 'hoardling_call')
 external Pointer<Utf8> _call(Pointer<Utf8> request);
@@ -102,6 +103,17 @@ external Pointer<Utf8> _next(int handle, bool refresh);
 @Native<Bool Function(Uint64, Pointer<Uint8>, Size)>(symbol: 'hoardling_answer')
 external bool _answer(int handle, Pointer<Uint8> input, int length);
 
+@Native<Pointer<Utf8> Function(Uint64)>(symbol: 'hoardling_transfer_sources')
+external Pointer<Utf8> _sources(int handle);
+
+@Native<Pointer<Utf8> Function(Uint64, Uint64, Size, Size)>(
+  symbol: 'hoardling_transfer_limits',
+)
+external Pointer<Utf8> _limits(int handle, int version, int source, int target);
+
+@Native<Pointer<Utf8> Function(Uint64, Size)>(symbol: 'hoardling_card_status')
+external Pointer<Utf8> _cardStatus(int handle, int account);
+
 class LiveClient {
   const LiveClient();
 
@@ -123,14 +135,29 @@ class LiveClient {
     }
   }
 
-  Future<Object?> next(int handle, bool refresh) => Isolate.run(() {
-    final reply = _next(handle, refresh);
+  Future<Object?> next(int handle, bool refresh) =>
+      Isolate.run(() => _decode(_next(handle, refresh)));
+
+  Future<Object?> service(int handle, ServiceQuery query) => Isolate.run(
+    () => _decode(switch (query) {
+      DirectoryQuery() => _sources(handle),
+      LimitQuery() => _limits(
+        handle,
+        query.version,
+        query.source,
+        query.target,
+      ),
+      CardQuery() => _cardStatus(handle, query.account),
+    }),
+  );
+
+  static Object? _decode(Pointer<Utf8> reply) {
     try {
       return jsonDecode(reply.toDartString());
     } finally {
       _free(reply);
     }
-  });
+  }
 }
 
 enum Prompt { customer, confirm, code }
@@ -202,8 +229,14 @@ class FortuneoReader implements BankReader {
 
   static const _cancelled = Problem(ProblemKind.stopped, 'Sign-in cancelled.');
 
-  Future<Object?> _receive(int handle, bool refresh) async {
-    final event = await client.next(handle, refresh);
+  Future<Object?> _receive(
+    int handle,
+    bool refresh, [
+    ServiceQuery? query,
+  ]) async {
+    final event = query == null
+        ? await client.next(handle, refresh)
+        : await client.service(handle, query);
     if (_handle != handle) throw _cancelled;
     if (event case {'error': final Map<String, Object?> error}) {
       throw Problem.fromJson(error);
@@ -262,7 +295,32 @@ class FortuneoReader implements BankReader {
   }
 
   @override
-  Future<Reading> refresh(String id) async {
+  Future<Reading> refresh(String id) => _read(null, (event) {
+    final reading = Reading.fromJson(event['reading']! as Json);
+    lastReadAt = reading.receivedAt;
+    return reading;
+  });
+
+  Future<Directory> directory() => _read(
+    const DirectoryQuery(),
+    (event) =>
+        Directory.fromJson((event['service']! as Json)['directory']! as Json),
+  );
+
+  Future<List<TransferLimit>> limits(LimitQuery query) => _read(
+    query,
+    (event) => ((event['service']! as Json)['limits']! as List)
+        .cast<Json>()
+        .map(TransferLimit.fromJson)
+        .toList(),
+  );
+
+  Future<bool> activeCard(int account) => _read(
+    CardQuery(account),
+    (event) => (event['service']! as Json)['active_card']! as bool,
+  );
+
+  Future<T> _read<T>(ServiceQuery? query, T Function(Json) decode) async {
     final handle = _handle;
     if (handle == null || signedInAt == null) {
       throw const Problem(
@@ -280,15 +338,11 @@ class FortuneoReader implements BankReader {
     _refreshing = true;
     try {
       client.pause(handle, false);
-      final event = await _receive(handle, true) as Map<String, Object?>;
+      final event = await _receive(handle, true, query) as Json;
       if (revision != _revision) {
         throw const Problem(ProblemKind.unavailable, 'Refresh cancelled.');
       }
-      final reading = Reading.fromJson(
-        event['reading']! as Map<String, Object?>,
-      );
-      lastReadAt = reading.receivedAt;
-      return reading;
+      return decode(event);
     } catch (error) {
       if (_handle == handle && !(error is Problem && !error.needsConnection)) {
         close();

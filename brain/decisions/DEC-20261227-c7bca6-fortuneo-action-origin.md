@@ -12,9 +12,9 @@
 
 **Why** Website menus and the sign-in flow alone cannot establish that an independent payment will be authorized or reconciled. The read-only parts have distinct requests in the public client.
 
-**Where** `src/engine.rs#ServiceQuery`, `src/fortuneo/mod.rs#connect`, `src/fortuneo/transfers.rs#WebReader`, `bridge/src/lib.rs#hoardling_free`, `bridge/src/live.rs#hoardling_transfer_limits`, `bridge/src/wire.rs#Reply`
+**Where** `app/lib/src/services.dart#LimitQuery`, `app/lib/src/engine.dart#FortuneoReader`, `app/lib/src/account.dart#Account`, `app/lib/src/account_page.dart#AccountPage`, `app/lib/src/fortuneo_services.dart#FortuneoServices`, `src/engine.rs#ServiceQuery`, `src/fortuneo/mod.rs#connect`, `src/fortuneo/transfers.rs#WebReader`, `bridge/src/lib.rs#hoardling_free`, `bridge/src/live.rs#hoardling_transfer_limits`, `bridge/src/wire.rs#Reply`
 
-**Tests** `src/fortuneo/tests.rs` and `bridge/src/live/tests.rs` cover synthetic reads, stale selections, errors and pausing.
+**Tests** `app/test/personal_test.dart` covers the native service views and lifecycle. `src/fortuneo/tests.rs` and `bridge/src/live/tests.rs` cover synthetic reads, stale selections, errors and pausing.
 
 **Evidence** The [website review](../architecture/fortuneo-web-actions.md) distinguishes approval from account access. The existing [scope](DEC-20261227-0e9101-native-payment-scope.md) still applies.
 
