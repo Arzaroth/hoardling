@@ -19,11 +19,14 @@ the handle and discards the navigator. Deletion returns to setup.
 After **Request one SMS**, the private build starts Android SMS User
 Consent before confirming delivery to Rust. The consent dialog can open
 only during code entry. Android shares one approved message with Kotlin.
-Only a single six-digit Fortuneo sign-in candidate can cross into Flutter.
+Kotlin looks for one six-digit candidate, accepting spaces and dashes,
+without requiring the bank name or fixed login wording. Ambiguous codes
+and known payment or recipient wording result in a fixed failure indicator.
+Flutter shows whether it filled the fields. Consent does not establish
+the sender or purpose. Check both before allowing access and verifying.
 The six masked fields accept typing, paste and platform autofill. A late
 consent result cannot replace manual input. Verification always requires
-a tap. Missing Play services, refusal or unfamiliar wording leaves manual
-entry available. No inbox permission is requested. The demo has no SMS
+a tap. Missing Play services or refusal leaves manual entry available. No inbox permission is requested. The demo has no SMS
 listener or Play services dependency.
 
 Run the synthetic parser tests from `app/android` with
@@ -35,11 +38,13 @@ groups the customer ID and password so Android can fill both in one
 operation. Tapping **Sign in** supplies the ID to Rust. Flutter passes
 the password only if the next prompt on that handle requests it.
 
-Backgrounding normally disconnects. While Rust is waiting for input, the
-app locks storage and hides the navigator but keeps the form mounted.
-This preserves the Android autofill connection even if the manager replies
-before the user unlocks. A successful biometric unlock reveals the form.
-It never submits an answer. The same rule allows checking an SMS.
+Backgrounding normally disconnects. During a private sign-in prompt,
+Flutter hides the navigator, blocks submission and keeps the form mounted.
+This preserves the Android autofill connection. The [sign-in grace period](../decisions/DEC-20261227-91fe37-sign-in-grace-and-sms.md)
+allows a return from any app in under 30 seconds with the screen on
+and the device unlocked. Android checks elapsed time on return, even if
+the expiry callback was delayed. Screen off, expiry or a failed check
+requires another biometric unlock. Returning never submits an answer.
 The draft stays in memory. Cancellation, process loss or five minutes
 from opening that prompt discards it. Returning cannot extend the deadline.
 After submission, leaving during a network operation still disconnects.
@@ -104,7 +109,8 @@ refresh request. Only an explicit refresh starts a new demo connection.
 The [app lock](../decisions/DEC-20261226-3ac15e-app-unlock.md) applies
 even if the bank would accept a refresh without a password. One unlock
 covers the current foreground visit. After the app goes into the background,
-the next visit requires biometrics again. The lock persists independently of
+the next visit requires biometrics again except during the private
+sign-in grace period. The lock persists independently of
 the saved readings. On upgrade, an existing encrypted copy also activates
 the lock. Only explicit deletion resets protection in the demo.
 
@@ -117,8 +123,9 @@ fresh nonce, encrypted readings and tag. The demo indexes by its stable IDs.
 Personal mode uses a single `fortuneo` slot for the last reading on this
 installation. That slot makes no claim about account identity. No login details or sessions enter the file.
 
-Android cancels the prompt and clears the working key when the activity
-stops. Flutter hides all account views and ignores late bank replies. Cancellation
+Android cancels any pending biometric prompt and clears the working
+key on stop, except for a short return during private sign-in. The key
+can be used to save a reading only when the activity is visible. Flutter hides all account views and ignores late bank replies. Cancellation
 leaves the copy locked. If enrollment changes or the file fails authentication,
 **Delete saved data** removes the key and file after confirmation. The
 window blocks screenshots and recent-app previews. This does not guarantee
@@ -161,6 +168,8 @@ remain open.
 [worker tests](../../bridge/src/live/tests.rs),
 [personal tests](../../app/test/personal_test.dart),
 [Android storage](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt),
+[return deadline](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/SignInGrace.kt),
+[message parser](../../app/android/app/src/personal/kotlin/dev/marcdown/hoardling/FortuneoCode.kt),
 [lock state](../../app/lib/src/protection.dart),
 [protection tests](../../app/test/protection_test.dart),
 [bridge](../../bridge/src/lib.rs), [worker](../../bridge/src/worker.rs),

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Return from a password manager or Messages in under 30 seconds during sign-in without another biometric prompt. Leaving the account still locks immediately.
+- Recognize approved SMS codes without fixed login wording and show whether the six digits were filled.
+
 - Choose a bank after unlocking Hoardling Private. Fortuneo is the first available bank.
 - Enter or paste six digits, or let Android fill a Fortuneo sign-in code from one approved SMS. Tap to verify.
 

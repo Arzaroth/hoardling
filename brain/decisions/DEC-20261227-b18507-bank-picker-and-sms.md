@@ -8,7 +8,7 @@
 
 **When** 2026-12-27
 
-**What** Show registered banks after unlock and open only the chosen bank's saved reading. Close its session on return to the picker. Fortuneo is the sole live reader. On a confirmed SMS request in the private build, start listening before sending the request. Offer Android consent for one incoming SMS during the code prompt. Return only a single six-digit candidate from a Fortuneo sign-in message to Flutter. Preserve manual edits and require a tap to verify.
+**What** Show registered banks after unlock and open only the chosen bank's saved reading. Close its session on return to the picker. Fortuneo is the sole live reader. On a confirmed SMS request in the private build, start listening before sending the request. Offer Android consent for one incoming SMS during the code prompt. Return only a single six-digit candidate or a fixed failure indicator to Flutter. The [updated parser](DEC-20261227-91fe37-sign-in-grace-and-sms.md) does not assume fixed message wording. Preserve manual edits and require a tap to verify.
 
 **Why** Selecting a bank should never contact it. Fortuneo controls the SMS template. The user can approve access to one message without granting inbox access. A code is a suggestion and cannot establish the purpose or sender of a message.
 

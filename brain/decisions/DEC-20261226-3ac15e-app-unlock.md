@@ -8,7 +8,7 @@
 
 **When** 2026-12-26
 
-**What** With protection enabled, require a fresh biometric unlock on launch, after manual lock and after backgrounding. Apply this across providers regardless of session age. Keep accounts and refresh controls unavailable while locked. Once unlocked, do not repeat the prompt on each refresh. The bank independently decides whether to accept the session.
+**What** With protection enabled, require a fresh biometric unlock on launch, after manual lock and after backgrounding outside the [sign-in grace period](DEC-20261227-91fe37-sign-in-grace-and-sms.md). Apply this across providers regardless of session age. Keep accounts and refresh controls unavailable while locked. Once unlocked, do not repeat the prompt on each refresh. The bank independently decides whether to accept the session.
 
 **Why** A bank token may remain valid for weeks while another person has access to the unlocked phone. Neither a valid token nor the loss of a saved reading authorizes opening Hoardling.
 
@@ -18,7 +18,7 @@
 
 **Evidence** The maintainer explicitly separated app access from bank authentication on 2026-12-26. The [monthly password requirement](DEC-20261226-6c5bd6-biometric-access.md) still applies.
 
-**Revisit** The [private reader](DEC-20261226-582d94-private-reader.md) ends its bank connection on lock. A [paused input prompt](DEC-20261226-3c220b-sign-in-resume.md) can resume only after another biometric unlock. Before storing any real provider authorization, require protected token storage and ensure reset discards every retained authorization before the app can return to demo mode. No live token is present in the demo.
+**Revisit** The [private reader](DEC-20261226-582d94-private-reader.md) ends its bank connection on lock. A [paused input prompt](DEC-20261226-3c220b-sign-in-resume.md) can resume without a biometric prompt for under 30 seconds while the device remains unlocked and the screen stays on. Before storing any real provider authorization, require protected token storage and ensure reset discards every retained authorization before the app can return to demo mode. No live token is present in the demo.
 
 **Alternatives** Tying the lock to token expiry would leave a valid session accessible. Inferring enrollment only from a saved balance would silently unlock the app if that file disappeared.
 
