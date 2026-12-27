@@ -526,3 +526,147 @@ fn mismatches_and_refusals_do_not_report_success() {
         });
     }
 }
+
+#[test]
+fn purposes_are_bank_supplied_and_rechecked_during_review() {
+    let purpose = r#"[{"label":"Purpose","value":"demo-code"}]"#;
+    let select = || PrepareTransfer {
+        version: 1,
+        source: 0,
+        target: 0,
+        minor: 835,
+        reference: "Test".into(),
+        purpose: Some("Purpose".to_string()),
+        timing: Default::default(),
+    };
+    exercise(
+        vec![
+            body(SOURCE),
+            body(purpose),
+            body(SOURCE),
+            body(CHECK),
+            body("[]"),
+            body(SOURCE),
+            body(CHECK),
+            body(purpose),
+            body(SOURCE),
+            created(CREATED.replace("\"status\"", "\"endUsage\":\"other\",\"status\"")),
+        ],
+        |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            assert_eq!(c.action(Purposes).unwrap()["purposes"], json!(["Purpose"]));
+            assert!(c.action(select()).is_err());
+            let reply = c.action(select()).unwrap();
+            assert!(
+                reply["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Destination des fonds: Purpose")
+            );
+            assert!(c.action(Submit { review: 1 }).is_err());
+        },
+    );
+    exercise(
+        vec![body(
+            r#"[{"label":"A","value":"a"},{"label":"B","value":"a"}]"#,
+        )],
+        |c| {
+            assert!(c.action(Purposes).is_err());
+        },
+    );
+}
+#[test]
+fn reject_ambiguous_cards_and_changed_bank_contracts() {
+    let duplicate = CARD.replace("{},", &format!("{},", &CARD[4..CARD.len() - 1]));
+    exercise(vec![body(duplicate)], |c| {
+        assert!(c.action(CardSources).is_err());
+    });
+    for response in [
+        body("[]"),
+        body(r#"[{"targetProductLimits":[]}]"#),
+        body(SOURCE.replace(
+            "\"alertMessages\":[]",
+            "\"alertMessages\":[{\"type\":\"WARNING\"}]",
+        )),
+    ] {
+        exercise(vec![body(SOURCE), response], |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            assert!(
+                c.action(PrepareTransfer {
+                    version: 1,
+                    source: 0,
+                    target: 0,
+                    minor: 835,
+                    reference: "?".repeat(141),
+                    purpose: None,
+                    timing: Default::default()
+                })
+                .is_err()
+            );
+            assert!(c.action(transfer(835)).is_err());
+        });
+    }
+    for response in [
+        body(CHALLENGE),
+        created(CHALLENGE.replace("ENR_EB", "unsupported")),
+    ] {
+        exercise(vec![body(CARD), body(CARD), response], |c| {
+            c.action(CardSources).unwrap();
+            c.action(card(2)).unwrap();
+            assert!(c.action(Submit { review: 2 }).is_err());
+            assert!(c.action(Submit { review: 2 }).is_err());
+        });
+    }
+    let source = SOURCE.replace("UNITARY", "FAST_UNITARY");
+    exercise(
+        vec![body(&*source), body(&*source), body(CHECK), status(503)],
+        |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            assert!(
+                c.action(timed(crate::engine::TransferTiming::Instant))
+                    .is_err()
+            );
+        },
+    );
+}
+#[test]
+fn reject_inconsistent_active_virtual_cards() {
+    let cards = || body(CARD.replace("{},", ""));
+    let invalid = LIST.replace("\"virtual\":true", "\"virtual\":false");
+    let row = &LIST[LIST.find('[').unwrap() + 1..LIST.len() - 2];
+    let duplicate = LIST
+        .replace("Count\":1", "Count\":2")
+        .replace(row, &format!("{row},{}", row.replace("item", "duplicate")));
+    for reply in [invalid, duplicate] {
+        exercise(vec![cards(), body(reply)], |c| {
+            assert!(c.action(manage()).is_err());
+        });
+    }
+    exercise(vec![body(format!("[{}]", vec!["{}"; 33].join(",")))], |c| {
+        assert!(c.action(manage()).is_err());
+    });
+    let source = CARD.replace("{},", "");
+    let source = &source[1..source.len() - 1];
+    exercise(
+        vec![
+            body(format!("[{source},{source}]")),
+            body(LIST),
+            body(LIST),
+            body(active()),
+            status(302),
+        ],
+        |c| {
+            c.action(manage()).unwrap();
+            assert!(
+                c.action(VirtualCard {
+                    version: 1,
+                    index: 1,
+                    reveal: true
+                })
+                .is_err()
+            );
+            c.action(remove()).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        },
+    );
+}

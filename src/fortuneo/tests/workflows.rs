@@ -443,3 +443,55 @@ fn card_control_requires_an_enabled_form_and_the_same_active_card() {
         );
     }
 }
+
+#[test]
+fn legacy_forms_reject_stale_settings_and_missing_confirmation() {
+    let region = r#"<input name="libelleCarte" value="Synthetic"><input name="geoBlocking" checked value="true"><input name="geoAlerting" checked value="false">"#;
+    let changed = region.replace("false", "true");
+    for mut checks in [
+        vec![body(&*changed)],
+        vec![body(region), body("pending")],
+        vec![
+            body(region),
+            body("<div id=confirmFinale></div>"),
+            body(region),
+        ],
+    ] {
+        let mut responses = vec![body(region)];
+        responses.append(&mut checks);
+        exercise(responses, |c| {
+            c.action(open("region")).unwrap();
+            c.action(review(1, "[true,true]")).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
+    }
+    let radio = r#"<input name="geoBlocking" checked value="true">"#;
+    let csrf = "<input name=csrfToken>";
+    exercise(
+        vec![
+            body(format!("{region}{radio}")),
+            body(format!("{region}{csrf}")),
+            body("<table id=ope_per><tbody><tr><td>Monthly</td></tr></tbody></table>"),
+            body("<select name=formatSelectionner><option value=qif>QIF</option></select>"),
+        ],
+        |c| {
+            assert!(c.action(open("region")).is_err());
+            assert!(c.action(open("region")).is_err());
+            let reply = c.action(open("orders")).unwrap();
+            assert!(
+                reply["rows"][0]["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Recurring")
+            );
+            let download = |format: &str| History {
+                account: 0,
+                start: "02/03/2026".into(),
+                end: "05/03/2026".into(),
+                format: format.into(),
+            };
+            assert!(c.action(download("exe")).is_err());
+            assert!(c.action(download("csv")).is_err());
+        },
+    );
+}

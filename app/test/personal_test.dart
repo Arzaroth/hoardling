@@ -744,6 +744,9 @@ void main() {
             {'kind': 'standard', 'maximum': 1200, 'inactive': false},
           ],
         }),
+        workflow({
+          'purposes': ['Test purpose'],
+        }),
         workflow({'review': 1, 'summary': 'First review'}),
         workflow({}),
         workflow({'review': 2, 'summary': 'Second review'}),
@@ -757,7 +760,13 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '10.20');
       await tester.enterText(find.byType(TextField).last, 'Test');
       await tester.pumpAndSettle();
+      await tap(tester, 'Destination des fonds');
+      await tap(tester, 'Test purpose');
       await tap(tester, 'Review transfer');
+      expect(
+        (client.queries.last as ActionQuery).request['purpose'],
+        'Test purpose',
+      );
       expect((client.queries.last as ActionQuery).request['minor'], 1020);
       await tap(tester, 'Cancel');
       expect((client.queries.last as ActionQuery).request['op'], 'discard');
