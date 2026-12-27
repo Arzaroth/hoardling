@@ -824,7 +824,6 @@ pub(super) struct Document {
 }
 impl Document {
     pub(super) fn download(&self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
-        use base64::{Engine, engine::general_purpose::STANDARD};
         let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
         let req = s
             .client
@@ -842,6 +841,11 @@ impl Document {
                 "Fortuneo did not clear this PDF for download. It may require separate bank verification.",
             );
         }
+        self.pdf(s, key)
+    }
+
+    fn pdf(&self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
         let req=s.client.post(endpoint("mabanque-bff/api/v1/PdfStruts/Ereleve.pdf?source=/sources/bourse&url=afficherDocument.do"))
             .query(&[("identifiantDocument",&self.reference),("libelleDocument",&self.title)])
             .form(&statement_fields(&self.start,&self.end,&self.account));
