@@ -873,6 +873,68 @@ void main() {
         });
   }
 
+  testWidgets(
+    'a bank-linked own account gets a transfer review without a payee check',
+    (tester) async {
+      journal();
+      await services(tester);
+      final original = stored;
+      client.events.addAll([
+        service({
+          'directory': {
+            'version': 6,
+            'sources': [
+              {
+                'label': 'Compte courant',
+                'recipients': [
+                  {
+                    'label': 'Livret A',
+                    'own_account': true,
+                    'can_check_limits': true,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        service({
+          'limits': [
+            {'kind': 'standard', 'maximum': 1200, 'inactive': false},
+          ],
+        }),
+        workflow({
+          'review': 3,
+          'summary': 'From Primary · •••• 1000\nTo Livret · •••• 2000',
+        }),
+        workflow({}),
+      ]);
+      await tap(tester, 'Transfers');
+      await tap(tester, 'Livret A');
+      expect(find.text('Between your Fortuneo accounts'), findsOneWidget);
+      expect(find.text('Check beneficiary name'), findsNothing);
+      await tap(tester, 'New transfer');
+      await tester.enterText(find.byType(TextField).first, '8.35');
+      await tester.enterText(find.byType(TextField).last, 'Test');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review transfer');
+      expect(find.textContaining('To Livret · •••• 2000'), findsOneWidget);
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'prepare_transfer',
+        'version': 6,
+        'source': 0,
+        'target': 0,
+        'minor': 835,
+        'reference': 'Test',
+        'timing': {'kind': 'standard'},
+      });
+      expect(pending, isFalse);
+      await tap(tester, 'Cancel');
+      expect((client.queries.last as ActionQuery).request['op'], 'discard');
+      expect(pending, isFalse);
+      expect(stored, same(original));
+    },
+  );
+
   for (final instant in [true, false]) {
     testWidgets(
       'review the selected execution type and exact timing (instant = $instant)',

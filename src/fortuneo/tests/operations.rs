@@ -1152,3 +1152,263 @@ fn historical_virtual_card_purchases_stay_bound_to_one_report() {
         },
     );
 }
+
+fn own_session(steps: Vec<Response>, run: impl FnOnce(&mut Connection)) {
+    let account = |id: &str| json!({"id":id,"balance":{"amount":"50","currency":"EUR"}});
+    let portfolio = json!({"data":{"equipment":{"banking":{
+        "current":{"accounts":[account("checking")]},
+        "savings":{"accounts":[account("savings")]}
+    }}}});
+    let mut replies = replies()
+        .into_iter()
+        .take(FIRST_ACCOUNT)
+        .chain([body(portfolio.to_string()), body("[]"), body("[]")])
+        .chain(steps)
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (i, reply) = replies.next().unwrap();
+        if i > FIRST_HISTORY + 1 {
+            let req = builder.build().unwrap();
+            let url = req.url();
+            assert_eq!(url.host_str(), Some("api.fortuneo.fr"));
+            assert_eq!(req.headers()["apikey"], "fixture");
+            match url.path() {
+                "/payment-request/v1/payment-requests/products" => {
+                    assert_eq!(req.method(), reqwest::Method::GET);
+                    let args = url.query_pairs().collect::<BTreeMap<_, _>>();
+                    if args["limits"] == "true" {
+                        assert_eq!(args["src-provider"], "ACC");
+                        assert_eq!(args["tgt-provider"], "ACC");
+                        assert_ne!(args["src-product-id"], args["tgt-product-id"]);
+                    }
+                }
+                "/account-api/v2/accounts" | "/security/pending-operations/test-op/status" => {
+                    assert_eq!(req.method(), reqwest::Method::GET);
+                }
+                "/payment-request/v1/payment-requests" => {
+                    assert_eq!(req.method(), reqwest::Method::POST);
+                    let data: Value =
+                        serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                    assert_eq!(
+                        data["sourceProduct"],
+                        json!({"id":"checking","provider":"ACC"})
+                    );
+                    assert_eq!(
+                        data["targetProduct"],
+                        json!({"id":"savings","provider":"ACC"})
+                    );
+                    assert_eq!(data["fastExecution"], false);
+                    assert_eq!(data["duplicateForcing"], false);
+                    assert_eq!(data["paymentMean"], "CREDIT_ACCOUNT");
+                    assert_eq!(
+                        data["paymentValue"]["amount"],
+                        json!({"value":8.35,"currency":"EUR"})
+                    );
+                }
+                "/payment-request/v1/payment-requests/sensitive-operation/test-order/state" => {
+                    assert_eq!(req.method(), reqwest::Method::POST);
+                    let data: Value =
+                        serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                    assert_eq!(data, json!({"type":"SUBMITTED"}));
+                }
+                _ => panic!("unexpected request during internal transfer"),
+            }
+        }
+        Ok(reply)
+    });
+    let mut c = bank.connect(&mut synthetic_answer).unwrap();
+    c.refresh().unwrap();
+    run(&mut c);
+    drop(c);
+    assert!(replies.next().is_none());
+}
+
+fn internal(reverse: bool) -> Value {
+    let mut current =
+        json!({"id":"checking","type":"current-account","provider":"ACC","label":"Primary"});
+    let mut savings =
+        json!({"id":"savings","type":"a-savings-account","provider":"ACC","label":"Livret"});
+    if reverse {
+        std::mem::swap(&mut current, &mut savings);
+    }
+    savings["limits"] = json!(
+        ["UNITARY", "FAST_UNITARY", "SCHEDULED"]
+            .map(|kind| json!({"type":kind,"maxAmount":{"value":20,"currency":"EUR"}}))
+    );
+    current["balance"] = json!({"value":50,"currency":"EUR"});
+    current["targetProductLimits"] = json!([savings]);
+    json!([current])
+}
+
+fn held() -> Value {
+    let info = |id: &str, kind: &str, last: &str| {
+        json!({
+            "id":id,"productType":kind,"status":"OK","currency":"EUR","visible":true,
+            "restricted":false,"pendingForFirstCredit":false,"maskedAccountNumber":format!("****{last}"),
+            "associatedUsers":[{"role":"main","isMe":true}]
+        })
+    };
+    json!([
+        info("checking", "current-account", "1000"),
+        info("savings", "a-savings-account", "2000")
+    ])
+}
+
+fn internal_order() -> Value {
+    let mut order: Value = serde_json::from_str(CREATED).unwrap();
+    order["sourceProduct"] = json!({"id":"checking","type":"current-account","provider":"ACC"});
+    order["targetProduct"] = json!({"id":"savings","type":"a-savings-account","provider":"ACC"});
+    order
+}
+
+#[test]
+fn own_transfers_bind_the_review_to_both_held_accounts_and_bank_order() {
+    use crate::engine::TransferTiming;
+    let date = time::OffsetDateTime::now_utc()
+        .date()
+        .next_day()
+        .unwrap()
+        .to_string();
+    for scheduled in [false, true] {
+        let listing = || body(internal(false).to_string());
+        let accounts = || body(held().to_string());
+        let mut order = internal_order();
+        let kind = if scheduled {
+            order["trigger"] = json!({"firstExecutionDate":format!("{date}T00:00:00Z"),"type":"CALENDAR","calendar":{"period":"MONTHLY"}});
+            TransferTiming::Calendar {
+                date: date.clone(),
+                period: Some(crate::engine::Period::Monthly),
+            }
+        } else {
+            TransferTiming::Standard
+        };
+        own_session(
+            vec![
+                listing(),
+                listing(),
+                listing(),
+                accounts(),
+                listing(),
+                accounts(),
+                created(order.to_string()),
+                body(CHALLENGE),
+                body(VALID),
+            ],
+            |c| {
+                let directory =
+                    serde_json::to_value(c.service_info(ServiceQuery::Directory).unwrap()).unwrap();
+                let row = &directory["directory"]["sources"][0]["recipients"][0];
+                assert_eq!(row["own_account"], true);
+                assert_eq!(row["can_check_limits"], true);
+                assert!(
+                    c.action(Verify {
+                        version: 1,
+                        source: 0,
+                        target: 0
+                    })
+                    .is_err()
+                );
+                let limits = serde_json::to_value(
+                    c.service_info(ServiceQuery::Limits {
+                        version: 1,
+                        source: 0,
+                        target: 0,
+                    })
+                    .unwrap(),
+                )
+                .unwrap();
+                assert_eq!(limits["limits"].as_array().unwrap().len(), 2);
+                assert!(!limits.to_string().contains("instant"));
+                assert!(c.action(timed(TransferTiming::Instant)).is_err());
+                let draft = c.action(timed(kind)).unwrap();
+                let summary = draft["summary"].as_str().unwrap();
+                assert!(summary.contains("From Primary · •••• 1000"));
+                assert!(summary.contains("To Livret · •••• 2000"));
+                assert!(summary.contains("Between your Fortuneo accounts"));
+                assert!(summary.contains("8.35 EUR"));
+                assert!(!summary.contains("checking"));
+                assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
+                assert!(c.action(Submit { review: 1 }).is_err());
+                assert_eq!(c.action(Approval).unwrap()["state"], "transfer_approved");
+            },
+        );
+    }
+}
+
+#[test]
+fn own_transfers_reject_unheld_accounts_and_changed_details() {
+    let list = || body(internal(false).to_string());
+    let accounts = || body(held().to_string());
+    for (field, invalid) in [
+        ("id", json!("checking")),
+        ("id", json!("unknown")),
+        ("type", json!("current-account")),
+        ("type", json!("external-account")),
+        ("active", json!(false)),
+    ] {
+        let mut products = internal(false);
+        products[0]["targetProductLimits"][0][field] = invalid;
+        own_session(vec![body(products.to_string())], |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            assert!(
+                c.service_info(ServiceQuery::Limits {
+                    version: 1,
+                    source: 0,
+                    target: 0
+                })
+                .is_err()
+            );
+            assert!(c.action(transfer(835)).is_err());
+        });
+    }
+    let mut changed = held();
+    changed[1]["maskedAccountNumber"] = json!("****3333");
+    let mut restricted = held();
+    restricted[0]["restricted"] = json!(true);
+    let mut delegate = held();
+    delegate[1]["associatedUsers"][0]["role"] = json!("proxy");
+    let mut wrong_order = internal_order();
+    wrong_order["targetProduct"]["type"] = json!("external-account");
+    let mut alert = internal(false);
+    alert[0]["targetProductLimits"][0]["alertMessages"] = json!([{"key":"UNKNOWN"}]);
+    for after in [
+        vec![list(), body(changed.to_string())],
+        vec![list(), body(restricted.to_string())],
+        vec![list(), body(delegate.to_string())],
+        vec![body(alert.to_string())],
+        vec![list(), accounts(), created(wrong_order.to_string())],
+    ] {
+        let mut steps = vec![list(), list(), accounts()];
+        steps.extend(after);
+        own_session(steps, |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            c.action(transfer(835)).unwrap();
+            assert!(c.action(Submit { review: 1 }).is_err());
+            assert!(c.action(Submit { review: 1 }).is_err());
+        });
+    }
+    let reverse = || body(internal(true).to_string());
+    own_session(vec![reverse(), reverse(), reverse(), accounts()], |c| {
+        c.service_info(ServiceQuery::Directory).unwrap();
+        let limits = serde_json::to_value(
+            c.service_info(ServiceQuery::Limits {
+                version: 1,
+                source: 0,
+                target: 0,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(limits["limits"].as_array().unwrap().len(), 1);
+        assert_eq!(limits["limits"][0]["kind"], "standard");
+        let draft = c.action(transfer(835)).unwrap();
+        assert!(
+            draft["summary"]
+                .as_str()
+                .unwrap()
+                .contains("From Livret · •••• 2000")
+        );
+        c.action(Discard).unwrap();
+        assert!(c.action(Submit { review: 1 }).is_err());
+    });
+}
