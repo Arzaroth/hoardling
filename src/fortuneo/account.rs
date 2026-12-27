@@ -421,6 +421,7 @@ impl Session<'_> {
     }
 
     fn balance(&mut self, key: &HeaderValue) -> Result<(String, i64)> {
+        eprintln!("Reading the current account and balance.");
         self.equipment(key, EQUIPMENT, current_account)
     }
 
