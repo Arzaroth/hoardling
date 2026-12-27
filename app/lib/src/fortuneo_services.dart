@@ -346,7 +346,10 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 ],
                 FortuneoSection.virtual => [BankTask.manage],
                 FortuneoSection.transfers => [BankTask.orders],
-                FortuneoSection.beneficiaries => [BankTask.external],
+                FortuneoSection.beneficiaries => [
+                  BankTask.payees,
+                  BankTask.external,
+                ],
                 FortuneoSection.alerts => [
                   BankTask.thresholds,
                   BankTask.subscriptions,
@@ -355,8 +358,19 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 _ => <BankTask>[],
               })
                 TextButton.icon(
-                  onPressed: () =>
-                      openTask(context, widget.account, widget.reader, task),
+                  onPressed: () async {
+                    await openTask(
+                      context,
+                      widget.account,
+                      widget.reader,
+                      task,
+                    );
+                    if (mounted &&
+                        !widget.account.needsSignIn &&
+                        (task == BankTask.payees || task == BankTask.manage)) {
+                      load();
+                    }
+                  },
                   icon: Icon(task.icon),
                   label: Text(task.title),
                 ),

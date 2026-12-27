@@ -22,6 +22,7 @@ enum BankTask {
   online('Internet payments', Icons.shield_outlined, true),
   limits('Card limits', Icons.speed_rounded, true),
   orders('Scheduled transfers', Icons.event_repeat_rounded, true),
+  payees('Edit beneficiaries', Icons.manage_accounts_outlined, true),
   external('External accounts', Icons.account_balance_outlined, true),
   mandates('Direct debit mandates', Icons.receipt_long_outlined, true),
   debits('Direct debit search', Icons.search_rounded, true),
@@ -35,13 +36,13 @@ enum BankTask {
   final bool current;
 }
 
-void openTask(
+Future<void> openTask(
   BuildContext context,
   Account account,
   FortuneoReader reader,
   BankTask task,
 ) {
-  Navigator.push<void>(
+  return Navigator.push<void>(
     context,
     MaterialPageRoute(builder: (_) => WorkflowPage(account, reader, task)),
   );
@@ -579,6 +580,10 @@ class _Editor extends StatefulWidget {
 
 class _EditorState extends State<_Editor> {
   String input = '';
+  late String owner = widget.row['owner'] as String? ?? '';
+  late String nickname = widget.row['nickname'] as String? ?? '';
+  bool allowed(String value) =>
+      RegExp(r"^[A-Za-z0-9 /:().,'+-]*$").hasMatch(value);
   late bool block = widget.row['block'] == true;
   late bool notify = widget.row['notify'] == true;
   @override
@@ -586,7 +591,14 @@ class _EditorState extends State<_Editor> {
     final row = widget.row;
     final amount = row['edit'] == 'amount';
     final region = row['edit'] == 'region';
-    final valid = region
+    final payee = row['edit'] == 'payee';
+    final valid = payee
+        ? owner.trim().isNotEmpty &&
+              allowed(owner) &&
+              allowed(nickname) &&
+              (owner.trim() != row['owner'] ||
+                  nickname.trim() != row['nickname'])
+        : region
         ? (block != row['block'] || notify != row['notify'])
         : amount
         ? euroCents(input) != null
@@ -608,7 +620,36 @@ class _EditorState extends State<_Editor> {
             ),
             if (!region) Text(row['detail']! as String),
             const SizedBox(height: 18),
-            if (region) ...[
+            if (payee) ...[
+              TextFormField(
+                initialValue: owner,
+                maxLength: 70,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                decoration: InputDecoration(
+                  labelText: 'Account holder',
+                  errorText: allowed(owner)
+                      ? null
+                      : 'Use A-Z, digits and simple punctuation.',
+                ),
+                onChanged: (v) => setState(() => owner = v),
+              ),
+              TextFormField(
+                initialValue: nickname,
+                maxLength: 40,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                decoration: InputDecoration(
+                  labelText: 'Personal label',
+                  errorText: allowed(nickname)
+                      ? null
+                      : 'Use A-Z, digits and simple punctuation.',
+                ),
+                onChanged: (v) => setState(() => nickname = v),
+              ),
+            ] else if (region) ...[
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Geographic blocking'),
@@ -644,7 +685,11 @@ class _EditorState extends State<_Editor> {
                   ? null
                   : () => Navigator.pop(
                       context,
-                      region ? jsonEncode([block, notify]) : input,
+                      payee
+                          ? jsonEncode([owner.trim(), nickname.trim()])
+                          : region
+                          ? jsonEncode([block, notify])
+                          : input,
                     ),
               child: const Text('Review'),
             ),

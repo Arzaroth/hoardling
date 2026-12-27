@@ -393,3 +393,174 @@ pub(super) fn statements(
     let rows = table_rows(&result, "documents", "#table_resultat")?;
     Ok(json!({"rows":rows,"version":0}))
 }
+
+const EXTERNAL: &str = "realiser-operations/gerer-comptes-externes";
+
+#[derive(Clone, PartialEq)]
+pub(super) struct Payee {
+    account: String,
+    token: String,
+    iban: String,
+    owner: String,
+    nickname: String,
+}
+
+pub(super) fn payees(s: &mut Session, key: &HeaderValue, id: &str) -> Result<Vec<Payee>> {
+    let doc = fetch(
+        s,
+        key,
+        id,
+        &format!("{EXTERNAL}/consulter-comptes-externes.jsp"),
+    )?;
+    let fields = doc
+        .select(&selector(
+            "form[name=ModificationCompteExterneForm] input[name]",
+        ))
+        .map(|n| n.value().attr("name").unwrap())
+        .collect::<Vec<_>>();
+    if fields
+        != [
+            "ribMiseAJour",
+            "nomTitulaireMiseAjour",
+            "libellePersonnaliseMiseAJour",
+        ]
+        || doc.select(&selector("#tableRender")).next().is_none()
+    {
+        return Err(BAD);
+    }
+    let mut list = Vec::new();
+    for row in doc.select(&selector("#tableRender tbody tr")) {
+        let Some(token) = row
+            .select(&selector("input[id^=ribFormate_compte_]"))
+            .next()
+            .and_then(|n| n.value().id())
+            .and_then(|v| v.strip_prefix("ribFormate_compte_"))
+        else {
+            continue;
+        };
+        if token.is_empty()
+            || token.len() > 512
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(BAD);
+        }
+        let action = format!("modifierCompteExterne('{token}')");
+        if !row.select(&selector("a[onclick]")).any(|n| {
+            n.value().attr("onclick").is_some_and(|v| {
+                v.trim()
+                    .trim_start_matches("javascript:")
+                    .trim()
+                    .trim_end_matches(';')
+                    == action
+            })
+        }) {
+            continue;
+        }
+        let field = |name: &str| -> Result<String> {
+            let css = selector(&format!("input[id='{name}_compte_{token}']"));
+            let mut matched = row.select(&css);
+            let text = matched
+                .next()
+                .and_then(|v| v.value().attr("value"))
+                .ok_or(BAD)?
+                .trim();
+            if matched.next().is_some() {
+                return Err(BAD);
+            }
+            if text.is_empty() {
+                return Ok(String::new());
+            }
+            label(&json!(text)).ok_or(BAD)
+        };
+        let iban = field("ribFormate")?;
+        if iban.is_empty()
+            || list
+                .iter()
+                .any(|entry: &Payee| entry.token == token || entry.iban == iban)
+        {
+            return Err(BAD);
+        }
+        list.push(Payee {
+            account: id.into(),
+            token: token.into(),
+            iban,
+            owner: field("nomTitulaire")?,
+            nickname: field("libellePersonnalise")?,
+        });
+    }
+    Ok(list)
+}
+
+impl Payee {
+    pub(super) fn row(&self) -> Value {
+        json!({"title":self.owner,"detail":format!("{}\n{}",self.nickname,self.iban).trim(),"edit":"payee","owner":self.owner,"nickname":self.nickname})
+    }
+    pub(super) fn review(&self, input: &str) -> Result<(Change, String)> {
+        let (owner, nickname): (String, String) = serde_json::from_str(input).map_err(|_| BAD)?;
+        let valid = |text: &str| {
+            text.trim() == text
+                && text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b" /-:().,'+".contains(&b))
+        };
+        if owner.is_empty()
+            || owner.len() > 70
+            || nickname.len() > 40
+            || !valid(&owner)
+            || !valid(&nickname)
+            || (owner == self.owner && nickname == self.nickname)
+        {
+            return Err(BAD);
+        }
+        let old = if self.nickname.is_empty() {
+            "No label"
+        } else {
+            &self.nickname
+        };
+        let new = if nickname.is_empty() {
+            "No label"
+        } else {
+            &nickname
+        };
+        let summary = format!(
+            "{}\n\nAccount holder\n{} → {owner}\n\nPersonal label\n{old} → {new}",
+            self.iban, self.owner
+        );
+        Ok((Change::Payee(self.clone(), owner, nickname), summary))
+    }
+
+    pub(super) fn update(
+        self,
+        s: &mut Session,
+        key: &HeaderValue,
+        owner: String,
+        nickname: String,
+    ) -> Result<&'static str> {
+        if !payees(s, key, &self.account)?.contains(&self) {
+            return Err(STALE);
+        }
+        let url = endpoint(&format!("{ROOT}/{EXTERNAL}/modifier-compte-externe.jsp"));
+        let req = request(s.client.post(url), key, &self.account).form(&[
+            ("ribMiseAJour", &self.token),
+            ("nomTitulaireMiseAjour", &owner),
+            ("libellePersonnaliseMiseAJour", &nickname),
+        ]);
+        let data = s.json(req).map_err(|_| UNKNOWN)?;
+        if data["miseAjour"] == "KO" {
+            return Ok("Fortuneo declined the beneficiary change.");
+        }
+        if data["miseAjour"] != "OK" {
+            return Err(UNKNOWN);
+        }
+        let now = payees(s, key, &self.account).map_err(|_| UNKNOWN)?;
+        if !now
+            .iter()
+            .any(|p| p.iban == self.iban && p.owner == owner && p.nickname == nickname)
+        {
+            return Err(UNKNOWN);
+        }
+        Ok("Fortuneo confirmed the updated beneficiary.")
+    }
+}
