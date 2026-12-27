@@ -13,6 +13,7 @@ pub enum Reply {
     Prompt(&'static str),
     Accounts(Vec<Choice>),
     Reading(Box<Snapshot>),
+    Service(hoardling::engine::ServiceInfo),
     Error {
         kind: &'static str,
         message: Failure,

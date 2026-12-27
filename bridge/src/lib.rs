@@ -92,7 +92,7 @@ pub unsafe extern "C" fn hoardling_call(request: *const c_char) -> *mut c_char {
 }
 
 /// # Safety
-/// `reply` must be null or come from `hoardling_call` or `hoardling_next`, and be freed once.
+/// `reply` must be null or come from `hoardling_call`, `hoardling_next` `hoardling_transfer_sources`, `hoardling_card_status` or `hoardling_transfer_limits`, and be freed once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn hoardling_free(reply: *mut c_char) {
     if !reply.is_null() {

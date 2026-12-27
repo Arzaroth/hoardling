@@ -1,6 +1,7 @@
 use crate::wire::Reply;
 use hoardling::{
     Failure,
+    engine::ServiceQuery,
     fortuneo::{self, Field},
     provider::Provider,
 };
@@ -39,6 +40,7 @@ enum Phase {
 enum Command {
     Answer(Zeroizing<String>),
     Refresh,
+    Service(ServiceQuery),
 }
 
 fn active() -> MutexGuard<'static, Option<Session>> {
@@ -76,10 +78,14 @@ fn run(mut bank: Box<dyn Provider>, events: Sender<Reply>, commands: Receiver<Co
     };
     let mut event = Reply::Done;
     while events.send(event).is_ok() {
-        let Ok(Command::Refresh) = commands.recv() else {
-            break;
+        event = match commands.recv() {
+            Ok(Command::Refresh) => connection.refresh().into(),
+            Ok(Command::Service(query)) => connection
+                .service_info(query)
+                .map(Reply::Service)
+                .unwrap_or_else(Into::into),
+            _ => break,
         };
-        event = connection.refresh().into();
     }
 }
 
@@ -123,11 +129,11 @@ pub extern "C" fn hoardling_close(id: u64) {
     }
 }
 
-fn next(id: u64, refresh: bool) -> Result<Reply, Failure> {
+fn next(id: u64, request: Option<Command>) -> Result<Reply, Failure> {
     let events = {
         let mut slot = active();
         let session = current(&mut slot, id).ok_or(CLOSED)?;
-        let required = if refresh {
+        let required = if request.is_some() {
             Phase::Refresh
         } else {
             Phase::Waiting
@@ -135,15 +141,12 @@ fn next(id: u64, refresh: bool) -> Result<Reply, Failure> {
         if session.phase != required {
             return Err(CLOSED);
         }
-        if refresh && session.paused {
+        if request.is_some() && session.paused {
             return Ok(hoardling::engine::ReadError::Unavailable("Refresh paused.").into());
         }
         let events = session.events.take().ok_or(CLOSED)?;
-        if refresh {
-            session
-                .commands
-                .send(Command::Refresh)
-                .map_err(|_| CLOSED)?;
+        if let Some(command) = request {
+            session.commands.send(command).map_err(|_| CLOSED)?;
         }
         events
     };
@@ -160,7 +163,41 @@ fn next(id: u64, refresh: bool) -> Result<Reply, Failure> {
 
 #[cfg_attr(not(test), unsafe(no_mangle))]
 pub extern "C" fn hoardling_next(id: u64, refresh: bool) -> *mut c_char {
-    let reply = next(id, refresh).unwrap_or_else(Reply::stopped);
+    receive(id, refresh.then_some(Command::Refresh))
+}
+
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub extern "C" fn hoardling_transfer_sources(id: u64) -> *mut c_char {
+    receive(id, Some(Command::Service(ServiceQuery::Directory)))
+}
+
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub extern "C" fn hoardling_transfer_limits(
+    id: u64,
+    version: u64,
+    source: usize,
+    target: usize,
+) -> *mut c_char {
+    receive(
+        id,
+        Some(Command::Service(ServiceQuery::Limits {
+            version,
+            source,
+            target,
+        })),
+    )
+}
+
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub extern "C" fn hoardling_card_status(id: u64, account: usize) -> *mut c_char {
+    receive(
+        id,
+        Some(Command::Service(ServiceQuery::CardStatus { account })),
+    )
+}
+
+fn receive(id: u64, request: Option<Command>) -> *mut c_char {
+    let reply = next(id, request).unwrap_or_else(Reply::stopped);
     CString::new(serde_json::to_vec(&reply).unwrap())
         .unwrap()
         .into_raw()
