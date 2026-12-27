@@ -1,10 +1,19 @@
 package dev.marcdown.hoardling
 
 import android.app.Activity
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -36,11 +45,69 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
     private var pending: CancellationSignal? = null
     private var reply: MethodChannel.Result? = null
     var visible = false
+    private var input = false
+    private val grace = SignInGrace()
+    private val handler = Handler(Looper.getMainLooper())
+    private val expire = Runnable { lock() }
+    private var watching = false
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (watching && intent.action == Intent.ACTION_SCREEN_OFF) lock()
+        }
+    }
+
+    private fun interactive() =
+        activity.getSystemService(PowerManager::class.java).isInteractive &&
+            !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
+
+    fun background() {
+        visible = false
+        if (!input || secret == null || !interactive()) {
+            lock()
+            return
+        }
+        if (watching) return
+        grace.pause(SystemClock.elapsedRealtime())
+        handler.postDelayed(expire, SignInGrace.DURATION_MS)
+        try {
+            activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            watching = true
+            if (!interactive()) lock()
+        } catch (_: Exception) {
+            lock()
+        }
+    }
+
+    private fun endGrace() {
+        grace.clear()
+        handler.removeCallbacks(expire)
+        if (watching) {
+            watching = false
+            activity.unregisterReceiver(screenOff)
+        }
+    }
+
+    private fun resumeInput(): Boolean {
+        if (!visible || !input || secret == null || !interactive() ||
+            !grace.resume(SystemClock.elapsedRealtime())
+        ) {
+            lock()
+            return false
+        }
+        endGrace()
+        return true
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
                 "requiresUnlock" -> result.success(requiresUnlock())
+                "input" -> {
+                    input = call.arguments == true && visible && secret != null
+                    if (!input && watching) lock()
+                    result.success(null)
+                }
+                "resumeInput" -> result.success(resumeInput())
                 "lock" -> {
                     lock()
                     result.success(null)
@@ -196,6 +263,8 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
     }
 
     fun lock() {
+        endGrace()
+        input = false
         val signal = pending
         val result = reply
         finish()

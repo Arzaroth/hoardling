@@ -60,7 +60,7 @@ class _SignInState extends State<_SignIn> {
       Prompt.customer => (
         'Sign in',
         'Sign in',
-        'Use your ${widget.bank} website login. You can switch to your password manager and unlock to continue.',
+        'Use your ${widget.bank} website login. You can switch to your password manager for up to 30 seconds without unlocking again.',
       ),
       Prompt.confirm => (
         'Sign-in SMS',

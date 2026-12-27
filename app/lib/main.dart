@@ -50,7 +50,10 @@ class HoardlingApp extends StatelessWidget {
             offstage: access.pausedSignIn,
             child: TickerMode(enabled: !access.pausedSignIn, child: navigator!),
           ),
-          if (access.pausedSignIn) Locked(access: access),
+          if (access.checkingReturn)
+            ColoredBox(color: Theme.of(context).scaffoldBackgroundColor)
+          else if (access.pausedSignIn)
+            Locked(access: access),
         ],
       ),
       home: access.showLockScreen || (banks.isNotEmpty && !access.enabled)

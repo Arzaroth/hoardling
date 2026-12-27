@@ -30,6 +30,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   bool get available => widget.storage != null;
   Timer? _inputDeadline;
   bool get pausedSignIn => locked && _inputDeadline != null;
+  bool checkingReturn = false;
   bool get showLockScreen => locked && !pausedSignIn;
   bool enabled = false;
   bool busy = false;
@@ -55,17 +56,57 @@ class Access extends State<Protection> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((enabled || busy) &&
-        (state == AppLifecycleState.hidden ||
-            state == AppLifecycleState.paused)) {
-      if (!pausedSignIn || busy) _lock(preserveInput: _inputDeadline != null);
+    if (state == AppLifecycleState.resumed && checkingReturn) {
+      _resumeInput();
+      return;
     }
+    if (!enabled && !busy) return;
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused) {
+      return;
+    }
+    if (checkingReturn) {
+      _generation++;
+    } else if (_inputDeadline != null && !locked) {
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
+      _generation++;
+      setState(() {
+        locked = true;
+        checkingReturn = true;
+      });
+    } else if (!pausedSignIn || busy) {
+      _lock(preserveInput: _inputDeadline != null);
+    }
+  }
+
+  Future<void> _resumeInput() async {
+    final generation = ++_generation;
+    bool allowed;
+    try {
+      allowed = await widget.storage!.invokeMethod<bool>('resumeInput') == true;
+    } catch (_) {
+      allowed = false;
+    }
+    if (!mounted || generation != _generation) return;
+    if (!allowed) {
+      _lock(preserveInput: true);
+      return;
+    }
+    setState(() {
+      locked = false;
+      checkingReturn = false;
+    });
+  }
+
+  void _input(bool active) {
+    widget.storage!.invokeMethod<void>('input', active).ignore();
   }
 
   Future<T?> duringInput<T>(Future<T?> Function() show) async {
     if (locked) return null;
     final deadline = Timer(const Duration(minutes: 5), lock);
     _inputDeadline = deadline;
+    _input(true);
     try {
       final result = await show();
       if (!mounted || _inputDeadline != deadline) return null;
@@ -76,16 +117,17 @@ class Access extends State<Protection> with WidgetsBindingObserver {
       return result;
     } finally {
       deadline.cancel();
-      if (_inputDeadline == deadline) _inputDeadline = null;
+      if (_inputDeadline == deadline) {
+        _inputDeadline = null;
+        _input(false);
+      }
     }
   }
 
   void lock() => _lock(preserveInput: false);
 
   void _lock({required bool preserveInput}) {
-    if (preserveInput) {
-      SystemChannels.textInput.invokeMethod<void>('TextInput.hide').ignore();
-    } else {
+    if (!preserveInput) {
       _inputDeadline?.cancel();
       _inputDeadline = null;
       widget.onLock?.call();
@@ -94,6 +136,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
     _readings.clear();
     setState(() {
       locked = true;
+      checkingReturn = false;
       busy = false;
       error = null;
     });
@@ -150,6 +193,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
     return () {
       _readings.addAll(readings);
       locked = false;
+      if (_inputDeadline != null) _input(true);
     };
   });
 
@@ -218,7 +262,7 @@ class Locked extends StatelessWidget {
                 Text(
                   access.error ??
                       (setup
-                          ? 'Protect your balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. You can unlock to finish a sign-in.'
+                          ? 'Protect your balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. During sign-in, you can switch apps for up to 30 seconds.'
                           : access.pausedSignIn
                           ? 'Unlock to continue your sign-in.'
                           : personal

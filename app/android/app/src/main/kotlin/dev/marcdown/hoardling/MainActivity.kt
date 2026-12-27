@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         sms?.stop()
+        snapshots.lock()
         super.onDestroy()
     }
 
@@ -40,8 +41,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
-        snapshots.visible = false
-        snapshots.lock()
+        snapshots.background()
         super.onStop()
     }
 }
