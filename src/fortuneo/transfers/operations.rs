@@ -484,8 +484,7 @@ impl WebReader<'_> {
         Ok(())
     }
 
-    fn created(&mut self, req: RequestBuilder) -> Result<Value> {
-        let response = self.session.send(req).map_err(|_| OUTCOME)?;
+    fn created(response: Response) -> Result<Value> {
         if response.status() != 201 {
             return Err(OUTCOME);
         }
@@ -521,7 +520,8 @@ impl WebReader<'_> {
                     .header("apikey", &self.key)
                     .header(ORIGIN, SITE)
                     .json(&body);
-                let created = self.created(req)?;
+                let response = self.session.send(req).map_err(|_| OUTCOME)?;
+                let created = Self::created(response)?;
                 let id = segment(&created["id"]).map_err(|_| OUTCOME)?;
                 if created["status"] != "CREATED"
                     || (!created["endUsage"].is_null() && created["endUsage"] != body["endUsage"])
@@ -571,7 +571,11 @@ impl WebReader<'_> {
                     ))
                     .header(ORIGIN, SITE)
                     .json(&json!({"maxAmount":amount(minor)?,"validitySpan":months}));
-                (self.created(req)?, Some((card.contract, minor, months)))
+                let response = self.session.send(req).map_err(|_| OUTCOME)?;
+                (
+                    Self::created(response)?,
+                    Some((card.contract, minor, months)),
+                )
             }
         };
         let id = segment(&challenge["operationId"]).map_err(|_| OUTCOME)?;
