@@ -518,6 +518,77 @@ void main() {
         });
   }
 
+  for (final instant in [true, false]) {
+    testWidgets(
+      'review the selected execution type and exact timing (instant = $instant)',
+      (tester) async {
+        journal();
+        await services(tester);
+        client.events.addAll([
+          service({
+            'directory': {
+              'version': 8,
+              'sources': [
+                {
+                  'label': 'Debit',
+                  'recipients': [
+                    {
+                      'label': 'Recipient',
+                      'active': true,
+                      'can_check_limits': true,
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+          service({
+            'limits': [
+              for (final kind in ['standard', 'instant', 'scheduled'])
+                {'kind': kind, 'maximum': 1200, 'inactive': false},
+            ],
+          }),
+          workflow({'review': 1, 'summary': 'Check execution'}),
+          if (instant) ...[
+            workflow({'state': 'pending'}),
+            workflow({'state': 'instant_pending'}),
+            workflow({'state': 'instant_received'}),
+          ] else
+            workflow({}),
+        ]);
+        await tap(tester, 'Transfers');
+        await tap(tester, 'Recipient');
+        await tap(tester, 'New transfer');
+        await tap(tester, 'Standard');
+        await tap(tester, instant ? 'Instant' : 'Scheduled');
+        if (!instant) {
+          await tap(tester, 'Once');
+          await tap(tester, 'Quarterly');
+          await tap(tester, 'Choose first date');
+          await tap(tester, 'OK');
+        }
+        await tester.enterText(find.byType(TextField).first, '8.35');
+        await tester.enterText(find.byType(TextField).last, 'Test: 1/2?');
+        await tester.pumpAndSettle();
+        await tap(tester, 'Review transfer');
+        final timing =
+            (client.queries.last as ActionQuery).request['timing'] as Json;
+        expect(timing['kind'], instant ? 'instant' : 'calendar');
+        if (instant) {
+          await tap(tester, 'Submit transfer');
+          await tap(tester, 'Check status');
+          expect(find.text('Delivery pending'), findsOneWidget);
+          await tap(tester, 'Check status');
+          expect(find.text('Payment received'), findsOneWidget);
+        } else {
+          expect(timing['period'], 'QUARTERLY');
+          expect(timing['date'], isNotNull);
+          await tap(tester, 'Cancel');
+          expect(pending, isFalse);
+        }
+      },
+    );
+  }
   testWidgets(
     'review, cancel and confirm a standard transfer before checking status',
     (tester) async {

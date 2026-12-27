@@ -34,9 +34,20 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                     "/payment-api/v1/beneficiary-check" => {
                         assert_eq!(b["beneficiaryAccountId"], "to")
                     }
+                    "/payment-request/v1/payment-requests/reachabilities" => {
+                        assert_eq!(b["paymentMean"], "BANK_CHEQUE");
+                        assert_eq!(b["targetProduct"]["id"], "to");
+                        assert_eq!(b["paymentValue"]["amount"]["value"], 8.35);
+                    }
                     "/payment-request/v1/payment-requests" => {
                         assert_eq!(b["duplicateForcing"], false);
-                        assert_eq!(b["fastExecution"], false);
+                        assert!(b["fastExecution"].is_boolean());
+                        if b["fastExecution"] == true {
+                            assert!(b["trigger"].is_null());
+                        }
+                        if !b["trigger"].is_null() {
+                            assert_eq!(b["trigger"]["type"], "CALENDAR");
+                        }
                         assert_eq!(
                             b["paymentValue"]["amount"],
                             json!({"value":8.35,"currency":"EUR"})
@@ -227,4 +238,173 @@ fn cancelled_and_stale_reviews_cannot_submit() {
             assert!(c.action(Submit { review: 7 }).is_err());
         },
     );
+}
+
+fn timed(timing: crate::engine::TransferTiming) -> crate::engine::Action {
+    PrepareTransfer {
+        version: 1,
+        source: 0,
+        target: 0,
+        minor: 835,
+        reference: "Test".into(),
+        timing,
+    }
+}
+
+#[test]
+fn scheduled_and_recurring_orders_require_exact_bank_confirmation() {
+    use crate::engine::{Period::*, TransferTiming::Calendar};
+    let date = time::OffsetDateTime::now_utc()
+        .date()
+        .next_day()
+        .unwrap()
+        .to_string();
+    let source = SOURCE.replace("UNITARY", "SCHEDULED");
+    for (period, calendar) in [
+        (None, json!({})),
+        (Some(Monthly), json!({"period":"MONTHLY"})),
+        (Some(Quarterly), json!({"period":"QUARTERLY"})),
+        (Some(Biannual), json!({"period":"BIANNUAL"})),
+        (Some(Yearly), json!({"period":"YEARLY"})),
+    ] {
+        let mut order: Value = serde_json::from_str(CREATED).unwrap();
+        order["trigger"] = json!({"firstExecutionDate":format!("{date}T00:00:00Z"),"type":"CALENDAR","calendar":calendar});
+        exercise(
+            vec![
+                body(&*source),
+                body(&*source),
+                body(CHECK),
+                body(&*source),
+                created(order.to_string()),
+                body(CHALLENGE),
+            ],
+            |c| {
+                c.service_info(ServiceQuery::Directory).unwrap();
+                let review = c
+                    .action(timed(Calendar {
+                        date: date.clone(),
+                        period,
+                    }))
+                    .unwrap();
+                let summary = review["summary"].as_str().unwrap();
+                assert!(summary.contains(&date));
+                assert_eq!(summary.contains("No end date"), period.is_some());
+                assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
+            },
+        );
+    }
+    for trigger in [
+        Value::Null,
+        json!({"type":"CALENDAR","firstExecutionDate":format!("{date}T00:00:00Z"),"calendar":{"period":"MONTHLY"}}),
+        json!({"type":"CALENDAR","firstExecutionDate":format!("{date}T01:00:00Z"),"calendar":{}}),
+    ] {
+        let mut order: Value = serde_json::from_str(CREATED).unwrap();
+        order["trigger"] = trigger;
+        exercise(
+            vec![
+                body(&*source),
+                body(&*source),
+                body(CHECK),
+                body(&*source),
+                created(order.to_string()),
+            ],
+            |c| {
+                c.service_info(ServiceQuery::Directory).unwrap();
+                for date in ["bad", "1999-01-01", "9999-12-31"] {
+                    assert!(
+                        c.action(timed(Calendar {
+                            date: date.into(),
+                            period: None
+                        }))
+                        .is_err()
+                    );
+                }
+                c.action(timed(Calendar {
+                    date: date.clone(),
+                    period: None,
+                }))
+                .unwrap();
+                assert!(c.action(Submit { review: 1 }).is_err());
+            },
+        );
+    }
+}
+
+#[test]
+fn instant_requires_current_reachability_and_separate_delivery_status() {
+    use crate::engine::TransferTiming::Instant;
+    let source = SOURCE.replace("UNITARY", "FAST_UNITARY");
+    let order = CREATED.replace("\"fastExecution\":false", "\"fastExecution\":true");
+    let state =
+        r#"{"generatedPayments":[{"type":"SEPA_IP","statusLink":"/events/v1/orders/fixture"}]}"#;
+    for result in [status(400), body("false"), body("<html>error"), status(202)] {
+        exercise(
+            vec![body(&*source), body(&*source), body(CHECK), result],
+            |c| {
+                c.service_info(ServiceQuery::Directory).unwrap();
+                assert!(c.action(timed(Instant)).is_err());
+                assert!(c.action(Submit { review: 1 }).is_err());
+            },
+        );
+    }
+    exercise(
+        vec![
+            body(&*source),
+            body(&*source),
+            body(CHECK),
+            http::Response::builder()
+                .status(204)
+                .body("")
+                .unwrap()
+                .into(),
+            body(&*source),
+            status(400),
+        ],
+        |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            c.action(timed(Instant)).unwrap();
+            assert!(c.action(Submit { review: 1 }).is_err());
+        },
+    );
+    for (event, expected) in [
+        ("IP_OK", "instant_received"),
+        ("IP_KO", "instant_failed"),
+        ("unknown", ""),
+    ] {
+        exercise(
+            vec![
+                body(&*source),
+                body(&*source),
+                body(CHECK),
+                http::Response::builder()
+                    .status(204)
+                    .body("")
+                    .unwrap()
+                    .into(),
+                body(&*source),
+                body("{}"),
+                created(&*order),
+                body(CHALLENGE),
+                body(VALID),
+                body(state.replace("/events/v1/orders/fixture", "/events/v1/../other")),
+                body(state),
+                body(r#"{"status":"IP_PENDING"}"#),
+                body(state),
+                body(json!({"status":event}).to_string()),
+            ],
+            |c| {
+                c.service_info(ServiceQuery::Directory).unwrap();
+                c.action(timed(Instant)).unwrap();
+                c.action(Submit { review: 1 }).unwrap();
+                assert!(c.action(Approval).is_err());
+                assert_eq!(c.action(Approval).unwrap()["state"], "instant_pending");
+                let reply = c.action(Approval);
+                if expected.is_empty() {
+                    assert!(reply.is_err());
+                } else {
+                    assert_eq!(reply.unwrap()["state"], expected);
+                }
+            },
+        );
+    }
 }
