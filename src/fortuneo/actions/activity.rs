@@ -200,43 +200,47 @@ impl Detail {
             } => {
                 let path = format!("card-api/v1/cards/{contract}/transactions/{transaction}");
                 let data = get(s, key, &path)?;
-                let shop = &data["merchant"];
-                let tx = &data["transaction"];
-                let card = &data["card"];
-                let mut lines = vec![];
-                for field in [
-                    &shop["name"],
-                    &shop["zipCode"],
-                    &shop["city"],
-                    &shop["country"],
-                    &tx["context"]["technicalEnvironment"]["labelToDisplay"],
-                ] {
-                    if let Some(text) = label(field) {
-                        lines.push(text);
-                    }
-                }
-                for (title, value) in [
-                    ("Card", &card["maskedPan"]),
-                    ("Digital card", &card["digitalData"]["maskedDigitalPan"]),
-                ] {
-                    if let Some(last) = reports::ending(value) {
-                        lines.push(format!("{title} · •••• {last}"));
-                    }
-                }
-                if let (Some(currency), Some(amount)) = (
-                    tx["currencyMerchant"].as_str(),
-                    tx["amountMerchant"].as_number(),
-                ) && currency.len() == 3
-                    && currency.bytes().all(|b| b.is_ascii_uppercase())
-                    && currency != "EUR"
-                {
-                    lines.push(format!("Merchant amount · {amount} {currency}"));
-                }
-                if lines.is_empty() {
-                    return Err(BAD);
-                }
-                Ok(json!({"info":lines}))
+                card_info(&data)
             }
         }
     }
+}
+
+fn card_info(data: &Value) -> Result<Value> {
+    let shop = &data["merchant"];
+    let tx = &data["transaction"];
+    let card = &data["card"];
+    let mut lines = vec![];
+    for field in [
+        &shop["name"],
+        &shop["zipCode"],
+        &shop["city"],
+        &shop["country"],
+        &tx["context"]["technicalEnvironment"]["labelToDisplay"],
+    ] {
+        if let Some(text) = label(field) {
+            lines.push(text);
+        }
+    }
+    for (title, value) in [
+        ("Card", &card["maskedPan"]),
+        ("Digital card", &card["digitalData"]["maskedDigitalPan"]),
+    ] {
+        if let Some(last) = reports::ending(value) {
+            lines.push(format!("{title} · •••• {last}"));
+        }
+    }
+    if let (Some(currency), Some(amount)) = (
+        tx["currencyMerchant"].as_str(),
+        tx["amountMerchant"].as_number(),
+    ) && currency.len() == 3
+        && currency.bytes().all(|b| b.is_ascii_uppercase())
+        && currency != "EUR"
+    {
+        lines.push(format!("Merchant amount · {amount} {currency}"));
+    }
+    if lines.is_empty() {
+        return Err(BAD);
+    }
+    Ok(json!({"info":lines}))
 }
