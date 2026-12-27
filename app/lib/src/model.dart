@@ -1,10 +1,6 @@
 class AccountChoice {
   const AccountChoice({required this.id, required this.name});
 
-  AccountChoice.fromJson(Map<String, Object?> json)
-    : id = json['id']! as String,
-      name = json['name']! as String;
-
   final String id;
   final String name;
 }

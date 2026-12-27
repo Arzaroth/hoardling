@@ -4,21 +4,18 @@ import 'engine.dart';
 import 'model.dart';
 
 class Account extends ChangeNotifier {
-  Account(this._engine, this.choice, {this.reading, this.onRead})
+  Account(this.bank, this.choice, {this.reading, this.onRead})
     : restored = reading != null;
 
   final void Function(String, Reading)? onRead;
   bool restored;
 
-  final Reader _engine;
-  BankReader? get bank => _engine is BankReader ? _engine : null;
-  bool get personal => bank != null;
+  final BankReader bank;
   bool get needsSignIn =>
-      (personal && bank!.signedInAt == null) ||
-      (problem?.needsConnection ?? false);
+      bank.signedInAt == null || (problem?.needsConnection ?? false);
 
   void signOut() {
-    bank!.close();
+    bank.close();
     problem = null;
     restored = reading != null;
     notifyListeners();
@@ -59,22 +56,18 @@ class Account extends ChangeNotifier {
   }
 
   Future<void> connect() => _run(() async {
-    if (personal) {
-      restored = reading != null;
-      _selected = 0;
-    } else if (!restored) {
-      reading = null;
-    }
-    await _engine.connect(choice.id);
+    restored = reading != null;
+    _selected = 0;
+    await bank.connect(choice.id);
     if (!_disposed) {
       await _read();
     }
   });
 
-  Future<void> refresh() => restored && !personal ? connect() : _run(_read);
+  Future<void> refresh() => _run(_read);
 
   Future<void> _read() async {
-    final update = await _engine.refresh(choice.id);
+    final update = await bank.refresh(choice.id);
     if (_disposed) return;
     if (_selected > update.others.length) _selected = 0;
     reading = update;
@@ -101,11 +94,7 @@ class Account extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    if (bank case final reader?) {
-      reader.pause();
-    } else {
-      _engine.disconnect(choice.id).ignore();
-    }
+    bank.pause();
     super.dispose();
   }
 }

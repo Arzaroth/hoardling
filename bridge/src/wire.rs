@@ -1,7 +1,6 @@
 use hoardling::{
     Failure,
     engine::{Account, HistoryScope, Product, ReadError, Reading, Transaction, TransactionDate},
-    provider::Info,
 };
 use serde::Serialize;
 use std::time::UNIX_EPOCH;
@@ -11,19 +10,12 @@ use std::time::UNIX_EPOCH;
 pub enum Reply {
     Done,
     Prompt(&'static str),
-    Accounts(Vec<Choice>),
     Reading(Box<Snapshot>),
     Service(hoardling::engine::ServiceInfo),
     Error {
         kind: &'static str,
         message: Failure,
     },
-}
-
-#[derive(Serialize)]
-pub struct Choice {
-    id: &'static str,
-    name: &'static str,
 }
 
 #[derive(Serialize)]
@@ -81,15 +73,6 @@ impl From<Result<&Reading, ReadError>> for Reply {
         match result {
             Ok(reading) => Self::Reading(Box::new(reading.into())),
             Err(error) => error.into(),
-        }
-    }
-}
-
-impl From<&'static Info> for Choice {
-    fn from(info: &'static Info) -> Self {
-        Self {
-            id: info.id,
-            name: info.name,
         }
     }
 }

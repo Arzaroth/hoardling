@@ -24,11 +24,6 @@ android {
 
     flavorDimensions += "access"
     productFlavors {
-        create("demo") {
-            applicationIdSuffix = ".demo"
-            dimension = "access"
-            manifestPlaceholders["appLabel"] = "Hoardling"
-        }
         create("personal") {
             dimension = "access"
             manifestPlaceholders["appLabel"] = "Hoardling Private"

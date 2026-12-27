@@ -9,7 +9,7 @@ import 'package:hoardling/src/engine.dart';
 import 'package:hoardling/src/model.dart';
 import 'package:hoardling/src/services.dart';
 
-import 'app_test.dart' show FakeEngine, reading;
+import 'app_test.dart' show reading;
 
 class _SecondBank extends FortuneoReader {
   _SecondBank(super.client);
@@ -127,11 +127,7 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
-      HoardlingApp(
-        engine: FakeEngine(),
-        storage: channel,
-        banks: [FortuneoReader(client)],
-      ),
+      HoardlingApp(storage: channel, banks: [FortuneoReader(client)]),
     );
     await tester.pumpAndSettle();
     expect(find.text('Demo data'), findsNothing);
@@ -310,29 +306,27 @@ void main() {
     expect(client.pauses.last, (1, true));
   });
 
-  testWidgets('bank picker stays native and the demo never starts the reader', (
+  testWidgets('retired accounts are ignored on unlock and removed on save', (
     tester,
   ) async {
+    stored = utf8.encode(
+      jsonEncode({'demo-current': reading(), 'demo-savings': {}}),
+    );
+    await open(tester);
+    expect(find.text('€1,234.56'), findsNothing);
+    client.events.addAll(['done', result(500)]);
+    await tap(tester, 'Sign in to Fortuneo');
+    expect((jsonDecode(utf8.decode(stored!)) as Map).keys, ['fortuneo']);
+  });
+
+  testWidgets('bank picker offers only real providers', (tester) async {
     await open(tester);
     await tester.tap(find.byTooltip('Choose your bank'));
     await tester.pumpAndSettle();
-    expect(find.text('Open Fortuneo website'), findsNothing);
-    await tester.ensureVisible(find.text('Banking demo'));
-    await tap(tester, 'Banking demo');
-    await tap(tester, 'People');
-    await tester.tap(find.text('Remove').first);
-    await tester.pumpAndSettle();
-    await tap(tester, 'Approve demo');
-    expect(find.textContaining('Confirmed'), findsOneWidget);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pumpAndSettle();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    expect(find.text('Unlock with biometrics'), findsOneWidget);
     expect(find.text('Banking demo'), findsNothing);
+    expect(find.text('Open Fortuneo website'), findsNothing);
+    expect(find.byType(ListTile), findsOneWidget);
     expect(client.starts, 0);
-    expect(calls, isEmpty);
-    expect(storageCalls, isNot(contains('save')));
   });
 
   testWidgets(
@@ -341,7 +335,6 @@ void main() {
       final other = _Client()..events.addAll(['done', result(777)]);
       await tester.pumpWidget(
         HoardlingApp(
-          engine: FakeEngine(),
           storage: channel,
           banks: [FortuneoReader(client), _SecondBank(other)],
         ),
@@ -865,11 +858,7 @@ void main() {
   testWidgets('enrollment is required before sign-in', (tester) async {
     enrolled = false;
     await tester.pumpWidget(
-      HoardlingApp(
-        engine: FakeEngine(),
-        storage: channel,
-        banks: [FortuneoReader(client)],
-      ),
+      HoardlingApp(storage: channel, banks: [FortuneoReader(client)]),
     );
     await tester.pumpAndSettle();
     await tap(tester, 'Protect with biometrics');

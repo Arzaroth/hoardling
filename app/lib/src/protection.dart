@@ -12,13 +12,15 @@ import 'theme.dart';
 class Protection extends StatefulWidget {
   const Protection({
     required this.storage,
+    required this.bankIds,
     required this.builder,
     this.onLock,
     this.onClose,
     super.key,
   });
 
-  final MethodChannel? storage;
+  final MethodChannel storage;
+  final Set<String> bankIds;
   final VoidCallback? onLock;
   final VoidCallback? onClose;
   final Widget Function(BuildContext, Access) builder;
@@ -28,8 +30,7 @@ class Protection extends StatefulWidget {
 }
 
 class Access extends State<Protection> with WidgetsBindingObserver {
-  late bool locked = widget.storage != null;
-  bool get available => widget.storage != null;
+  bool locked = true;
   Timer? _inputDeadline;
   bool get pausedSignIn => locked && _inputDeadline != null;
   bool checkingReturn = false;
@@ -46,7 +47,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.storage != null) _check();
+    _check();
   }
 
   @override
@@ -90,7 +91,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
     final generation = ++_generation;
     bool allowed;
     try {
-      allowed = await widget.storage!.invokeMethod<bool>('resumeInput') == true;
+      allowed = await widget.storage.invokeMethod<bool>('resumeInput') == true;
     } catch (_) {
       allowed = false;
     }
@@ -106,7 +107,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   }
 
   void _input(bool active) {
-    widget.storage!.invokeMethod<void>('input', active).ignore();
+    widget.storage.invokeMethod<void>('input', active).ignore();
   }
 
   Future<T?> duringInput<T>(Future<T?> Function() show) async {
@@ -147,12 +148,12 @@ class Access extends State<Protection> with WidgetsBindingObserver {
       busy = false;
       error = null;
     });
-    widget.storage!.invokeMethod<void>('lock').ignore();
+    widget.storage.invokeMethod<void>('lock').ignore();
     if (!enabled) _check();
   }
 
   Future<void> _check() => _run(() async {
-    final required = await widget.storage!.invokeMethod<bool>('requiresUnlock');
+    final required = await widget.storage.invokeMethod<bool>('requiresUnlock');
     return () {
       enabled = required!;
       locked = required;
@@ -162,7 +163,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   Uint8List get _encoded => utf8.encode(jsonEncode(_readings));
 
   void record(String id, Reading reading) {
-    if (locked || !available) return;
+    if (locked) return;
     _readings[id] = reading;
     if (enabled) _save();
   }
@@ -170,7 +171,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   Future<void> _save() async {
     final generation = _generation;
     try {
-      await widget.storage!.invokeMethod<void>('save', _encoded);
+      await widget.storage.invokeMethod<void>('save', _encoded);
       if (mounted && _generation == generation && error != null) {
         setState(() => error = null);
       }
@@ -183,7 +184,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
 
   Future<void> enable() => _run(() async {
     final initial = Map.of(_readings);
-    await widget.storage!.invokeMethod<void>('enable', _encoded);
+    await widget.storage.invokeMethod<void>('enable', _encoded);
     return () {
       enabled = true;
       if (!mapEquals(initial, _readings)) _save();
@@ -191,8 +192,9 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   });
 
   Future<void> unlock() => _run(() async {
-    final bytes = await widget.storage!.invokeMethod<Uint8List>('unlock');
+    final bytes = await widget.storage.invokeMethod<Uint8List>('unlock');
     final decoded = jsonDecode(utf8.decode(bytes!)) as Map<String, dynamic>;
+    decoded.removeWhere((id, _) => !widget.bankIds.contains(id));
     final readings = decoded.map(
       (id, value) =>
           MapEntry(id, Reading.fromJson(value as Map<String, Object?>)),
@@ -206,7 +208,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
 
   Future<void> erase() => _run(() async {
     widget.onClose?.call();
-    await widget.storage!.invokeMethod<void>('erase');
+    await widget.storage.invokeMethod<void>('erase');
     return () {
       enabled = false;
       locked = false;
@@ -225,7 +227,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
       if (mounted && generation == _generation) setState(commit);
     } catch (failure) {
       if (mounted && generation == _generation) {
-        if (locked) widget.storage!.invokeMethod<void>('lock').ignore();
+        if (locked) widget.storage.invokeMethod<void>('lock').ignore();
         if (failure is! PlatformException || failure.code != 'cancelled') {
           setState(
             () => error =
@@ -251,8 +253,7 @@ class Locked extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final personal = access.widget.onLock != null;
-    final setup = personal && !access.locked;
+    final setup = !access.locked;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -263,7 +264,7 @@ class Locked extends StatelessWidget {
                 const Dragon(busy: false),
                 const SizedBox(height: 32),
                 Text(
-                  personal ? 'Hoardling Private' : 'Hoardling',
+                  'Hoardling Private',
                   style: text.headlineSmall?.copyWith(color: Hoard.butter),
                 ),
                 const SizedBox(height: 12),
@@ -273,9 +274,7 @@ class Locked extends StatelessWidget {
                           ? 'Protect your balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. During sign-in, you can switch apps for up to 30 seconds.'
                           : access.pausedSignIn
                           ? 'Unlock to continue your sign-in.'
-                          : personal
-                          ? 'Unlock to see saved activity without contacting your bank.'
-                          : 'Unlock your saved demo accounts on this phone.'),
+                          : 'Unlock to see saved activity without contacting your bank.'),
                   textAlign: TextAlign.center,
                   style: text.bodyLarge?.copyWith(
                     color: Hoard.of(context).mist,
@@ -323,10 +322,8 @@ class Locked extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete saved data?'),
-        content: Text(
-          access.widget.onLock != null
-              ? 'This removes the encrypted reading from this phone. You will need to set up biometrics and sign in again.'
-              : 'This removes the encrypted copy and turns off biometric unlock. You can start a fresh demo.',
+        content: const Text(
+          'This removes the encrypted reading from this phone. You will need to set up biometrics and sign in again.',
         ),
         actions: [
           TextButton(

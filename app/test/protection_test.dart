@@ -14,15 +14,7 @@ class _AuthorizedEngine extends FakeEngine {
 
   final DateTime Function() now;
   final DateTime expires;
-  int listings = 0;
   int reads = 0;
-
-  @override
-  Future<List<AccountChoice>> accounts() {
-    listings++;
-    return super.accounts();
-  }
-
   @override
   Future<Reading> refresh(String id) {
     if (!now().isBefore(expires)) {
@@ -77,14 +69,17 @@ void main() {
   }
 
   Future<void> open(WidgetTester tester) async {
-    await tester.pumpWidget(HoardlingApp(engine: engine, storage: channel));
+    await tester.pumpWidget(HoardlingApp(banks: [engine], storage: channel));
     await tester.pumpAndSettle();
   }
 
   Future<void> enable(WidgetTester tester) async {
     await open(tester);
-    await tap(tester, 'Demo data');
     await tap(tester, 'Protect with biometrics');
+    if (fail != 'enable') {
+      await tap(tester, 'Everyday');
+      await tap(tester, 'Sign in to Everyday');
+    }
   }
 
   Future<void> leave(WidgetTester tester) async {
@@ -100,31 +95,29 @@ void main() {
     final bank = _AuthorizedEngine(tester.binding.clock.now);
     engine = bank;
     await enable(tester);
-    expect(bank.reads, 2);
+    expect(bank.reads, 1);
     await leave(tester);
     await tester.pump(const Duration(days: 15));
-    expect(bank.listings, 1);
     expect(find.text('Everyday'), findsNothing);
     fail = 'unlock';
     await tap(tester, 'Unlock with biometrics');
-    expect(bank.listings, 1);
-    expect(bank.reads, 2);
+    expect(bank.reads, 1);
     expect(find.text('Refresh'), findsNothing);
     fail = null;
     await tap(tester, 'Unlock with biometrics');
-    expect(bank.listings, 2);
-    expect(bank.reads, 2);
+    expect(bank.reads, 1);
+    await tap(tester, 'Everyday');
     await tap(tester, 'Refresh');
-    expect(bank.reads, 3);
+    expect(bank.reads, 2);
     await leave(tester);
     expect(find.text('Unlock with biometrics'), findsOneWidget);
-    expect(bank.listings, 2);
     await tester.pump(const Duration(days: 16));
     await tap(tester, 'Unlock with biometrics');
+    await tap(tester, 'Everyday');
     expect(find.textContaining('Saved copy'), findsOneWidget);
     await tap(tester, 'Refresh');
-    expect(find.text('Sign in again'), findsOneWidget);
-    expect(bank.reads, 3);
+    expect(find.text('Sign in to Everyday'), findsOneWidget);
+    expect(bank.reads, 2);
   });
 
   testWidgets('a missing snapshot cannot turn off the app lock', (
@@ -157,23 +150,25 @@ void main() {
       expect(engine.connected, isEmpty);
       await tap(tester, 'Unlock with biometrics');
       expect(engine.connected, isEmpty);
-      expect(find.text('Saved copy from today at 09:05'), findsOneWidget);
+      await tap(tester, 'Everyday');
+      expect(find.text('Previous sign-in · today at 09:05'), findsOneWidget);
       expect(find.text('€1,234.56'), findsOneWidget);
       expect(find.text('Bakery'), findsNWidgets(2));
-      await tap(tester, 'Savings');
-      expect(find.text('€9.00'), findsOneWidget);
-      await tap(tester, 'Everyday');
       final before = saved;
       engine.replies.add(const Problem(ProblemKind.unavailable, 'Bank down.'));
-      await tap(tester, 'Refresh');
+      await tap(tester, 'Sign in to Everyday');
       expect(saved, same(before));
-      expect(find.textContaining('Bank down. Saved copy'), findsOneWidget);
+      expect(
+        find.textContaining('Bank down. Previous sign-in'),
+        findsOneWidget,
+      );
       engine.replies.add(reading(balance: 111));
       await tap(tester, 'Refresh');
       expect(find.text('€1.11'), findsOneWidget);
       expect(saved, isNot(same(before)));
       await tap(tester, 'Lock');
       await tap(tester, 'Unlock with biometrics');
+      await tap(tester, 'Everyday');
       expect(find.text('€1.11'), findsOneWidget);
     },
   );
@@ -189,7 +184,7 @@ void main() {
     expect(find.text('Unlock with biometrics'), findsOneWidget);
     expect(find.text('Paid'), findsNothing);
     expect(find.text('Bakery'), findsNothing);
-    expect(engine.connected, isEmpty);
+    expect(engine.connected, ['a']);
     expect(calls, contains('lock'));
   });
 
@@ -204,7 +199,7 @@ void main() {
     prompt!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Unlock with biometrics'), findsOneWidget);
-    expect(engine.connected, isEmpty);
+    expect(engine.connected, ['a']);
   });
 
   testWidgets(
@@ -231,7 +226,7 @@ void main() {
       await tap(tester, 'Delete saved data');
       await tap(tester, 'Delete');
       expect(saved, isNull);
-      expect(find.text('Everyday'), findsOneWidget);
+      expect(find.text('Protect with biometrics'), findsOneWidget);
     },
   );
 
@@ -243,8 +238,11 @@ void main() {
       expect(find.textContaining('Cannot open'), findsOneWidget);
       expect(saved, isNull);
       fail = null;
-      await tap(tester, 'Demo data');
       await tap(tester, 'Protect with biometrics');
+      if (fail != 'enable') {
+        await tap(tester, 'Everyday');
+        await tap(tester, 'Sign in to Everyday');
+      }
       final before = saved;
       fail = 'save';
       await tap(tester, 'Refresh');

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'actions/workspace.dart';
 import 'dragon.dart';
 import 'engine.dart';
 import 'format.dart';
@@ -9,14 +8,8 @@ import 'protection.dart';
 import 'theme.dart';
 
 class BankPicker extends StatefulWidget {
-  const BankPicker({
-    required this.engine,
-    required this.access,
-    required this.banks,
-    super.key,
-  });
+  const BankPicker({required this.access, required this.banks, super.key});
 
-  final Engine engine;
   final Access access;
   final List<BankReader> banks;
 
@@ -37,12 +30,7 @@ class _BankPickerState extends State<BankPicker> {
         onPopInvokedWithResult: (popped, _) {
           if (!popped) back();
         },
-        child: Home(
-          engine: widget.engine,
-          access: widget.access,
-          personal: bank,
-          onBack: back,
-        ),
+        child: Home(access: widget.access, bank: bank, onBack: back),
       );
     }
     final theme = Theme.of(context);
@@ -88,23 +76,12 @@ class _BankPickerState extends State<BankPicker> {
                   subtitle: Text(switch (widget.access.saved(bank.choice.id)) {
                     final saved? =>
                       'Saved ${readAt(saved.receivedAt, DateTime.now())}',
-                    null => 'Read only',
+                    null => 'Accounts and activity',
                   }),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => setState(() => selected = bank),
                 ),
               ),
-            const Divider(height: 32),
-            ListTile(
-              textColor: Hoard.butter,
-              iconColor: Hoard.gold,
-              leading: const Icon(Icons.science_outlined),
-              title: const Text('Banking demo'),
-              subtitle: const Text(
-                'Try transfers, beneficiaries and cards with fictional accounts.',
-              ),
-              onTap: () => openDemoBank(context),
-            ),
           ],
         ),
       ),

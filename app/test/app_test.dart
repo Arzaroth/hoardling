@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hoardling/main.dart';
+import 'package:hoardling/src/account.dart';
+import 'package:hoardling/src/account_page.dart';
+import 'package:hoardling/src/theme.dart';
 import 'package:hoardling/src/dragon.dart';
 import 'package:hoardling/src/engine.dart';
 import 'package:hoardling/src/model.dart';
@@ -35,24 +37,34 @@ Reading reading({
       ],
 );
 
-class FakeEngine implements Engine {
+class FakeEngine implements BankReader {
   final connected = <String>[];
   final replies = <Object>[];
-  DemoOutcome? outcome;
   Completer<void>? gate;
-  Problem? listing;
-
   @override
-  Future<List<AccountChoice>> accounts() async {
-    if (listing case final problem?) throw problem;
-    return const [
-      AccountChoice(id: 'a', name: 'Everyday'),
-      AccountChoice(id: 'b', name: 'Savings'),
-    ];
+  final choice = const AccountChoice(id: 'a', name: 'Everyday');
+  @override
+  DateTime? signedInAt;
+  @override
+  DateTime? lastReadAt;
+  @override
+  bool get usedSms => false;
+  @override
+  set ask(Ask? callback) {}
+  @override
+  void pause() {}
+  @override
+  void close() {
+    signedInAt = null;
+    lastReadAt = null;
+    connected.clear();
   }
 
   @override
-  Future<void> connect(String id) async => connected.add(id);
+  Future<void> connect(String id) async {
+    signedInAt = DateTime.now();
+    connected.add(id);
+  }
 
   @override
   Future<void> disconnect(String id) async => connected.remove(id);
@@ -60,14 +72,13 @@ class FakeEngine implements Engine {
   @override
   Future<Reading> refresh(String id) async {
     await gate?.future;
-    if (id == 'b') return reading(balance: 900, rows: const []);
     final reply = replies.isEmpty ? reading() : replies.removeAt(0);
-    if (reply is Reading) return reply;
+    if (reply is Reading) {
+      lastReadAt = reply.receivedAt;
+      return reply;
+    }
     throw reply;
   }
-
-  @override
-  Future<void> setNextDemoRefresh(DemoOutcome next) async => outcome = next;
 }
 
 void main() {
@@ -75,7 +86,15 @@ void main() {
   setUp(() => engine = FakeEngine());
 
   Future<void> open(WidgetTester tester) async {
-    await tester.pumpWidget(HoardlingApp(engine: engine));
+    final account = Account(engine, engine.choice)..connect();
+    addTearDown(account.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: light,
+        darkTheme: dark,
+        home: Scaffold(body: AccountPage(account: account)),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -112,7 +131,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Refresh'), findsOneWidget);
-    expect(engine.connected, ['a', 'b']);
+    expect(engine.connected, ['a']);
   });
 
   testWidgets('an expired session waits for an explicit sign-in', (
@@ -124,7 +143,7 @@ void main() {
     );
     await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();
-    expect(engine.connected, ['a', 'b']);
+    expect(engine.connected, ['a']);
     expect(find.text('€1,234.56'), findsOneWidget);
 
     await tester.drag(
@@ -132,13 +151,13 @@ void main() {
       const Offset(0, 400),
     );
     await tester.pumpAndSettle();
-    expect(engine.connected, ['a', 'b']);
-    expect(find.text('Sign in again'), findsOneWidget);
+    expect(engine.connected, ['a']);
+    expect(find.text('Sign in to Everyday'), findsOneWidget);
 
     engine.replies.add(reading(balance: 100));
-    await tester.tap(find.text('Sign in again'));
+    await tester.tap(find.text('Sign in to Everyday'));
     await tester.pumpAndSettle();
-    expect(engine.connected, ['a', 'b', 'a']);
+    expect(engine.connected, ['a', 'a']);
     expect(find.text('€1.00'), findsOneWidget);
   });
 
@@ -147,7 +166,7 @@ void main() {
     await open(tester);
     expect(find.text('Hoardling could not read this account.'), findsOneWidget);
     expect(find.textContaining('€'), findsNothing);
-    expect(find.text('Sign in again'), findsOneWidget);
+    expect(find.text('Sign in to Everyday'), findsOneWidget);
   });
 
   testWidgets('refreshing blocks a second request and moves the dragon', (
@@ -164,9 +183,7 @@ void main() {
     expect(find.text('Refresh'), findsOneWidget);
   });
 
-  testWidgets('reduced motion keeps the dragon still and jumps pages', (
-    tester,
-  ) async {
+  testWidgets('reduced motion keeps the dragon still', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -180,16 +197,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await open(tester);
-    await tester.tap(find.text('Savings'));
-    await tester.pumpAndSettle();
-    expect(find.text('€9.00'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
   });
-
-  testWidgets('switching accounts shows an empty history', (tester) async {
+  testWidgets('a bank can return an empty history', (tester) async {
+    engine.replies.add(reading(balance: 900, rows: const []));
     await open(tester);
-    await tester.tap(find.text('Savings'));
-    await tester.pumpAndSettle();
     expect(find.text('€9.00'), findsOneWidget);
     expect(
       find.text('The bank returned no payments for this account.'),
@@ -210,23 +222,6 @@ void main() {
       expect(find.text(name), findsOneWidget);
     }
     expect(find.text('Yesterday'), findsOneWidget);
-  });
-
-  testWidgets('the demo sheet picks the next refresh', (tester) async {
-    await open(tester);
-    await tester.tap(find.text('Demo data'));
-    await tester.pumpAndSettle();
-    engine.replies.add(const Problem(ProblemKind.unavailable, 'Bank down.'));
-    await tester.tap(find.text('When the bank is down'));
-    await tester.pumpAndSettle();
-    expect(engine.outcome, DemoOutcome.unavailable);
-    expect(find.textContaining('Bank down.'), findsOneWidget);
-  });
-
-  testWidgets('a failed account list is reported', (tester) async {
-    engine.listing = const Problem(ProblemKind.stopped, 'Unknown request.');
-    await open(tester);
-    expect(find.text('Unknown request.'), findsOneWidget);
   });
 
   testWidgets('large text fits a small phone in both themes', (tester) async {
@@ -251,10 +246,6 @@ void main() {
       );
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       await open(tester);
-      await tester.tap(find.text('Demo data'));
-      await tester.pumpAndSettle();
-      Navigator.pop(tester.element(find.text('When the bank answers')));
-      await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       final row = find.textContaining('A merchant');

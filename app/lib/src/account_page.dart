@@ -88,23 +88,21 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (account.personal && reading != null) _Accounts(account),
-              if (!account.personal || reading != null)
+              if (reading != null) _Accounts(account),
+              if (reading != null)
                 SizedBox(
                   height: MediaQuery.textScalerOf(context).scale(60),
-                  child: reading == null
-                      ? null
-                      : FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            money(
-                              reading.balanceMinor,
-                              reading.currency,
-                              reading.minorDigits,
-                            ),
-                            style: text.displayLarge,
-                          ),
-                        ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      money(
+                        reading.balanceMinor,
+                        reading.currency,
+                        reading.minorDigits,
+                      ),
+                      style: text.displayLarge,
+                    ),
+                  ),
                 ),
               const SizedBox(height: 8),
               Semantics(
@@ -118,7 +116,7 @@ class _Header extends StatelessWidget {
                   ),
                 ),
               ),
-              if (account.personal && reading != null)
+              if (reading != null)
                 Text(
                   reading.balanceOnly
                       ? 'Balance only'
@@ -129,9 +127,9 @@ class _Header extends StatelessWidget {
                     color: Hoard.of(context).mist,
                   ),
                 ),
-              if (account.bank?.signedInAt case final signedIn?)
+              if (account.bank.signedInAt case final signedIn?)
                 Text(
-                  "Signed in ${readAt(signedIn, DateTime.now())}${account.bank!.usedSms ? ' · SMS' : ''}",
+                  "Signed in ${readAt(signedIn, DateTime.now())}${account.bank.usedSms ? ' · SMS' : ''}",
                   style: text.bodyMedium?.copyWith(
                     color: Hoard.of(context).mist,
                   ),
@@ -155,13 +153,11 @@ class _Header extends StatelessWidget {
                       account.busy
                           ? 'Refreshing'
                           : account.needsSignIn
-                          ? account.personal
-                                ? 'Sign in to ${account.choice.name}'
-                                : 'Sign in again'
+                          ? 'Sign in to ${account.choice.name}'
                           : 'Refresh',
                     ),
                   ),
-                  if (account.bank?.signedInAt != null)
+                  if (account.bank.signedInAt != null)
                     TextButton(
                       onPressed: account.busy ? null : account.signOut,
                       style: TextButton.styleFrom(
@@ -204,14 +200,12 @@ class _Header extends StatelessWidget {
   String _status(Reading? reading, Problem? problem) {
     if (reading == null) {
       return problem?.message ??
-          (account.personal && !account.busy
+          (!account.busy
               ? 'Read your current balance and recent activity. ${account.choice.name} may ask for a sign-in SMS.'
               : 'Reading your account');
     }
     final time = readAt(reading.receivedAt, DateTime.now());
-    if (account.personal &&
-        account.restored &&
-        account.bank?.lastReadAt != reading.receivedAt) {
+    if (account.restored && account.bank.lastReadAt != reading.receivedAt) {
       return "${problem == null ? '' : '${problem.message} '}Previous sign-in · $time";
     }
     if (account.restored) {
