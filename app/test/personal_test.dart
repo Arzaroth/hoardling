@@ -656,6 +656,59 @@ void main() {
   }
 
   testWidgets(
+    'virtual history opens purchases and shows the remaining amount',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      client.events.addAll([
+        service({
+          'report': [
+            {
+              'title': 'Store',
+              'ending': '0000',
+              'fields': [],
+              'amounts': [
+                ['Amount', 275],
+              ],
+              'purchases': 9,
+            },
+          ],
+        }),
+        workflow({
+          'totals': {'initial': 1000, 'purchases': 394, 'remaining': 606},
+          'rows': [
+            {'title': 'First shop', 'detail': 'Test purchase'},
+            {'title': 'Second shop', 'detail': 'Test purchase'},
+          ],
+        }),
+        workflow({'rows': []}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Virtual card activity');
+      await tap(tester, 'Card purchases');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'card_purchases',
+        'selection': 9,
+      });
+      for (final text in [
+        'First shop',
+        'Second shop',
+        '€10.00',
+        '€3.94',
+        '€6.06',
+        'Remaining after purchases',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+      }
+      await tap(tester, 'Close');
+      await tap(tester, 'Card purchases');
+      expect(find.text('No purchases returned.'), findsOneWidget);
+      expect(find.text('€6.06'), findsNothing);
+      expect(stored, same(original));
+    },
+  );
+
+  testWidgets(
     'existing virtual card details, purchases and separate irreversible confirmation',
     (tester) async {
       await services(tester);

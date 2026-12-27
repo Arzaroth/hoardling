@@ -24,6 +24,15 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 })
             );
             assert_eq!(req.headers().contains_key("apikey"), !is_card);
+            if is_card && path.ends_with("/transactions") {
+                assert_eq!(req.method(), reqwest::Method::GET);
+                assert!(matches!(
+                    path,
+                    "/carte-virtuelle/api/virtual-card-api/v1/virtual-cards/historical/transactions"
+                        | "/carte-virtuelle/api/virtual-card-api/v1/virtual-cards/item/transactions"
+                        | "/carte-virtuelle/api/virtual-card-api/v1/cards/demo/virtual-cards/transactions"
+                ));
+            }
             if path == "/payment-request/v1/payment-requests/test-order/state" {
                 assert_eq!(req.method(), reqwest::Method::GET);
                 assert!(req.body().is_none());
@@ -1079,4 +1088,67 @@ fn transfer_validation_notices_are_local_single_use_and_never_advance_approval()
             assert!(c.action(Submit { review: 1 }).is_err());
         });
     }
+}
+
+#[test]
+fn historical_virtual_card_purchases_stay_bound_to_one_report() {
+    fn empty() -> Response {
+        http::Response::builder()
+            .status(204)
+            .body("")
+            .unwrap()
+            .into()
+    }
+    let source = || body(CARD.replace("{},", ""));
+    let item = |id: &str, minor: &str| {
+        json!({
+            "card":{"contractId":id,"maxAvailableAmount":{"currency":"EUR","value":"10.00"},"maskedPan":"0000********1234567"},
+            "transaction":{"date":"2026-03-16","amount":{"value":minor,"currency":"EUR"}},
+            "merchant":{"name":"Store"}
+        })
+    };
+    let purchases = |id: &str| body(json!([item(id, "2.75"), item(id, "1.19")]).to_string());
+    let lookup = || CardPurchases { selection: 1 };
+    exercise(
+        vec![
+            source(),
+            body(json!([item("historical", "2.75"), item("../bad", "1.50")]).to_string()),
+            purchases("historical"),
+            empty(),
+            purchases("different"),
+            body(json!([item("historical", "11.00")]).to_string()),
+            source(),
+            empty(),
+            source(),
+            empty(),
+            source(),
+            empty(),
+        ],
+        |c| {
+            assert!(c.action(lookup()).is_err());
+            let reply =
+                serde_json::to_value(c.service_info(ServiceQuery::VirtualActivity).unwrap())
+                    .unwrap();
+            assert_eq!(reply["report"][0]["purchases"], 1);
+            assert!(reply["report"][1].get("purchases").is_none());
+            assert!(!reply.to_string().contains("historical"));
+            assert!(c.action(CardPurchases { selection: 2 }).is_err());
+            let result = c.action(lookup()).unwrap();
+            assert_eq!(
+                result["totals"],
+                json!({"initial":1000,"purchases":394,"remaining":606})
+            );
+            assert_eq!(result["rows"].as_array().unwrap().len(), 2);
+            assert!(!result.to_string().contains("historical"));
+            assert_eq!(c.action(lookup()).unwrap(), json!({"rows":[]}));
+            assert!(c.action(lookup()).is_err());
+            assert_eq!(c.action(lookup()).unwrap()["totals"]["remaining"], 0);
+            for query in [ServiceQuery::VirtualActivity, ServiceQuery::VirtualCards] {
+                let empty = serde_json::to_value(c.service_info(query).unwrap()).unwrap();
+                assert_eq!(empty["report"], json!([]));
+                assert!(c.action(lookup()).is_err());
+            }
+            assert_eq!(c.action(manage()).unwrap()["rows"], json!([]));
+        },
+    );
 }
