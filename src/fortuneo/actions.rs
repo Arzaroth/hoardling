@@ -5,6 +5,7 @@ use scraper::{Html, Selector};
 use serde_json::json;
 use std::time::Instant;
 
+mod archive;
 mod cards;
 mod forms;
 const BAD: Failure = "Fortuneo did not return the expected information. Reload this service.";
@@ -91,12 +92,12 @@ impl Workspace {
         action: Action,
         reading: Option<&crate::engine::Reading>,
     ) -> Result<Value> {
-        let current = |i: usize| {
+        let selected = |i: usize| {
             reading
                 .and_then(|r| r.accounts().nth(i))
                 .filter(|a| a.product == crate::engine::Product::Current)
-                .map(|a| a.reference.as_str())
         };
+        let current = |i| selected(i).map(|a| a.reference.as_str());
         let pending = self.document_challenge.take();
         let result = match action {
             Action::DocumentCode {
@@ -132,6 +133,19 @@ impl Workspace {
                         .map(|rows| json!({"rows":rows,"version":self.version}))
                 })
             }
+            Action::Archive {
+                account,
+                start,
+                end,
+            } => {
+                self.reset();
+                selected(account)
+                    .filter(|a| a.currency.code == "EUR" && a.currency.minor_digits == 2)
+                    .map(|a| a.reference.as_str())
+                    .ok_or(STALE)
+                    .and_then(|id| forms::history(s, key, id, &start, &end, "txt"))
+                    .and_then(archive::activity)
+            }
             Action::History {
                 account,
                 start,
@@ -139,7 +153,11 @@ impl Workspace {
                 format,
             } => current(account)
                 .ok_or(STALE)
-                .and_then(|id| forms::history(s, key, id, &start, &end, &format)),
+                .and_then(|id| forms::history(s, key, id, &start, &end, &format))
+                .map(|bytes| {
+                    use base64::{Engine, engine::general_purpose::STANDARD};
+                    json!({"archive": STANDARD.encode(bytes)})
+                }),
             Action::Mailbox { page, unread } => {
                 self.reset();
                 self.mailbox(s, key, page, unread)

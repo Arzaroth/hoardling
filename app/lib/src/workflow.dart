@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 
 import 'account.dart';
 import 'engine.dart';
+import 'format.dart';
+import 'theme.dart';
 import 'services.dart';
 import 'model.dart';
 import 'operation.dart';
@@ -28,6 +30,7 @@ enum BankTask {
   mandates('Direct debit mandates', Icons.receipt_long_outlined, true),
   debits('Direct debit search', Icons.search_rounded, true),
   iban('Account IBAN', Icons.numbers_rounded, true),
+  archive('Search bank history', Icons.manage_search_rounded, true),
   history('Export history', Icons.download_rounded, true),
   documents('Statements', Icons.description_outlined, true);
 
@@ -101,6 +104,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           widget.task != BankTask.history &&
+          widget.task != BankTask.archive &&
           !widget.account.needsSignIn &&
           (!widget.task.current || current)) {
         load();
@@ -139,6 +143,141 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     end: DateTime.now(),
   );
   String day(DateTime date) => DateFormat('dd/MM/yyyy').format(date);
+  bool loaded = false;
+  int direction = 0;
+  void clearArchive() {
+    loaded = false;
+    rows = [];
+    search = '';
+    direction = 0;
+    error = null;
+  }
+
+  Future<void> archive() async {
+    setState(clearArchive);
+    final reply = await run({
+      'op': 'archive',
+      'account': widget.account.selected,
+      'start': day(dates.start),
+      'end': day(dates.end),
+    });
+    if (!mounted || reply == null) return;
+    setState(() {
+      loaded = true;
+      rows = (reply['rows']! as List).cast<Json>();
+    });
+  }
+
+  Widget historyView(ThemeData theme) {
+    final entries = rows.where((r) {
+      final minor = r['minor']! as int;
+      return (direction == 0 || minor.sign == direction) &&
+          (matches(r) ||
+              (r['day']! as String).contains(search) ||
+              (r['value']! as String).contains(search));
+    }).toList();
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
+      itemCount: entries.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Search your current account by date range. History stays in memory while this screen is open.',
+              ),
+              const SizedBox(height: 16),
+              datePicker(),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: busy ? null : archive,
+                child: Text(busy ? 'Loading…' : 'Load activity'),
+              ),
+              if (error case final notice?)
+                Text(notice, style: TextStyle(color: theme.colorScheme.error)),
+              if (loaded) ...[
+                const SizedBox(height: 24),
+                if (rows.isNotEmpty) ...[
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Search label or date',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onChanged: (v) =>
+                        setState(() => search = v.trim().toLowerCase()),
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('All')),
+                      ButtonSegment(value: -1, label: Text('Debits')),
+                      ButtonSegment(value: 1, label: Text('Credits')),
+                    ],
+                    selected: {direction},
+                    onSelectionChanged: (v) =>
+                        setState(() => direction = v.single),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                Text(
+                  rows.isEmpty
+                      ? 'No activity in this range.'
+                      : entries.isEmpty
+                      ? 'No matching entries.'
+                      : '${entries.length} of ${rows.length} entries',
+                  style: theme.textTheme.labelLarge,
+                ),
+                const Divider(),
+              ],
+            ],
+          );
+        }
+        final row = entries[index - 1];
+        final minor = row['minor']! as int;
+        final day = row['day'];
+        final value = row['value'];
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                day == value ? '$day' : '$day  ·  Value $value',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      row['title']! as String,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      money(minor, 'EUR', 2, sign: true),
+                      textAlign: TextAlign.right,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: minor > 0 ? Hoard.of(context).credit : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> export() async {
     final reply = await run({
       'op': 'history',
@@ -179,7 +318,10 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
               initialDateRange: dates,
             );
             if (range != null && mounted) {
-              setState(() => dates = range);
+              setState(() {
+                dates = range;
+                if (widget.task == BankTask.archive) clearArchive();
+              });
               if (widget.task == BankTask.documents) await load();
             }
           },
@@ -272,7 +414,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       'version': version,
       'index': index,
       'challenge': challenge,
-      if (answer != null) 'code': answer,
+      'code': ?answer,
     });
     if (mounted && reply?['verified'] == true) {
       setState(() => result = 'Document unlocked. Tap it again to download.');
@@ -450,6 +592,13 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final task = widget.task;
+    if (task == BankTask.archive && current && !widget.account.needsSignIn) {
+      return Scaffold(
+        backgroundColor: theme.colorScheme.surface,
+        appBar: AppBar(title: Text(task.title)),
+        body: SafeArea(child: historyView(theme)),
+      );
+    }
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       appBar: AppBar(title: Text(task.title)),

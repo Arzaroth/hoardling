@@ -22,6 +22,7 @@ sha2 = "0.11"
 time = { version = "0.3.55", features = ["macros", "parsing"] }
 url = "2.5"
 zeroize = "1.9"
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cookie_store = "0.22.1"

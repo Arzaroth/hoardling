@@ -149,6 +149,11 @@ pub enum Action {
         page: u32,
         unread: bool,
     },
+    Archive {
+        account: usize,
+        start: String,
+        end: String,
+    },
     History {
         account: usize,
         start: String,

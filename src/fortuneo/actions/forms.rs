@@ -269,8 +269,7 @@ pub(super) fn history(
     start: &str,
     end: &str,
     format: &str,
-) -> Result<Value> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
+) -> Result<Vec<u8>> {
     date_range(start, end)?;
     if !matches!(format, "csv" | "qif" | "txt") {
         return Err(BAD);
@@ -313,7 +312,7 @@ pub(super) fn history(
     if !bytes.starts_with(b"PK\x03\x04") {
         return Err(BAD);
     }
-    Ok(json!({"archive":STANDARD.encode(bytes)}))
+    Ok(bytes)
 }
 
 fn date_range(start: &str, end: &str) -> Result<()> {
