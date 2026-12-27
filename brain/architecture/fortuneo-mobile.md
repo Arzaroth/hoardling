@@ -279,8 +279,10 @@ an old one, or whether an independent client can enroll. No iOS
 implementation has been inspected.
 
 Keep local access to cached information separate from permission to fetch
-new data. The existing provider uses the web session only. Its five-minute
-local reuse limit is independent of the Android inactivity setting.
+new data. The [Android reader](../decisions/DEC-20261227-33323a-fortuneo-foreground-session.md)
+keeps the web session in memory across locks until the bank refuses it,
+the app drops it or the process ends. The five-minute reuse limit still
+applies to the Linux probe's keyring slot.
 
 ## Sources
 
