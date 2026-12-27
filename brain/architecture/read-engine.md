@@ -51,6 +51,12 @@ amount, reference and payment method. The captured website client reads
 this route for instant orders. A standard or scheduled response is unverified.
 Keep instant delivery checks separate from the order state.
 
+The action bridge accepts up to 14 MiB for a compose request, including
+base64 overhead. Other commands keep the 16 KiB limit. The worker validates
+file signatures and combined size. A review holds the selected bytes until
+confirmation, replacement or session teardown. The review expires after two
+minutes. Saving a received file uses the latest message version and index.
+
 The archive request uses a selected EUR current account from the latest
 reading. It returns temporary rows outside the snapshot. Document verification
 requires the result version, row and one-use challenge. Cancellation consumes

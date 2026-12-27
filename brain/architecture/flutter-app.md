@@ -43,6 +43,13 @@ use UTC. Filtered entries keep their bank indices. Both the transfer and
 beneficiary views can open the same editor. The card limit panel expands
 bank options locally and offers no submission.
 
+The [attachment picker](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/AttachmentPicker.kt)
+uses Android document intents with a 10 MiB combined limit. The picker
+returns bytes and a display name to the editor. It never keeps URI grants.
+Review lists each file and its outgoing generic name. Cancelling discards
+the review. Downloaded attachments use the Android save picker, and the user
+decides where to keep them. The file remains outside biometric protection.
+
 The transfer editor shows the timing options with usable limits for the
 selected recipient. A schedule needs a date and shows the recurrence in the
 review. Reopening the beneficiary list after editing refreshes the directory.

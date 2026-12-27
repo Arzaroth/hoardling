@@ -52,6 +52,14 @@ beneficiary, amount and reference in both apps.
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
   account details and **Export history**. Downloaded statements and ZIP files
   are outside the app lock. Choose a private destination.
+- In **Inbox** open a message to save a supported attachment or review a
+  deletion. The downloaded copy stays outside the app lock.
+- **Write to Fortuneo** supports PDF, JPEG, PNG, BMP and TIFF files when the
+  bank enables uploads. Choose up to 10 MiB in total. Review the message and
+  the new filenames before tapping **Send message**. Fortuneo may receive
+  an upload even if the final send fails. Check with the bank before retrying.
+- Open **Pending requests** to read the bank's instructions. **Reply to
+  request** is available for requests marked as missing documents.
 - In **Activity**, search by label, category or type. Search for "pending"
   to find upcoming entries marked by Fortuneo. Open **More** then
   **Approval devices** to see registered devices and pending enrollment.

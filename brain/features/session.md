@@ -129,6 +129,12 @@ The latest protected reading can contain the category, type and pending
 flag supplied with an entry. The approval device list stays in memory and
 cannot initiate enrollment or change an approval.
 
+The mailbox and service request views retain no correspondence in the
+saved balance. Opening a message may mark it read at Fortuneo. Sending
+attachments or deleting a message always needs a separate confirmation.
+An interrupted upload can leave files with the bank even when the final
+message status is unknown. The app never retries a submission on its own.
+
 A statement download uses the latest result version and the same account
 selection as the search. A separate six-digit document challenge expires
 after two minutes, another service request, refresh or one attempt. A login

@@ -208,6 +208,15 @@ signature. Statement search rejects a different returned account. Only a selecte
 and submits the separate code only to the document verification route.
 A successful response returns to the list. Unknown challenges stop the export.
 
+The [mail client](../../src/fortuneo/actions/mail.rs) reads the selected
+message and holds attachment references in the signed-in worker. Downloads
+require a non-expired attachment. Deletion rereads the message and requires
+the exact deleted identifier. A request response requires the same pending
+case, missing-document step and prompt before a multipart POST. Only HTTP
+204 confirms acceptance. A contact send uses one random session for its
+uploads and the final HTTP 202 response. The upload flag must be enabled
+both at selection and submission. A missing flag allows text alone.
+
 The [history decoder](../../src/fortuneo/actions/archive.rs) reads one TXT
 member in memory, checks its size before and during decompression and
 requires the French column headings, both dates and one signed amount.

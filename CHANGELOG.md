@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Download supported inbox attachments, review individual message deletions and respond to pending document requests.
+- Attach up to 10 MiB of PDF or image files to a reviewed contact message when Fortuneo enables uploads.
+
 - Search by beneficiary holder, nickname or BIC. Check activation and read the bank's limit notice before approving a transfer.
 - Inspect linked accounts, service eligibility and weekly card limit choices.
 - Reopen reviewed instructions and check an approved order's reported status within the same session.
