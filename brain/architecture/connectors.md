@@ -192,7 +192,7 @@ fixed bank origin and current-account headers derived from the latest reading.
 The parser reads known fields and tables without running scripts. Geographic
 protection changes require an unchanged form, a confirmation response and a
 matching reread. History export accepts a bank-generated archive name and ZIP
-signature. Statement search rejects a different returned account.
+signature. Statement search rejects a different returned account. Only a selected statement with a bank clearance marker can be downloaded from the fixed PDF path. Extra verification stops the export.
 
 [Order submission](../../src/fortuneo/transfers/operations.rs) verifies an
 active external recipient, execution-specific EUR limit, balance and exact name match.

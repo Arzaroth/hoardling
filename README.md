@@ -46,7 +46,7 @@ beneficiary, amount and reference in both apps.
   have been debited before deleting a card.
 - **More** includes **Approval status**, **Inbox**, **Write to Fortuneo**,
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
-  account details and **Export history**. An exported ZIP is outside the lock.
+  account details and **Export history**. Downloaded statements and ZIP files are outside the app lock. Choose a private destination.
 - After approval, open **More** then **Approval status** and check the
   original request. Approval alone does not establish transfer execution.
   Verify the result in Fortuneo before clearing the warning. If the session

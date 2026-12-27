@@ -8,11 +8,11 @@
 
 **When** 2026-12-27
 
-**What** Allow transfer timing, bank-provided purposes, beneficiary name and label edits, card controls and virtual card management through the separate operation channel. The owner reviews each change.
+**What** Allow transfer timing, bank-provided purposes, beneficiary name and label edits, card controls and virtual card management through the separate operation channel. Offer statement PDF export only after an affirmative bank response. The owner reviews each change.
 
 **Why** Fortuneo distributes form controls and payment state transitions in the client. A selected option, request creation and bank approval have different meanings.
 
-**Where** `app/lib/src/fortuneo_services.dart`, `app/lib/src/operation.dart`, `app/lib/src/workflow.dart`, `app/test/personal_test.dart`, `src/engine.rs`, `src/fortuneo/actions.rs`, `src/fortuneo/actions/cards.rs`, `src/fortuneo/actions/forms.rs`, `src/fortuneo/reports.rs`, `src/fortuneo/tests/operations.rs`, `src/fortuneo/tests/workflows.rs`, `src/fortuneo/transfers.rs`, `src/fortuneo/transfers/operations.rs`
+**Where** `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt`, `app/lib/src/fortuneo_services.dart`, `app/lib/src/operation.dart`, `app/lib/src/workflow.dart`, `app/test/personal_test.dart`, `src/engine.rs`, `src/fortuneo/actions.rs`, `src/fortuneo/actions/cards.rs`, `src/fortuneo/actions/forms.rs`, `src/fortuneo/reports.rs`, `src/fortuneo/tests/operations.rs`, `src/fortuneo/tests/workflows.rs`, `src/fortuneo/transfers.rs`, `src/fortuneo/transfers/operations.rs`
 
 **Tests** Use `app/test/personal_test.dart`, `src/fortuneo/tests/operations.rs`, `src/fortuneo/tests/workflows.rs` to verify date and recurrence echoes, reachability, status transitions, stale form data, timed reveal and post-change checks with synthetic data.
 

@@ -24,7 +24,7 @@ records one unresolved flag before submission. Open **More** then **Approval sta
 after unlocking. A status request cannot initiate another operation. The owner
 clears the flag after checking Fortuneo. Closing the bank session loses the
 operation reference. Card details appear on demand, disappear on loss of focus or
-after 30 seconds and stay out of the balance cache. Export writes the ZIP only to
+after 30 seconds and stay out of the balance cache. Export writes the history ZIP or cleared statement PDF only to
 a destination chosen through the Android document picker. The resulting copy
 is outside the app lock.
 
