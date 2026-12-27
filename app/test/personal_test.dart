@@ -537,6 +537,46 @@ void main() {
     },
   );
   testWidgets(
+    'beneficiary edits require review and reload the directory on return',
+    (tester) async {
+      await services(tester);
+      client.events.addAll([
+        choices(),
+        workflow({
+          'version': 1,
+          'rows': [
+            {
+              'title': 'Old holder',
+              'detail': 'Example bank',
+              'edit': 'payee',
+              'owner': 'Old holder',
+              'nickname': '',
+            },
+          ],
+        }),
+        workflow({'version': 2, 'summary': 'Old holder to New holder'}),
+        workflow({'result': 'Update confirmed'}),
+        choices(),
+      ]);
+      await tap(tester, 'Beneficiaries');
+      await tap(tester, 'Edit beneficiaries');
+      await tap(tester, 'Old holder');
+      await tester.enterText(find.byType(TextField).first, 'New holder');
+      await tester.enterText(find.byType(TextField).last, 'Home');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review');
+      expect(
+        (client.queries.last as ActionQuery).request['input'],
+        '["New holder","Home"]',
+      );
+      await tap(tester, 'Confirm change');
+      expect(find.text('Update confirmed'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(client.queries.last, isA<DirectoryQuery>());
+    },
+  );
+  testWidgets(
     'statement search uses the current account and accepts a date range',
     (tester) async {
       await services(tester);

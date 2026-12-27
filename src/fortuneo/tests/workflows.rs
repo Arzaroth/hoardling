@@ -18,6 +18,10 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 assert_eq!(req.headers()["selected-account-id"], "item-3");
                 assert_eq!(req.headers()["selected-account-type"], "courant");
             }
+            if req.url().path().ends_with("/modifier-compte-externe.jsp") {
+                assert_eq!(req.method(), reqwest::Method::POST);
+                assert_eq!(req.body().unwrap().as_bytes().unwrap(),b"ribMiseAJour=test-key&nomTitulaireMiseAjour=Updated&libellePersonnaliseMiseAJour=Home");
+            }
             if req.method() == reqwest::Method::PATCH {
                 assert!(req.url().path().ends_with("/bank/ref"));
                 let b: Value =
@@ -287,4 +291,60 @@ fn statement_search_binds_the_selected_account() {
             assert_eq!(c.action(query()).unwrap()["rows"][0]["title"], "Statement");
         },
     );
+}
+
+#[test]
+fn edit_account_holder_and_label_only_for_the_reviewed_external_account() {
+    let form = r#"<form name="ModificationCompteExterneForm"><input name="ribMiseAJour"><input name="nomTitulaireMiseAjour"><input name="libellePersonnaliseMiseAJour"></form>
+    <table id="tableRender"><tbody><tr><td>
+    <input id="ribFormate_compte_test-key" value="XX00 1111">
+    <input id="nomTitulaire_compte_test-key" value="Example">
+    <input id="libellePersonnalise_compte_test-key" value="">
+    <a onclick="javascript: modifierCompteExterne('test-key');">Change</a>
+    </td></tr></tbody></table>"#;
+    let new = form
+        .replace("Example", "Updated")
+        .replace("value=\"\"", "value=\"Home\"");
+    let success = r#"{"miseAjour":"OK"}"#;
+    let input = r#"["Updated","Home"]"#;
+    for (expected, mut results) in [
+        (true, vec![body(form), body(success), body(&*new)]),
+        (true, vec![body(form), body(r#"{"miseAjour":"KO"}"#)]),
+        (false, vec![body(&*new)]),
+        (false, vec![body(form), body("{}")]),
+        (false, vec![body(form), body(success), body(form)]),
+    ] {
+        let mut responses = vec![body(form)];
+        responses.append(&mut results);
+        exercise(responses, |c| {
+            let list = c.action(open("payees")).unwrap();
+            assert_eq!(list["rows"][0]["owner"], "Example");
+            assert!(!list.to_string().contains("test-key"));
+            for bad in [
+                r#"["Example",""]"#,
+                r#"["","Home"]"#,
+                r#"["<script>","Home"]"#,
+            ] {
+                assert!(c.action(review(1, bad)).is_err());
+            }
+            let summary = c.action(review(1, input)).unwrap();
+            assert!(
+                summary["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Example → Updated")
+            );
+            assert_eq!(c.action(Confirm { version: 2 }).is_ok(), expected);
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
+    }
+    for bad in [
+        form.replace("test-key", ".."),
+        form.replace("ribMiseAJour", "missing"),
+        form.replace("value=\"XX00 1111\"", "value=\"\""),
+    ] {
+        exercise(vec![body(bad)], |c| {
+            assert!(c.action(open("payees")).is_err());
+        });
+    }
 }
