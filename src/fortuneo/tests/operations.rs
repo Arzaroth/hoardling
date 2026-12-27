@@ -670,3 +670,42 @@ fn reject_inconsistent_active_virtual_cards() {
         },
     );
 }
+
+#[test]
+fn directory_activation_and_changed_review_terms() {
+    let source=SOURCE.replace(r#""active":true"#,r#""active":true,"activationDate":"2027-01-02T10:00:00Z","bicCode":"TESTFRPP","customLabel":"Office""#)
+       .replace(r#""value":10"#,r#""value":10,"message":"Plafond du jour""#);
+    for changed in [
+        source.replace("Plafond du jour", "Plafond modifie"),
+        source.replace(r#""value":10"#, r#""value":12"#),
+    ] {
+        exercise(
+            vec![
+                body(source.clone()),
+                body(source.clone()),
+                body(CHECK),
+                body(changed),
+            ],
+            |c| {
+                let listing =
+                    serde_json::to_value(c.service_info(ServiceQuery::Directory).unwrap()).unwrap();
+                let from = &listing["directory"]["sources"][0];
+                assert_eq!(from["balance"], 5000);
+                let to = &from["recipients"][0];
+                assert_eq!(to["owner"], "Test Person");
+                assert_eq!(to["nickname"], "Office");
+                assert_eq!(to["bic"], "TESTFRPP");
+                assert_eq!(to["activation"], "2027-01-02T10:00:00Z");
+                let review = c.action(transfer(835)).unwrap();
+                assert!(
+                    review["summary"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Plafond du jour")
+                );
+                assert!(c.action(Submit { review: 1 }).is_err());
+                assert!(c.action(Submit { review: 1 }).is_err());
+            },
+        );
+    }
+}

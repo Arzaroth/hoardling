@@ -464,6 +464,68 @@ void main() {
     expect(find.textContaining('Inactive'), findsOneWidget);
   });
 
+  testWidgets(
+    'beneficiary search shows activation, account balance and the bank limit notice',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      client.events.addAll([
+        service({
+          'directory': {
+            'version': 9,
+            'sources': [
+              {
+                'label': 'Example',
+                'balance': -350,
+                'recipients': [
+                  {'label': 'Other', 'can_check_limits': true},
+                  {
+                    'label': 'River',
+                    'active': false,
+                    'owner': 'Test Person',
+                    'nickname': 'Home',
+                    'bic': 'TESTFRPP',
+                    'activation': '2027-01-02T10:00:00Z',
+                    'can_check_limits': true,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        service({
+          'limits': [
+            {
+              'kind': 'standard',
+              'inactive': true,
+              'maximum': 0,
+              'message': 'Activation en attente',
+            },
+          ],
+        }),
+      ]);
+      await tap(tester, 'Beneficiaries');
+      expect(find.text('Balance · −€3.50'), findsOneWidget);
+      for (final term in ['test person', 'HOME', 'testfrpp']) {
+        await tester.enterText(find.byType(TextField), term);
+        await tester.pumpAndSettle();
+        expect(find.text('Other'), findsNothing);
+        expect(find.textContaining('2 Jan 2027, 10:00 UTC'), findsOneWidget);
+      }
+      await tap(tester, 'River');
+      expect((client.queries.last as LimitQuery).target, 1);
+      expect(find.text('Test Person'), findsOneWidget);
+      expect(find.text('TESTFRPP'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.textContaining('Activation ·'), findsOneWidget);
+      await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(find.text('Activation en attente'), findsOneWidget);
+      expect(find.text('New transfer'), findsNothing);
+      expect(stored, same(original));
+    },
+  );
+
   Object workflow(Json value) => {'action': value};
   Object page(String edit, {int version = 1}) => workflow({
     'version': version,
