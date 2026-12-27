@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'src/banks.dart';
 import 'src/engine.dart';
 import 'src/home.dart';
 import 'src/protection.dart';
@@ -9,9 +10,7 @@ import 'src/theme.dart';
 void main() => runApp(
   HoardlingApp(
     engine: const NativeEngine(),
-    personal: appFlavor == 'personal'
-        ? FortuneoReader(const LiveClient())
-        : null,
+    banks: [if (appFlavor == 'personal') FortuneoReader(const LiveClient())],
     storage: const MethodChannel('hoardling/snapshots'),
   ),
 );
@@ -20,18 +19,24 @@ class HoardlingApp extends StatelessWidget {
   const HoardlingApp({
     required this.engine,
     this.storage,
-    this.personal,
+    this.banks = const [],
     super.key,
   });
 
   final Engine engine;
-  final FortuneoReader? personal;
+  final List<BankReader> banks;
   final MethodChannel? storage;
 
   @override
   Widget build(BuildContext context) => Protection(
     storage: storage,
-    onLock: personal?.close,
+    onLock: banks.isEmpty
+        ? null
+        : () {
+            for (final bank in banks) {
+              bank.close();
+            }
+          },
     builder: (context, access) => MaterialApp(
       key: ValueKey(access.showLockScreen),
       title: 'Hoardling',
@@ -48,9 +53,11 @@ class HoardlingApp extends StatelessWidget {
           if (access.pausedSignIn) Locked(access: access),
         ],
       ),
-      home: access.showLockScreen || (personal != null && !access.enabled)
+      home: access.showLockScreen || (banks.isNotEmpty && !access.enabled)
           ? Locked(access: access)
-          : Home(engine: engine, access: access, personal: personal),
+          : banks.isEmpty
+          ? Home(engine: engine, access: access)
+          : BankPicker(engine: engine, access: access, banks: banks),
     ),
   );
 }

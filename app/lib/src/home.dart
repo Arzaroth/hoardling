@@ -14,11 +14,13 @@ class Home extends StatefulWidget {
     required this.engine,
     required this.access,
     this.personal,
+    this.onBack,
     super.key,
   });
 
   final Engine engine;
-  final FortuneoReader? personal;
+  final BankReader? personal;
+  final VoidCallback? onBack;
   final Access access;
 
   @override
@@ -39,9 +41,9 @@ class _HomeState extends State<Home> {
       _load();
     } else {
       reader.ask = (prompt) => widget.access.duringInput(
-        () => askFortuneo(context, prompt, widget.access),
+        () => askSignIn(context, reader.choice.name, prompt, widget.access),
       );
-      const choice = AccountChoice(id: 'fortuneo', name: 'Fortuneo');
+      final choice = reader.choice;
       _accounts = [
         Account(
           reader,
@@ -118,15 +120,27 @@ class _HomeState extends State<Home> {
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 children: [
-                  if (widget.personal != null)
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        'Fortuneo · Read only',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.titleMedium?.copyWith(color: Hoard.butter),
-                      ),
+                  if (widget.personal case final bank?)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          onPressed: widget.onBack,
+                          tooltip: 'Choose your bank',
+                          icon: const Icon(
+                            Icons.arrow_back,
+                            color: Hoard.butter,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            '${bank.choice.name} · Read only',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(color: Hoard.butter),
+                          ),
+                        ),
+                      ],
                     )
                   else
                     Wrap(

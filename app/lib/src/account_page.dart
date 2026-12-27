@@ -142,7 +142,7 @@ class _Header extends StatelessWidget {
                         ? 'Refreshing'
                         : account.needsSignIn
                         ? account.personal
-                              ? 'Sign in to Fortuneo'
+                              ? 'Sign in to ${account.choice.name}'
                               : 'Sign in again'
                         : 'Refresh',
                   ),
@@ -166,7 +166,7 @@ class _Header extends StatelessWidget {
     if (reading == null) {
       return problem?.message ??
           (account.personal && !account.busy
-              ? 'Read your current balance and recent activity. Fortuneo may ask for a sign-in SMS.'
+              ? 'Read your current balance and recent activity. ${account.choice.name} may ask for a sign-in SMS.'
               : 'Reading your account');
     }
     final time = readAt(reading.receivedAt, DateTime.now());

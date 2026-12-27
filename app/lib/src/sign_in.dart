@@ -4,8 +4,9 @@ import 'package:flutter/services.dart';
 import 'engine.dart';
 import 'protection.dart';
 
-Future<SignInAnswer?> askFortuneo(
+Future<SignInAnswer?> askSignIn(
   BuildContext context,
+  String bank,
   Prompt prompt,
   Access access,
 ) => showModalBottomSheet<SignInAnswer>(
@@ -14,12 +15,13 @@ Future<SignInAnswer?> askFortuneo(
   useSafeArea: true,
   builder: (_) => AutofillGroup(
     onDisposeAction: AutofillContextAction.cancel,
-    child: _SignIn(prompt, access),
+    child: _SignIn(bank, prompt, access),
   ),
 );
 
 class _SignIn extends StatefulWidget {
-  const _SignIn(this.prompt, this.access);
+  const _SignIn(this.bank, this.prompt, this.access);
+  final String bank;
   final Prompt prompt;
   final Access access;
 
@@ -57,12 +59,12 @@ class _SignInState extends State<_SignIn> {
       Prompt.customer => (
         'Sign in',
         'Sign in',
-        'Use your Fortuneo website login. You can switch to your password manager and unlock to continue.',
+        'Use your ${widget.bank} website login. You can switch to your password manager and unlock to continue.',
       ),
       Prompt.confirm => (
         'Sign-in SMS',
         'Request one SMS',
-        'Fortuneo requires verification. Request a code only for this sign-in.',
+        '${widget.bank} requires verification. Request a code only for this sign-in.',
       ),
       Prompt.code => (
         'SMS code',
@@ -82,7 +84,7 @@ class _SignInState extends State<_SignIn> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Fortuneo · $label', style: text.headlineSmall),
+            Text('${widget.bank} · $label', style: text.headlineSmall),
             const SizedBox(height: 8),
             Text(help, style: text.bodyLarge),
             const SizedBox(height: 20),

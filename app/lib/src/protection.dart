@@ -218,11 +218,11 @@ class Locked extends StatelessWidget {
                 Text(
                   access.error ??
                       (setup
-                          ? 'Protect your Fortuneo balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. You can unlock to finish a sign-in.'
+                          ? 'Protect your balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. You can unlock to finish a sign-in.'
                           : access.pausedSignIn
-                          ? 'Unlock to continue your Fortuneo sign-in.'
+                          ? 'Unlock to continue your sign-in.'
                           : personal
-                          ? 'Unlock to see saved activity without contacting Fortuneo.'
+                          ? 'Unlock to see saved activity without contacting your bank.'
                           : 'Unlock your saved demo accounts on this phone.'),
                   textAlign: TextAlign.center,
                   style: text.bodyLarge?.copyWith(

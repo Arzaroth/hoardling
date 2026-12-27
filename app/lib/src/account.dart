@@ -11,7 +11,7 @@ class Account extends ChangeNotifier {
   bool restored;
 
   final Reader _engine;
-  bool get personal => _engine is FortuneoReader;
+  bool get personal => _engine is BankReader;
   bool _connected = false;
   bool get needsSignIn =>
       (personal && !_connected) || (problem?.needsConnection ?? false);

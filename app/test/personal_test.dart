@@ -90,7 +90,7 @@ void main() {
       HoardlingApp(
         engine: FakeEngine(),
         storage: channel,
-        personal: FortuneoReader(client),
+        banks: [FortuneoReader(client)],
       ),
     );
     await tester.pumpAndSettle();
@@ -100,6 +100,9 @@ void main() {
       tester,
       stored == null ? 'Protect with biometrics' : 'Unlock with biometrics',
     );
+    expect(find.text('Choose your bank'), findsOneWidget);
+    expect(find.text('Sign in to Fortuneo'), findsNothing);
+    await tap(tester, 'Fortuneo');
     expect(find.text('Sign in to Fortuneo'), findsOneWidget);
   }
 
@@ -131,7 +134,7 @@ void main() {
       HoardlingApp(
         engine: FakeEngine(),
         storage: channel,
-        personal: FortuneoReader(client),
+        banks: [FortuneoReader(client)],
       ),
     );
     await tester.pumpAndSettle();
@@ -241,6 +244,7 @@ void main() {
       expect(client.answers, isEmpty);
       expect(find.byType(TextField), findsNothing);
       await tap(tester, 'Unlock with biometrics');
+      await tap(tester, 'Fortuneo');
       await action(tester, 'Sign in to Fortuneo');
       await leave(tester);
       expect(client.closed, [1, 2]);
@@ -266,6 +270,7 @@ void main() {
       await leave(tester);
       final first = utf8.decode(stored!);
       await tap(tester, 'Unlock with biometrics');
+      await tap(tester, 'Fortuneo');
       await tap(tester, 'Sign in to Fortuneo');
       expect(find.textContaining('Previous sign-in'), findsOneWidget);
       expect(find.text('€4.52'), findsOneWidget);

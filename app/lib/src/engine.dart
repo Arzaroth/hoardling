@@ -132,12 +132,24 @@ enum Prompt { customer, confirm, code }
 
 typedef SignInAnswer = ({String value, String? password});
 
-class FortuneoReader implements Reader {
+abstract interface class BankReader implements Reader {
+  AccountChoice get choice;
+  set ask(Future<SignInAnswer?> Function(Prompt)? callback);
+  void close();
+}
+
+class FortuneoReader implements BankReader {
+  @override
+  AccountChoice get choice =>
+      const AccountChoice(id: 'fortuneo', name: 'Fortuneo');
+
   FortuneoReader(this.client);
   final LiveClient client;
+  @override
   Future<SignInAnswer?> Function(Prompt)? ask;
   int? _handle;
 
+  @override
   void close() {
     if (_handle case final handle?) client.close(handle);
     _handle = null;
