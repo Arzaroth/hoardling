@@ -120,6 +120,10 @@ void main() {
   });
 
   Future<void> tap(WidgetTester tester, String label) async {
+    if (find.text(label).hitTestable().evaluate().isEmpty) {
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
+    }
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
   }
@@ -458,6 +462,131 @@ void main() {
     await tap(tester, 'Beneficiaries');
     expect(find.textContaining('0088'), findsOneWidget);
     expect(find.textContaining('Inactive'), findsOneWidget);
+  });
+
+  Object workflow(Json value) => {'action': value};
+  Object page(String edit, {int version = 1}) => workflow({
+    'version': version,
+    'rows': [
+      {
+        'title': 'Synthetic entry',
+        'detail': 'Example details',
+        'edit': edit,
+        'unread': true,
+        'block': false,
+        'notify': true,
+      },
+    ],
+  });
+
+  testWidgets(
+    'inbox opens text and the bank name check uses only the chosen pair',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      client.events.addAll([
+        page('read'),
+        workflow({'title': 'Mail', 'text': 'Plain text'}),
+        workflow({'version': 2, 'rows': []}),
+        choices(),
+        service({'limits': []}),
+        workflow({'title': 'Checked', 'text': 'Name matches'}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Inbox');
+      await tap(tester, 'Synthetic entry');
+      expect(find.text('Plain text'), findsOneWidget);
+      await tap(tester, 'Back to inbox');
+      expect(find.text('No entries to display.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(tester, 'Beneficiaries');
+      await tap(tester, 'River · Test bank');
+      await tap(tester, 'Check beneficiary name');
+      expect(find.text('Name matches'), findsOneWidget);
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'verify',
+        'version': 8,
+        'source': 0,
+        'target': 1,
+      });
+      expect(stored, same(original));
+    },
+  );
+  testWidgets('edits require a one-use review and cannot resend on error', (
+    tester,
+  ) async {
+    await services(tester);
+    for (final (name, edit) in [
+      ('Write to Fortuneo', 'message'),
+      ('Alert thresholds', 'amount'),
+      ('Geographic protection', 'region'),
+    ]) {
+      client.events.addAll([
+        page(edit),
+        workflow({'version': 2, 'summary': 'Check this change'}),
+        edit == 'amount'
+            ? error('unavailable')
+            : workflow({'result': 'Accepted'}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, name);
+      await tap(tester, 'Synthetic entry');
+      if (edit == 'region') {
+        await tap(tester, 'Geographic blocking');
+      } else {
+        await tester.enterText(
+          find.byType(TextField),
+          edit == 'amount' ? '5.20' : 'Question',
+        );
+        await tester.pumpAndSettle();
+      }
+      await tap(tester, 'Review');
+      expect(find.text('Check this change'), findsOneWidget);
+      expect((client.queries.last as ActionQuery).request['op'], 'review');
+      await tap(tester, edit == 'message' ? 'Send message' : 'Confirm change');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'confirm',
+        'version': 2,
+      });
+      expect(
+        find.text(edit == 'amount' ? 'Synthetic failure.' : 'Accepted'),
+        findsOneWidget,
+      );
+      expect(find.text('Confirm change'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+  });
+  testWidgets('cancel and lock both discard a review', (tester) async {
+    await services(tester);
+    client.events.addAll([
+      page('amount'),
+      workflow({'version': 2, 'summary': '5 EUR'}),
+      page('amount', version: 3),
+      workflow({'version': 4, 'summary': '5 EUR'}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Alert thresholds');
+    for (final lock in [false, true]) {
+      await tap(tester, 'Synthetic entry');
+      await tester.enterText(find.byType(TextField), '5');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review');
+      if (lock) {
+        await leave(tester);
+        await tester.pumpAndSettle();
+        expect(find.text('Unlock with biometrics'), findsOneWidget);
+      } else {
+        await tap(tester, 'Cancel');
+      }
+    }
+    expect(
+      client.queries.whereType<ActionQuery>().any(
+        (q) => q.request['op'] == 'confirm',
+      ),
+      isFalse,
+    );
   });
 
   testWidgets('lock discards a late directory response', (tester) async {
@@ -1338,6 +1467,7 @@ void main() {
         LimitQuery(1, 0, 0),
         CardQuery(0),
         ReportQuery(ReportKind.cards, 0),
+        ActionQuery({'op': 'open', 'page': 'inbox'}),
       ]) {
         expect(await native.service(0, query), contains('error'));
       }
