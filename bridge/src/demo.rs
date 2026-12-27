@@ -99,7 +99,7 @@ impl Demo {
             .as_millis() as i64;
         let coffees = match self.product {
             Product::Current => reads - 1,
-            Product::Savings => 0,
+            _ => 0,
         };
         let transactions: Vec<_> = (0..coffees)
             .map(|_| (0, -280, "Café de la Gare"))

@@ -1,6 +1,6 @@
 use hoardling::{
     Failure,
-    engine::{HistoryScope, Product, ReadError, Reading, Transaction, TransactionDate},
+    engine::{Account, HistoryScope, Product, ReadError, Reading, Transaction, TransactionDate},
     provider::Info,
 };
 use serde::Serialize;
@@ -34,6 +34,8 @@ pub struct Snapshot {
     balance_minor: i64,
     history: &'static str,
     transactions: Vec<Row>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    others: Vec<Snapshot>,
 }
 
 #[derive(Serialize)]
@@ -93,13 +95,36 @@ impl From<&'static Info> for Choice {
 
 impl From<&Reading> for Snapshot {
     fn from(reading: &Reading) -> Self {
-        let account = &reading.account;
-        let since_epoch = reading.received_at.duration_since(UNIX_EPOCH);
+        let at = reading
+            .received_at
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let mut snapshot = Self::account(&reading.account, at);
+        snapshot.others = reading
+            .others
+            .iter()
+            .map(|account| Self::account(account, at))
+            .collect();
+        snapshot
+    }
+}
+
+impl Snapshot {
+    fn account(account: &Account, received_at_ms: u64) -> Self {
         Self {
-            received_at_ms: since_epoch.unwrap_or_default().as_millis() as u64,
+            received_at_ms,
             product: match account.product {
                 Product::Current => "current",
                 Product::Savings => "savings",
+                Product::External => "external",
+                Product::LifeInsurance => "life_insurance",
+                Product::Retirement => "retirement",
+                Product::ShareSavings => "share_savings",
+                Product::Securities => "securities",
+                Product::Cash => "cash",
+                Product::Mortgage => "mortgage",
+                Product::ExternalInvestment => "external_investment",
             },
             currency: account.currency.code,
             minor_digits: account.currency.minor_digits,
@@ -107,7 +132,9 @@ impl From<&Reading> for Snapshot {
             history: match account.scope {
                 HistoryScope::ReturnedActivity => "returned_activity",
                 HistoryScope::CardsAndAtms => "cards_and_atms",
+                HistoryScope::BalanceOnly => "balance_only",
             },
+            others: Vec::new(),
             transactions: account.transactions.iter().map(Row::from).collect(),
         }
     }
@@ -150,6 +177,7 @@ mod tests {
             value_date: None,
         };
         let reading = Reading {
+            others: Vec::new(),
             received_at: UNIX_EPOCH + Duration::from_millis(1_234),
             account: Account {
                 reference: "private-reference".into(),
