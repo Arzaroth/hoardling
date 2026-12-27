@@ -68,27 +68,31 @@ class _HomeState extends State<Home> {
         bottom: false,
         child: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: widget.onBack,
-                  tooltip: 'Choose your bank',
-                  icon: const Icon(Icons.arrow_back, color: Hoard.butter),
-                ),
-                Expanded(
-                  child: Text(
-                    widget.bank.choice.name,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(color: Hoard.butter),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 10, 2),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: widget.onBack,
+                    tooltip: 'Choose your bank',
+                    icon: const Icon(Icons.arrow_back, color: Hoard.butter),
                   ),
-                ),
-                TextButton(
-                  onPressed: widget.access.lock,
-                  style: TextButton.styleFrom(foregroundColor: Hoard.butter),
-                  child: const Text('Lock'),
-                ),
-              ],
+                  Expanded(
+                    child: Text(
+                      widget.bank.choice.name,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleLarge?.copyWith(color: Hoard.butter),
+                    ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    onPressed: widget.access.lock,
+                    style: TextButton.styleFrom(foregroundColor: Hoard.butter),
+                    label: const Text('Lock'),
+                  ),
+                ],
+              ),
             ),
             if (widget.access.error case final message?)
               Padding(

@@ -259,57 +259,70 @@ class Locked extends StatelessWidget {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(28),
-            child: Column(
-              children: [
-                const Dragon(busy: false),
-                const SizedBox(height: 32),
-                Text(
-                  'Hoardling Private',
-                  style: text.headlineSmall?.copyWith(color: Hoard.butter),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  access.error ??
-                      (setup
-                          ? 'Protect your balance and recent activity with biometrics. The latest reading stays encrypted on this phone. Leaving locks the app. During sign-in, you can switch apps for up to 30 seconds.'
-                          : access.pausedSignIn
-                          ? 'Unlock to continue your sign-in.'
-                          : 'Unlock to see saved activity without contacting your bank.'),
-                  textAlign: TextAlign.center,
-                  style: text.bodyLarge?.copyWith(
-                    color: Hoard.of(context).mist,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 390),
+              child: Column(
+                children: [
+                  const Dragon(busy: false, size: 232),
+                  const SizedBox(height: 32),
+                  Text(
+                    'Hoardling Private',
+                    style: text.headlineSmall?.copyWith(
+                      color: Hoard.butter,
+                      fontSize: 36,
+                      letterSpacing: -1.3,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Hoard.gold,
-                    foregroundColor: const Color(0xff07343a),
+                  const SizedBox(height: 12),
+                  Text(
+                    access.error ??
+                        (setup
+                            ? 'Your last balance and activity stay encrypted on this phone. Leaving locks the app, with 30 seconds to switch apps during sign-in.'
+                            : access.pausedSignIn
+                            ? 'Unlock to continue your sign-in.'
+                            : 'Unlock to see saved activity without contacting your bank.'),
+                    textAlign: TextAlign.center,
+                    style: text.bodyLarge?.copyWith(
+                      color: Hoard.of(context).mist,
+                    ),
                   ),
-                  onPressed: access.busy
-                      ? null
-                      : setup
-                      ? access.enable
-                      : access.unlock,
-                  child: Text(
-                    setup
-                        ? 'Protect with biometrics'
-                        : 'Unlock with biometrics',
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.fingerprint_rounded, size: 26),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Hoard.gold,
+                      foregroundColor: Hoard.ink,
+                      minimumSize: const Size(302, 56),
+                    ),
+                    onPressed: access.busy
+                        ? null
+                        : setup
+                        ? access.enable
+                        : access.unlock,
+                    label: Text(
+                      setup
+                          ? 'Protect with biometrics'
+                          : 'Unlock with biometrics',
+                    ),
                   ),
-                ),
-                if (access.pausedSignIn)
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: Hoard.butter),
-                    onPressed: access.busy ? null : access.lock,
-                    child: const Text('Cancel sign-in'),
-                  )
-                else if (!setup)
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: Hoard.butter),
-                    onPressed: access.busy ? null : () => _confirm(context),
-                    child: const Text('Delete saved data'),
-                  ),
-              ],
+                  if (access.pausedSignIn)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Hoard.butter,
+                      ),
+                      onPressed: access.busy ? null : access.lock,
+                      child: const Text('Cancel sign-in'),
+                    )
+                  else if (!setup)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Hoard.butter,
+                      ),
+                      onPressed: access.busy ? null : () => _confirm(context),
+                      child: const Text('Delete saved data'),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

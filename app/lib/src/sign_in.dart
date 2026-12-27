@@ -92,9 +92,31 @@ class _SignInState extends State<_SignIn> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('${widget.bank} · $label', style: text.headlineSmall),
+            Row(
+              children: [
+                Icon(
+                  prompt == Prompt.customer
+                      ? Icons.lock_outline_rounded
+                      : Icons.sms_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 28,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${widget.bank} · $label',
+                    style: text.headlineSmall,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
-            Text(help, style: text.bodyLarge),
+            Text(
+              help,
+              style: text.bodyLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 20),
             if (prompt == Prompt.customer) ...[
               _field('Customer ID', input, AutofillHints.username),
@@ -150,7 +172,7 @@ class _SignInState extends State<_SignIn> {
         textInputAction: username ? TextInputAction.next : TextInputAction.done,
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
+          prefixIcon: Icon(username ? Icons.person_outline : Icons.key_rounded),
         ),
       ),
     );

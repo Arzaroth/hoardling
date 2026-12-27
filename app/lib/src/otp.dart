@@ -147,6 +147,7 @@ class _OtpFieldsState extends State<OtpFields> {
                   if (i == 0) AutofillHints.oneTimeCode,
                   'smsOTPCode${i + 1}',
                 ],
+                style: Theme.of(context).textTheme.titleLarge,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   contentPadding: EdgeInsets.symmetric(vertical: 14),
