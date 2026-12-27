@@ -218,6 +218,10 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
             json!({"title":if page=="online"{"Internet payment blocking"}else{"Contactless payments"},"detail":if flag(&doc,css)?{"Selected"}else{"Not selected"}}),
         ]);
     }
+    table_rows(&doc, page, css)
+}
+
+fn table_rows(doc: &Html, page: &str, css: &str) -> Result<Vec<Value>> {
     let mut rows = Vec::new();
     let mut found = false;
     for table in doc.select(&selector(css)) {
@@ -280,11 +284,8 @@ pub(super) fn history(
     format: &str,
 ) -> Result<Value> {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    let date = |v: &str| {
-        time::Date::parse(v, time::macros::format_description!("[day]/[month]/[year]"))
-            .map_err(|_| BAD)
-    };
-    if date(start)? > date(end)? || !matches!(format, "csv" | "qif" | "txt") {
+    date_range(start, end)?;
+    if !matches!(format, "csv" | "qif" | "txt") {
         return Err(BAD);
     }
     let path = "consulter-situation/telecharger-historique/telechargement-especes.jsp";
@@ -326,4 +327,15 @@ pub(super) fn history(
         return Err(BAD);
     }
     Ok(json!({"archive":STANDARD.encode(bytes)}))
+}
+
+fn date_range(start: &str, end: &str) -> Result<()> {
+    let date = |v: &str| {
+        time::Date::parse(v, time::macros::format_description!("[day]/[month]/[year]"))
+            .map_err(|_| BAD)
+    };
+    if date(start)? > date(end)? {
+        return Err(BAD);
+    }
+    Ok(())
 }

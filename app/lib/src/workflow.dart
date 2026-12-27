@@ -136,6 +136,24 @@ class _WorkflowState extends State<WorkflowPage> {
     }
   }
 
+  Widget datePicker() => OutlinedButton.icon(
+    icon: const Icon(Icons.calendar_today_outlined),
+    label: Text('${day(dates.start)} – ${day(dates.end)}'),
+    onPressed: busy
+        ? null
+        : () async {
+            final range = await showDateRangePicker(
+              context: context,
+              firstDate: DateTime(1900),
+              lastDate: DateTime.now(),
+              initialDateRange: dates,
+            );
+            if (range != null && mounted) {
+              setState(() => dates = range);
+            }
+          },
+  );
+
   Future<void> load() async {
     setState(() {
       rows = [];
@@ -250,23 +268,7 @@ class _WorkflowState extends State<WorkflowPage> {
                 'Save a ZIP from Fortuneo for the selected current account. The file is outside the app lock. Choose a private location.',
               ),
               const SizedBox(height: 20),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: Text('${day(dates.start)} – ${day(dates.end)}'),
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final range = await showDateRangePicker(
-                          context: context,
-                          firstDate: DateTime(1900),
-                          lastDate: DateTime.now(),
-                          initialDateRange: dates,
-                        );
-                        if (range != null && mounted) {
-                          setState(() => dates = range);
-                        }
-                      },
-              ),
+              datePicker(),
               const SizedBox(height: 18),
               SegmentedButton<String>(
                 segments: [
