@@ -507,6 +507,75 @@ void main() {
     expect(client.closed, [1]);
   });
 
+  testWidgets(
+    'a day later unlock shows a saved copy and only refresh contacts the bank',
+    (tester) async {
+      await open(tester);
+      client.events.addAll([
+        'done',
+        result(524),
+        result(801),
+        error('sign_in_required'),
+      ]);
+      await tap(tester, 'Sign in to Fortuneo');
+      expect(find.textContaining('Signed in'), findsOneWidget);
+      await leave(tester);
+      await tester.pump(const Duration(days: 1));
+      expect(client.closed, isEmpty);
+      expect(find.text('€5.24'), findsNothing);
+      await tap(tester, 'Unlock with biometrics');
+      await tap(tester, 'Fortuneo');
+      expect(find.textContaining('Saved copy from'), findsOneWidget);
+      expect(client.requests, [false, true]);
+      await tap(tester, 'Refresh');
+      expect(find.text('€8.01'), findsOneWidget);
+      expect(client.starts, 1);
+      expect(client.pauses.last, (1, false));
+      await tap(tester, 'Refresh');
+      expect(client.closed, [1]);
+      expect(find.text('€8.01'), findsOneWidget);
+      expect(find.text('Sign in to Fortuneo'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'erase forgets a paused session and sign-out keeps only the snapshot',
+    (tester) async {
+      await open(tester);
+      client.events.addAll(['done', result(12), 'done', result(13)]);
+      await tap(tester, 'Sign in to Fortuneo');
+      await tap(tester, 'Sign out');
+      expect(client.closed, [1]);
+      expect(find.text('€0.12'), findsOneWidget);
+      await tap(tester, 'Sign in to Fortuneo');
+      await tap(tester, 'Lock');
+      expect(client.closed, [1]);
+      await tap(tester, 'Delete saved data');
+      await tap(tester, 'Delete');
+      expect(client.closed, [1, 2]);
+      expect(stored, isNull);
+    },
+  );
+
+  testWidgets(
+    'a paused refresh must finish before the next request can start',
+    (tester) async {
+      final pending = Completer<Object>();
+      client.events.addAll(['done', pending.future, result(456)]);
+      final reader = FortuneoReader(client);
+      await reader.connect('fortuneo');
+      final first = reader.refresh('fortuneo');
+      reader.pause();
+      await expectLater(reader.refresh('fortuneo'), throwsA(isA<Problem>()));
+      pending.complete(result(123));
+      await expectLater(first, throwsA(isA<Problem>()));
+      expect(reader.lastReadAt, isNull);
+      expect((await reader.refresh('fortuneo')).balanceMinor, 456);
+      await reader.disconnect('fortuneo');
+      await expectLater(reader.refresh('fortuneo'), throwsA(isA<Problem>()));
+    },
+  );
+
   testWidgets('enrollment is required before sign-in', (tester) async {
     enrolled = false;
     await tester.pumpWidget(
@@ -817,6 +886,7 @@ void main() {
       const native = LiveClient();
       expect(native.answer(0, 'invented-é'), isFalse);
       expect(await native.next(0, false), contains('error'));
+      native.pause(0, true);
       native.close(0);
     },
   );

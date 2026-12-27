@@ -1686,3 +1686,32 @@ fn cancelled_sign_in_and_terminal_read_errors_never_retry() {
         Err(ReadError::SignInRequired)
     ));
 }
+
+#[test]
+fn interrupted_and_transient_reads_leave_the_session_available_until_bank_denial() {
+    let mut replies = replies().into_iter().take(FORMAT).map(Ok).chain([
+        Err(NETWORK),
+        Err(CANCELLED),
+        Ok(status(429)),
+        Ok(status(503)),
+        Ok(body(r#"{"enabled":false}"#)),
+        Ok(equipment(ACCOUNT)),
+        Ok(body("[]")),
+        Ok(status(403)),
+    ]);
+    let mut bank = Fortuneo(|_: RequestBuilder| replies.next().expect("unexpected request"));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    for reason in [NETWORK, CANCELLED, RATE_LIMIT, UNAVAILABLE] {
+        assert!(
+            matches!(connection.refresh(), Err(ReadError::Unavailable(message)) if message == reason)
+        );
+    }
+    assert_eq!(connection.refresh().unwrap().account.balance_minor, -1240);
+    for _ in 0..2 {
+        assert!(matches!(
+            connection.refresh(),
+            Err(ReadError::SignInRequired)
+        ));
+    }
+    assert_eq!(connection.cached().unwrap().account.balance_minor, -1240);
+}

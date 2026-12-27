@@ -78,6 +78,10 @@ fn only_the_current_foreground_attempt_accepts_an_answer() {
 
     let demo = start(|_| Box::new(crate::demo::PROVIDERS[0].clone()));
     assert_eq!(reply(demo, false), "done");
+    hoardling_pause(demo, true);
+    hoardling_pause(previous, false);
+    assert_eq!(reply(demo, true)["error"]["kind"], "unavailable");
+    hoardling_pause(demo, false);
     assert_eq!(reply(demo, true)["reading"]["currency"], "EUR");
     hoardling_close(demo);
 }
