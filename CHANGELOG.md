@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Search by beneficiary holder, nickname or BIC. Check activation and read the bank's limit notice before approving a transfer.
+- Inspect linked accounts, service eligibility and weekly card limit choices.
+- Reopen reviewed instructions and check an approved order's reported status within the same session.
+
 - Show pending activity, search by bank category or transaction type and list enrolled approval devices.
 
 - Search older EUR current account activity by date and label. Filter debits and credits without saving an archive.

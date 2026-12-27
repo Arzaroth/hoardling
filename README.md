@@ -37,10 +37,14 @@ beneficiary, amount and reference in both apps.
   a transfer purpose if needed. Recurring orders continue until cancelled.
   Instant transfers require a positive eligibility check. Check delivery
   separately from approval. Keep Fortuneo for order changes and cancellation.
-- **Beneficiaries** includes editing the holder name and personal label.
+- **Beneficiaries** searches owner names, personal labels and BICs. It shows
+  activation times in UTC when supplied. Select an active recipient to
+  check limits and start a transfer. You can edit the holder name and label.
   The account identifier stays fixed. Review the old and new values.
 - **Cards** has status, limits, geographic protection and virtual card
-  creation. Contactless and internet settings depend on the bank form and
+  creation. **My cards** links cards to matching current accounts. **Card
+  limits** lists weekly options offered by Fortuneo. Use Fortuneo to request
+  a change. Contactless and internet settings depend on the bank form and
   an unambiguous active card. **Manage virtual cards** includes card details,
   individual purchases and permanent deletion. Wait until all purchases
   have been debited before deleting a card.
@@ -57,7 +61,10 @@ beneficiary, amount and reference in both apps.
 - When Fortuneo asks to unlock a statement, check that the six-digit code is
   for document access. After verification, tap the statement again to save it.
 - After approval, open **More** then **Approval status** and check the
-  original request. Approval alone does not establish transfer execution.
+  original request. **Reviewed transfer** shows your instructions. For an
+  approved standard or scheduled order, **Check order status** requests its
+  bank status. This lookup is experimental. Approval and order status cannot
+  establish that the beneficiary has received the funds.
   Verify the result in Fortuneo before clearing the warning. If the session
   ended, Hoardling cannot retrieve the original operation again.
 

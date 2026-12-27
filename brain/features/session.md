@@ -121,6 +121,9 @@ Changing a beneficiary, card control or virtual card requires an explicit
 single-use review. Neither form data nor card details are saved with the
 session. Pending contactless activation disables further changes. An instant
 payment can still be pending after the approval challenge validates.
+The approval view can show the reviewed transfer while the operation stays
+in memory. A standard or scheduled status check uses the bank's original
+order reference and never clears the outstanding operation flag.
 
 The latest protected reading can contain the category, type and pending
 flag supplied with an entry. The approval device list stays in memory and

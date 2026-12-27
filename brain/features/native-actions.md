@@ -36,9 +36,9 @@ authority. The prototype can issue real requests when the owner confirms.
 
 | Area | Available | Missing or unverified |
 | --- | --- | --- |
-| Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval and instant delivery checks | Standard settlement lookup, fees and timing quote, editing or cancelling existing orders |
-| Beneficiaries | External account and recipient lists, activation state, name checks and edits to holder name or personal label | Adding, replacing an IBAN and removal |
-| Cards | Read limits, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
+| Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval, experimental order status and instant delivery checks | Standard and scheduled state response verification, settlement lookup, fees and timing quote, editing or cancelling existing orders |
+| Beneficiaries | External account and recipient lists, activation state and date, BIC search, name checks and edits to holder name or personal label | Adding, replacing an IBAN and removal |
+| Cards | Read linked accounts, service eligibility and weekly limit options, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
 | Accounts | IBAN, forecasts, statement search and PDF export with optional document OTP, direct debits, mandates, bank ZIP export and in-memory EUR history search | Other document challenges, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages, unread filter, plain text, contact topics without required attachments and service requests | Attachment transfer and special procedures |
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |

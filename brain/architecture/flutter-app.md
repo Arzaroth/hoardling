@@ -38,6 +38,11 @@ locally. A date change clears the result. The statement dialog uses six OTP
 fields without automatic SMS consent and requires a separate verification
 tap. A successful code leaves the file picker closed until another selection.
 
+Search includes beneficiary owner, personal label and BIC. Activation times
+use UTC. Filtered entries keep their bank indices. Both the transfer and
+beneficiary views can open the same editor. The card limit panel expands
+bank options locally and offers no submission.
+
 The transfer editor shows the timing options with usable limits for the
 selected recipient. A schedule needs a date and shows the recurrence in the
 review. Reopening the beneficiary list after editing refreshes the directory.

@@ -166,7 +166,10 @@ the transfer account list without limits. Each source owns its target
 list. Invalid labels are skipped. Missing or duplicate references disable
 limit checks for affected rows. A partial response is flagged in the app.
 Selecting a pair requests limits for those two products and providers.
-Both references must match the reply. The card query requests only the
+Both references must match the reply. A review includes the bank's limit
+notice. A changed notice or bound invalidates the review before submission.
+The directory retains the holder, personal label, BIC, activation timestamp
+and EUR debit balance only for the open view. The card query requests only the
 active-card boolean for a current account. The implementation uses synthetic
 [contract tests](../../src/fortuneo/tests.rs). Live response compatibility
 remains unverified.
@@ -180,6 +183,11 @@ and the status of service requests. They never request a message body or send
 a reply. Each virtual card view reads the eligible card list from the customer
 origin and uses its contract references only on that origin. It requests
 active cards or their transactions. No API key is copied to that origin.
+The card report matches associated product identifiers to current accounts
+in the reading and returns only the account display name. The limit form
+supplies temporary and permanent weekly options. Skip the slider baseline,
+the permanent placeholder and disabled choices. Keep the existing limit
+table when the form is missing or ambiguous.
 Card and IBAN suffixes are at most four digits. The service data never updates
 the saved reading. The native reader does not initiate a change or an approval.
 

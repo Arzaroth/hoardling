@@ -43,8 +43,13 @@ refresh, selection change or submission. Review validity is two minutes.
 
 The transfer timing enum keeps instant and calendar options mutually
 exclusive. The bank must echo the reviewed execution type, calendar and UTC
-day before approval begins. The original order identifier stays in memory
-for instant delivery lookup. A lost session cannot resume that lookup.
+day before approval begins. Keep the reviewed summary, request and order
+identifier in memory until reconciliation or session loss. After approval,
+an explicit order lookup can read the original payment request state. Require
+the same identifier and a known state, and check any echoed parties, timing,
+amount, reference and payment method. The captured website client reads
+this route for instant orders. A standard or scheduled response is unverified.
+Keep instant delivery checks separate from the order state.
 
 The archive request uses a selected EUR current account from the latest
 reading. It returns temporary rows outside the snapshot. Document verification
