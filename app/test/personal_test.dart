@@ -1187,6 +1187,48 @@ void main() {
       expect(stored, same(original));
     },
   );
+  testWidgets('a close match only replaces the name after explicit review', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    client.events.addAll([
+      choices(),
+      service({'limits': []}),
+      workflow({
+        'title': 'Close match',
+        'text': 'Review the name',
+        'correction': {
+          'review': 7,
+          'previous': 'River',
+          'suggested': 'River Test',
+          'iban': '****5678',
+        },
+      }),
+      workflow({'result': 'New name confirmed'}),
+      choices(),
+    ]);
+    await tap(tester, 'Beneficiaries');
+    await tap(tester, 'River · Test bank');
+    await tap(tester, 'Check beneficiary name');
+    final before = client.queries.length;
+    await tap(tester, 'Review suggested name');
+    expect(find.text('River Test'), findsOneWidget);
+    expect(find.text('****5678'), findsOneWidget);
+    await tap(tester, 'Cancel');
+    expect(client.queries, hasLength(before));
+    await tap(tester, 'Review suggested name');
+    await tap(tester, 'Replace name');
+    expect(client.queries, hasLength(before + 2));
+    expect((client.queries[before] as ActionQuery).request, {
+      'op': 'replace_beneficiary_name',
+      'review': 7,
+    });
+    expect(client.queries.last, isA<DirectoryQuery>());
+    expect(find.text('Review suggested name'), findsNothing);
+    expect(find.text('New name confirmed'), findsOneWidget);
+    expect(stored, same(original));
+  });
   testWidgets(
     'paged inbox keeps the unread filter and refreshes after composing',
     (tester) async {

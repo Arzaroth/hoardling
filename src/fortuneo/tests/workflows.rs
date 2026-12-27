@@ -41,6 +41,20 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                     );
                 }
             }
+            if path.ends_with("/update-and-refresh") {
+                assert_eq!(
+                    path,
+                    "/payment-api/v1/beneficiary-check/check_id-2/update-and-refresh"
+                );
+                assert_eq!(req.method(), reqwest::Method::POST);
+                assert_eq!(req.headers()["origin"], SITE);
+                let data: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(
+                    data,
+                    json!({"matchedName":"River Test","beneficiaryAccountId":"dest"})
+                );
+            }
             if path.starts_with("/card-api/v1/cards/") {
                 assert_eq!(req.method(), reqwest::Method::GET);
                 assert_eq!(path, "/card-api/v1/cards/card%2Fone/transactions/t%3F1");
@@ -1552,4 +1566,100 @@ fn booked_activity_only_follows_the_matching_account_and_original_operation() {
     );
     drop(c);
     assert!(replies.next().is_none());
+}
+
+#[test]
+fn name_replacement_is_bound_to_one_verified_recipient_and_a_fresh_directory() {
+    fn directory(owner: &str) -> Response {
+        body(
+            json!([{"label":"Current","id":"source","provider":"ACC","type":"current-account",
+            "targetProductLimits":[{"label":"Home","id":"dest","provider":"BEN",
+            "type":"external-account","active":true,"maskedIban":"****5678",
+            "bicCode":"TESTFRPP","ownerName":owner}]}])
+            .to_string(),
+        )
+    }
+    let close = json!({"id":"check_id-2","activeFeature":true,"testedName":"River",
+        "matchedName":"River Test","title":"Close","message":"Review the name",
+        "nameOrIdentificationMatch":{"matchType":"NAME","partyNameMatch":"CMTC"}});
+    let exact = || {
+        body(
+            json!({"vopResponse":{"activeFeature":true,"testedName":"River Test",
+        "nameOrIdentificationMatch":{"matchType":"NAME","partyNameMatch":"MTCH"}}})
+            .to_string(),
+        )
+    };
+    let verify = || Verify {
+        version: 1,
+        source: 0,
+        target: 0,
+    };
+    let submit = || ReplaceBeneficiaryName { review: 1 };
+    let start = |c: &mut Connection| {
+        c.service_info(ServiceQuery::Directory).unwrap();
+        let reply = c.action(verify()).unwrap();
+        assert_eq!(
+            reply["correction"],
+            json!({"review":1,"previous":"River","suggested":"River Test","iban":"****5678"})
+        );
+    };
+    assert!(
+        serde_json::from_value::<crate::engine::Action>(
+            json!({"op":"replace_beneficiary_name","review":1,"matchedName":"Other"})
+        )
+        .is_err()
+    );
+    let inputs = || vec![directory("River"), body(close.to_string())];
+    let mut success = inputs();
+    success.extend([directory("River"), exact(), directory("River Test")]);
+    exercise(success, |c| {
+        start(c);
+        assert!(
+            c.action(submit()).unwrap()["result"]
+                .as_str()
+                .unwrap()
+                .contains("confirmed")
+        );
+        assert!(c.action(submit()).is_err());
+        assert!(c.action(verify()).is_err());
+    });
+    for responses in [
+        vec![directory("Another")],
+        vec![directory("River"), body("{}")],
+        vec![directory("River"), exact(), directory("River")],
+    ] {
+        let mut steps = inputs();
+        steps.extend(responses);
+        exercise(steps, |c| {
+            start(c);
+            assert!(c.action(submit()).is_err());
+            assert!(c.action(submit()).is_err());
+        });
+    }
+    let mut refreshed = inputs();
+    refreshed.push(directory("River"));
+    exercise(refreshed, |c| {
+        start(c);
+        c.service_info(ServiceQuery::Directory).unwrap();
+        assert!(c.action(submit()).is_err());
+    });
+    exercise(inputs(), |c| {
+        start(c);
+        assert!(c.action(ReplaceBeneficiaryName { review: 2 }).is_err());
+        assert!(c.action(submit()).is_err());
+    });
+    for (field, bad) in [
+        ("id", "../path"),
+        ("matchedName", "River"),
+        ("testedName", "Unrelated"),
+        ("matchedName", ""),
+    ] {
+        let mut invalid = close.clone();
+        invalid[field] = json!(bad);
+        exercise(vec![directory("River"), body(invalid.to_string())], |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            assert!(c.action(verify()).unwrap().get("correction").is_none());
+            assert!(c.action(submit()).is_err());
+        });
+    }
 }
