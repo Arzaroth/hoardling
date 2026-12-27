@@ -2048,3 +2048,79 @@ fn beneficiary_names_survive_missing_metadata_and_siblings() {
     let data = serde_json::to_value(connection.service_info(Directory).unwrap()).unwrap();
     assert_eq!(data["directory"]["partial"], false);
 }
+
+#[test]
+fn service_reports_are_minimal_get_only_and_not_persisted() {
+    use crate::engine::ServiceQuery::*;
+    let cards = r#"[{"contractId":"local/key","id":"other"},{"contractId":"local/key"}]"#;
+    let mut responses=replies().into_iter().take(FIRST_HISTORY+1).chain([
+        body(r#"[{"description":{"name":"Copper","network":"Bank","paymentMode":"DEFERRED"},"services":[{"paymentServiceId":"Online","state":"ON"}],"cardNumber":"synthetic0912","associatedUsers":[{"label":"private"}]}]"#),
+        body(r#"[{"type":"Balance","media":[{"type":"SMS"}],"status":"Enabled","threshold":{"value":"12.34","ccy":"EUR"}}]"#),
+        body(r#"[{"visible":true,"restricted":false,"label":{"label":"Savings"},"maskedIban":"synthetic0021","maskedAccountNumber":"synthetic2356","currency":"EUR"},{"visible":true,"restricted":true}]"#),
+        body(r#"{"date":"2026-01-03","amount":{"value":-4.1,"currency":"EUR"},"familyBreakdown":[{"family":"Pending","amount":{"value":-5,"currency":"EUR"}}]}"#),
+        body(cards),body(r#"{"activeCardsList":[{"maskedPan":"synthetic7744","availableAmount":{"value":7,"currency":"EUR"},"maxAmount":{"value":10,"currency":"EUR"},"expiryDate":"2027-01-01","lastTransactionMerchant":{"name":"Cafe"}}]}"#),
+        body(cards),body(r#"[{"merchant":{"name":"Cafe"},"card":{"maskedPan":"synthetic7744"},"transaction":{"date":"2026-01-02","amount":{"value":3,"currency":"EUR"}}}]"#),
+        body(r#"[{"label":"Main","id":"src","provider":"test","targetProductLimits":[{"type":"router","provider":"test"},{"label":"River","active":false,"id":"dest","provider":"test","maskedIban":"synthetic5667"}]}]"#),
+        body(r#"{"amount":{"currency":"USD","value":2}}"#),
+        body(r#"[{"contractId":".."}]"#),
+        body("[]"),
+        body("[]"),
+    ]).enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (i, reply) = responses.next().unwrap();
+        if i > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            assert_eq!(req.method(), reqwest::Method::GET);
+            assert!(req.body().is_none());
+            if req.url().host_str() == Some("mabanque.fortuneo.fr") {
+                assert!(req.headers().get("apikey").is_none());
+                assert!(
+                    req.url()
+                        .path()
+                        .starts_with("/carte-virtuelle/api/virtual-card-api/v1/cards")
+                );
+                if req.url().path().contains("/virtual-cards") {
+                    assert!(req.url().path().contains("/local%2Fkey/"));
+                }
+            } else {
+                assert_eq!(req.headers()["apikey"], "fixture");
+            }
+        }
+        Ok(reply)
+    });
+    let mut conn = bank.connect(&mut synthetic_answer).unwrap();
+    assert!(conn.service_info(Forecast { account: 0 }).is_err());
+    let time = conn.refresh().unwrap().received_at;
+    for (query, expected) in [
+        (Cards, "0912"),
+        (Alerts, "1234"),
+        (AccountDetails, "0021"),
+        (Forecast { account: 0 }, "-410"),
+        (VirtualCards, "700"),
+        (VirtualActivity, "Cafe"),
+    ] {
+        let text = serde_json::to_string(&conn.service_info(query).unwrap()).unwrap();
+        assert!(text.contains(expected));
+        for forbidden in [
+            "synthetic",
+            "private",
+            "local/key",
+            "contractId",
+            "cardNumber",
+        ] {
+            assert!(!text.contains(forbidden));
+        }
+    }
+    let data = serde_json::to_value(conn.service_info(Directory).unwrap()).unwrap();
+    assert_eq!(data["directory"]["partial"], false);
+    let recipient = &data["directory"]["sources"][0]["recipients"][0];
+    assert_eq!(recipient["active"], false);
+    assert_eq!(recipient["ending"], "5667");
+    assert!(conn.service_info(Forecast { account: 0 }).is_err());
+    assert!(conn.service_info(VirtualCards).is_err());
+    assert!(conn.service_info(VirtualCards).is_ok());
+    assert!(conn.service_info(Cards).is_ok());
+    assert_eq!(conn.cached().unwrap().received_at, time);
+    drop(conn);
+    assert!(responses.next().is_none());
+}
