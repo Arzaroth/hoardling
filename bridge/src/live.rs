@@ -196,6 +196,24 @@ pub extern "C" fn hoardling_card_status(id: u64, account: usize) -> *mut c_char 
     )
 }
 
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub extern "C" fn hoardling_report(id: u64, kind: u8, account: usize) -> *mut c_char {
+    let query = match kind {
+        0 => ServiceQuery::Cards,
+        1 => ServiceQuery::VirtualCards,
+        2 => ServiceQuery::VirtualActivity,
+        3 => ServiceQuery::Alerts,
+        4 => ServiceQuery::Forecast { account },
+        5 => ServiceQuery::AccountDetails,
+        _ => {
+            return CString::new(serde_json::to_vec(&Reply::stopped(CLOSED)).unwrap())
+                .unwrap()
+                .into_raw();
+        }
+    };
+    receive(id, Some(Command::Service(query)))
+}
+
 fn receive(id: u64, request: Option<Command>) -> *mut c_char {
     let reply = next(id, request).unwrap_or_else(Reply::stopped);
     CString::new(serde_json::to_vec(&reply).unwrap())

@@ -2,6 +2,7 @@ mod account;
 mod auth;
 #[cfg(target_os = "linux")]
 mod local;
+mod reports;
 mod sms;
 mod transfers;
 

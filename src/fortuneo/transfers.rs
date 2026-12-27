@@ -141,11 +141,16 @@ impl Reader for WebReader<'_> {
                 }
                 Ok(ServiceInfo::Limits(limits(to).ok_or(INCOMPLETE)?))
             }
+            query => self
+                .session
+                .report(query, reading, &self.key)
+                .map(ServiceInfo::Report)
+                .map_err(|e| self.error(e)),
         }
     }
 }
 
-fn label(value: &Value) -> Option<String> {
+pub(super) fn label(value: &Value) -> Option<String> {
     let text = value.as_str()?.trim();
     if text.is_empty()
         || text.len() > 512
@@ -202,6 +207,13 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
         let mut recipients = Vec::new();
         let mut targets = Vec::new();
         for (target, dest) in unique_products(items) {
+            if target.get("id").is_none()
+                && target.get("label").is_none()
+                && target["type"].is_string()
+                && target["provider"].is_string()
+            {
+                continue;
+            }
             let Some(name) = label(&target["label"]) else {
                 partial = true;
                 continue;
@@ -211,6 +223,8 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
             recipients.push(Recipient {
                 label: name,
                 bank: label(&target["bankLabel"]),
+                active: target["active"].as_bool(),
+                ending: reports::ending(&target["maskedIban"]),
                 can_check_limits,
             });
             targets.push(dest);

@@ -1,0 +1,198 @@
+use super::{transfers::label, *};
+use crate::engine::{Product, Reading, ReportRow, ServiceQuery};
+
+const BAD: Failure = "Fortuneo returned an unsupported service response.";
+const VIRTUAL: &str = "https://mabanque.fortuneo.fr/carte-virtuelle/api/virtual-card-api/v1/cards";
+
+pub(super) fn ending(value: &Value) -> Option<String> {
+    let s = value.as_str()?.trim_end();
+    let suffix = s.get(s.len().checked_sub(4)?..)?;
+    suffix
+        .bytes()
+        .all(|c| c.is_ascii_digit())
+        .then(|| suffix.to_owned())
+}
+
+fn list(value: &Value) -> Result<&[Value]> {
+    value.as_array().map(Vec::as_slice).ok_or(BAD)
+}
+
+impl ReportRow {
+    fn new(title: &Value, number: &Value) -> Result<Self> {
+        Ok(Self {
+            title: label(title).ok_or(BAD)?,
+            ending: ending(number),
+            fields: vec![],
+            amounts: vec![],
+        })
+    }
+    fn field(&mut self, name: &str, value: &Value) {
+        if let Some(text) = label(value) {
+            self.fields.push((name.to_owned(), text));
+        }
+    }
+    fn amount(&mut self, name: &str, amount: &Value) -> Result<()> {
+        if amount["currency"] != "EUR" && !(amount["currency"].is_null() && amount["ccy"] == "EUR")
+        {
+            return Err(BAD);
+        }
+        let value = &amount["value"];
+        let minor = cents(value.as_str().unwrap_or(&value.to_string())).map_err(|_| BAD)?;
+        self.amounts.push((name.to_owned(), minor));
+        Ok(())
+    }
+}
+
+fn card(value: &Value) -> Result<ReportRow> {
+    let desc = &value["description"];
+    let mut row = ReportRow::new(&desc["name"], &value["cardNumber"])?;
+    row.field("Network", &desc["network"]);
+    row.field("Debit", &desc["paymentMode"]);
+    row.field("Status", &value["state"]);
+    row.field("Detail", &value["cardDetailedStatus"]);
+    if let Some(services) = value["services"].as_array() {
+        for service in services {
+            if let Some(name) = label(&service["paymentServiceId"]) {
+                row.field(&name, &service["state"]);
+            }
+        }
+    }
+    Ok(row)
+}
+
+fn alert(value: &Value) -> Result<ReportRow> {
+    let mut row = ReportRow::new(&value["type"], &Value::Null)?;
+    row.field("Status", &value["status"]);
+    for channel in list(&value["media"])? {
+        row.field("Delivery", &channel["type"]);
+    }
+    if !value["threshold"].is_null() {
+        row.amount("Threshold", &value["threshold"])?;
+    }
+    Ok(row)
+}
+
+fn details(value: &Value) -> Result<ReportRow> {
+    let mut row = ReportRow::new(&value["label"]["label"], &value["maskedAccountNumber"])?;
+    row.field("Product", &value["productType"]);
+    row.field("Currency", &value["currency"]);
+    row.field("Status", &value["status"]);
+    row.field("Opened", &value["creationDate"]);
+    if let Some(last) = ending(&value["maskedIban"]) {
+        row.fields.push(("IBAN ending".into(), last));
+    }
+    Ok(row)
+}
+
+fn virtual_card(value: &Value) -> Result<ReportRow> {
+    let mut row = ReportRow::new(&Value::from("Virtual card"), &value["maskedPan"])?;
+    row.field("Last merchant", &value["lastTransactionMerchant"]["name"]);
+    row.field("Expires", &value["expiryDate"]);
+    row.amount("Available", &value["availableAmount"])?;
+    row.amount("Limit", &value["maxAmount"])?;
+    Ok(row)
+}
+
+fn activity(value: &Value) -> Result<ReportRow> {
+    let mut row = ReportRow::new(&value["merchant"]["name"], &value["card"]["maskedPan"])?;
+    row.field("Date", &value["transaction"]["date"]);
+    row.amount("Amount", &value["transaction"]["amount"])?;
+    Ok(row)
+}
+
+fn segment(raw: &str) -> Result<String> {
+    if raw.is_empty() || raw.len() > 512 || matches!(raw, "." | "..") {
+        return Err(BAD);
+    }
+    Ok(percent_encoding::utf8_percent_encode(raw, percent_encoding::NON_ALPHANUMERIC).to_string())
+}
+
+impl Session<'_> {
+    pub(super) fn report(
+        &mut self,
+        query: ServiceQuery,
+        reading: Option<&Reading>,
+        key: &HeaderValue,
+    ) -> Result<Vec<ReportRow>> {
+        let get = |session: &mut Self, path: &str| {
+            session.json(
+                session
+                    .client
+                    .get(format!("{API}/{path}"))
+                    .header("apikey", key),
+            )
+        };
+        let result = match query {
+            ServiceQuery::Cards => {
+                get(self, "card-api/v1/cards").and_then(|v| list(&v)?.iter().map(card).collect())
+            }
+            ServiceQuery::Alerts => get(self, "customer-alert/v1/customer-alert/bank")
+                .and_then(|v| list(&v)?.iter().map(alert).collect()),
+            ServiceQuery::AccountDetails => get(self, "account-api/v2/accounts").and_then(|v| {
+                list(&v)?
+                    .iter()
+                    .filter(|a| a["visible"] == true && a["restricted"] == false)
+                    .map(details)
+                    .collect()
+            }),
+            ServiceQuery::Forecast { account } => {
+                let Some(account) = reading
+                    .and_then(|r| r.accounts().nth(account))
+                    .filter(|a| a.product == Product::Current)
+                else {
+                    self.retain_session = true;
+                    return Err("Select a current account and refresh first.");
+                };
+                let id = segment(&account.reference)?;
+                get(self,&format!("account-api/v2/accounts/{id}/forecasted-balance?breakdown=calendar,origin&forecastedAccountingTransactionBreakdown=carte_dd")).and_then(|v|{
+                    let mut row=ReportRow::new(&Value::from("Forecast balance"),&Value::Null)?;
+                    row.field("As of",&v["date"]);
+                    row.amount("Balance",&v["amount"])?;
+                    if let Some(parts)=v["familyBreakdown"].as_array(){
+                        for part in parts{row.amount(&label(&part["family"]).ok_or(BAD)?,&part["amount"])?;}
+                    }
+                    Ok(vec![row])
+                })
+            }
+            ServiceQuery::VirtualCards | ServiceQuery::VirtualActivity => {
+                self.virtual_report(matches!(query, ServiceQuery::VirtualActivity))
+            }
+            _ => unreachable!(),
+        };
+        if matches!(result, Err(BAD)) {
+            self.retain_session = true;
+        }
+        result
+    }
+
+    fn virtual_report(&mut self, transactions: bool) -> Result<Vec<ReportRow>> {
+        let reply = self.json(self.client.get(VIRTUAL))?;
+        let cards = list(&reply)?;
+        if cards.len() > 32 {
+            return Err(BAD);
+        }
+        let mut rows = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for card in cards {
+            let contract = segment(card["contractId"].as_str().ok_or(BAD)?)?;
+            if !seen.insert(contract.clone()) {
+                continue;
+            }
+            let suffix = if transactions { "/transactions" } else { "" };
+            let data = self.json(
+                self.client
+                    .get(format!("{VIRTUAL}/{contract}/virtual-cards{suffix}")),
+            )?;
+            if transactions {
+                for item in list(&data)? {
+                    rows.push(activity(item)?);
+                }
+            } else {
+                for item in list(&data["activeCardsList"])? {
+                    rows.push(virtual_card(item)?);
+                }
+            }
+        }
+        Ok(rows)
+    }
+}

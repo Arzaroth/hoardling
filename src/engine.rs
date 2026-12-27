@@ -83,6 +83,14 @@ pub enum ServiceQuery {
     CardStatus {
         account: usize,
     },
+    Cards,
+    VirtualCards,
+    VirtualActivity,
+    Alerts,
+    Forecast {
+        account: usize,
+    },
+    AccountDetails,
     Directory,
     Limits {
         version: u64,
@@ -95,12 +103,21 @@ pub enum ServiceQuery {
 #[serde(rename_all = "snake_case")]
 pub enum ServiceInfo {
     ActiveCard(bool),
+    Report(Vec<ReportRow>),
     Directory {
         version: u64,
         partial: bool,
         sources: Vec<TransferSource>,
     },
     Limits(Vec<TransferLimit>),
+}
+
+#[derive(serde::Serialize)]
+pub struct ReportRow {
+    pub title: String,
+    pub ending: Option<String>,
+    pub fields: Vec<(String, String)>,
+    pub amounts: Vec<(String, i64)>,
 }
 
 #[derive(serde::Serialize)]
@@ -120,6 +137,8 @@ pub struct TransferSource {
 #[derive(serde::Serialize)]
 pub struct Recipient {
     pub can_check_limits: bool,
+    pub active: Option<bool>,
+    pub ending: Option<String>,
     pub label: String,
     pub bank: Option<String>,
 }
