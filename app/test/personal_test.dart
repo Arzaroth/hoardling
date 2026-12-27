@@ -162,6 +162,47 @@ void main() {
   }
 
   testWidgets(
+    'customer site gets no arguments and demo never starts the reader',
+    (tester) async {
+      const site = MethodChannel('hoardling/fortuneo');
+      final launches = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(site, (call) async {
+            launches.add(call);
+            if (launches.length > 1)
+              throw PlatformException(code: 'unavailable');
+            return null;
+          });
+      await open(tester);
+      await tester.tap(find.byTooltip('Choose your bank'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Open Fortuneo website');
+      expect(launches.single.method, 'openCustomerSite');
+      expect(launches.single.arguments, isNull);
+      await tap(tester, 'Open Fortuneo website');
+      expect(find.textContaining('Could not open'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Banking demo'));
+      await tap(tester, 'Banking demo');
+      await tap(tester, 'People');
+      await tester.tap(find.text('Remove').first);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Approve demo');
+      expect(find.textContaining('Confirmed'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock with biometrics'), findsOneWidget);
+      expect(find.text('Banking demo'), findsNothing);
+      expect(client.starts, 0);
+      expect(calls, isEmpty);
+      expect(storageCalls, isNot(contains('save')));
+    },
+  );
+
+  testWidgets(
     'choosing a bank scopes the saved reading and pauses the previous session',
     (tester) async {
       final other = _Client()..events.addAll(['done', result(777)]);
