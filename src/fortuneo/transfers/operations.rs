@@ -674,12 +674,16 @@ fn same_trigger(received: &Value, expected: &Value) -> bool {
         && execution_day(received).is_ok_and(|d| Ok(d) == execution_day(expected))
 }
 
-fn instant_status(session: &mut Session, key: &HeaderValue, id: &str) -> Result<Value> {
+fn order_state(session: &mut Session, key: &HeaderValue, id: &str) -> Result<Value> {
     let request = session
         .client
         .get(format!("{API}/{PAY}/{id}/state"))
         .header("apikey", key);
-    let status = session.json(request).map_err(|_| OUTCOME)?;
+    session.json(request).map_err(|_| OUTCOME)
+}
+
+fn instant_status(session: &mut Session, key: &HeaderValue, id: &str) -> Result<Value> {
+    let status = order_state(session, key, id)?;
     let mut payments = status["generatedPayments"]
         .as_array()
         .ok_or(OUTCOME)?
