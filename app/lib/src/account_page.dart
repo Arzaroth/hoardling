@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'account.dart';
 import 'dragon.dart';
 import 'format.dart';
+import 'engine.dart';
+import 'fortuneo_services.dart';
 import 'model.dart';
 import 'theme.dart';
 
@@ -166,6 +168,22 @@ class _Header extends StatelessWidget {
                         foregroundColor: Hoard.butter,
                       ),
                       child: const Text('Sign out'),
+                    ),
+                  if (account.bank case final FortuneoReader bank
+                      when bank.signedInAt != null &&
+                          bank.choice.id == 'fortuneo')
+                    TextButton.icon(
+                      onPressed: account.busy
+                          ? null
+                          : () => Navigator.push<void>(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => FortuneoServices(account, bank),
+                              ),
+                            ),
+                      style: TextButton.styleFrom(foregroundColor: Hoard.gold),
+                      icon: const Icon(Icons.swap_horiz),
+                      label: const Text('Transfers & cards'),
                     ),
                 ],
               ),

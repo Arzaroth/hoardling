@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'actions/workspace.dart';
-
 import 'dragon.dart';
 import 'engine.dart';
 import 'format.dart';
@@ -28,20 +26,6 @@ class BankPicker extends StatefulWidget {
 
 class _BankPickerState extends State<BankPicker> {
   BankReader? selected;
-
-  Future<void> openFortuneo() async {
-    const channel = MethodChannel('hoardling/fortuneo');
-    try {
-      await channel.invokeMethod<void>('openCustomerSite');
-    } on PlatformException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not open the Fortuneo customer site.'),
-        ),
-      );
-    }
-  }
 
   void back() => setState(() => selected = null);
 
@@ -109,17 +93,6 @@ class _BankPickerState extends State<BankPicker> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => setState(() => selected = bank),
                 ),
-              ),
-            if (widget.banks.any((b) => b.choice.id == 'fortuneo'))
-              ListTile(
-                textColor: Hoard.butter,
-                iconColor: Hoard.butter,
-                leading: const Icon(Icons.open_in_new),
-                title: const Text('Open Fortuneo website'),
-                subtitle: const Text(
-                  'Real transfers and card controls open in your browser. Sign in separately.',
-                ),
-                onTap: openFortuneo,
               ),
             const Divider(height: 32),
             ListTile(

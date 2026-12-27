@@ -41,6 +41,23 @@ class Account extends ChangeNotifier {
   bool busy = false;
   bool _disposed = false;
 
+  Future<T> service<T>(Future<T> Function() read) async {
+    if (busy || _disposed || needsSignIn) {
+      throw const Problem(
+        ProblemKind.unavailable,
+        'Refresh the account first.',
+      );
+    }
+    busy = true;
+    notifyListeners();
+    try {
+      return await read();
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   Future<void> connect() => _run(() async {
     if (personal) {
       restored = reading != null;
