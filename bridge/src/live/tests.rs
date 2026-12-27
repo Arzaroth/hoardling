@@ -85,6 +85,14 @@ fn only_the_current_foreground_attempt_accepts_an_answer() {
         }
     }
     hoardling_pause(id, false);
+    for input in [b"{}".as_slice(), br#"{"op":"open","page":"inbox"}"#] {
+        unsafe {
+            let reply = hoardling_action(id, input.as_ptr(), input.len());
+            let data: Value = serde_json::from_slice(CStr::from_ptr(reply).to_bytes()).unwrap();
+            crate::hoardling_free(reply);
+            assert!(data.get("error").is_some());
+        }
+    }
     unsafe {
         let ptr = hoardling_transfer_sources(id);
         let value: Value = serde_json::from_slice(CStr::from_ptr(ptr).to_bytes()).unwrap();

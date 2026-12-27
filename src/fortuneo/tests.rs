@@ -2152,3 +2152,5 @@ fn inbox_and_requests_read_summaries_only() {
     }
     assert!(conn.service_info(Messages).is_err());
 }
+
+mod workflows;

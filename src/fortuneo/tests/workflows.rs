@@ -1,0 +1,195 @@
+use super::*;
+use crate::engine::{Action::*, Connection, ServiceQuery};
+use serde_json::json;
+
+fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
+    let mut replies = replies()
+        .into_iter()
+        .take(FIRST_HISTORY + 1)
+        .chain(responses)
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (i, reply) = replies.next().unwrap();
+        if i > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            assert_eq!(req.url().host_str(), Some("api.fortuneo.fr"));
+            assert_eq!(req.headers()["apikey"], "fixture");
+            if req.url().path().contains("/mabanque-bff/") {
+                assert_eq!(req.headers()["selected-account-id"], "item-3");
+                assert_eq!(req.headers()["selected-account-type"], "courant");
+            }
+            if req.method() == reqwest::Method::PATCH {
+                assert!(req.url().path().ends_with("/bank/ref"));
+                let b: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(b["threshold"]["value"], "8.75");
+            }
+        }
+        Ok(reply)
+    });
+    let mut conn = bank.connect(&mut synthetic_answer).unwrap();
+    let time = conn.refresh().unwrap().received_at;
+    run(&mut conn);
+    assert_eq!(conn.cached().unwrap().received_at, time);
+    drop(conn);
+    assert!(replies.next().is_none());
+}
+fn open(page: &str) -> crate::engine::Action {
+    Open {
+        page: page.into(),
+        account: 0,
+    }
+}
+fn review(version: u64, input: &str) -> crate::engine::Action {
+    Review {
+        version,
+        index: 0,
+        input: input.into(),
+    }
+}
+
+#[test]
+fn correspondence_and_name_check() {
+    let inbox = r#"{"data":{"cockpit":{"messages":{"list":{"content":[{"id":7,"messageType":"INFO","subject":"Update","isRead":false}]}}}}}"#;
+    let mail = r#"{"data":{"cockpit":{"message":{"id":7,"messageType":"INFO","subject":"Update","body":"<p>New <b>message</b></p>","attachments":[{"name":"Letter"}]}}}}"#;
+    let choices = r#"{"needs":[{"id":1,"label":"A","themes":[{"id":2,"label":"B","queries":[{"requiredAttachment":true},{"id":3,"label":"C","requiredAttachment":false,"blockedMessageInput":false,"procedure":""}]}]}]}"#;
+    exercise(
+        vec![
+            body(inbox),
+            body(mail.replace(":7", ":8")),
+            body(mail),
+            body(choices),
+            status(202),
+            body(choices),
+            status(500),
+            body(PRODUCTS),
+            body(r#"{"title":"Name check","message":"<p>Response</p>","activeFeature":true}"#),
+            body("{}"),
+        ],
+        |c| {
+            let list = c.action(open("inbox")).unwrap();
+            assert_eq!(list["rows"][0]["unread"], true);
+            assert!(
+                c.action(Select {
+                    version: 1,
+                    index: 0
+                })
+                .is_err()
+            );
+            assert_eq!(
+                c.action(Select {
+                    version: 1,
+                    index: 0
+                })
+                .unwrap()["text"],
+                "New message\n\nAttachment · Letter"
+            );
+            assert_eq!(
+                c.action(open("contact")).unwrap()["rows"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1
+            );
+            assert!(c.action(review(2, "")).is_err());
+            let reply = c.action(review(2, "Hello")).unwrap();
+            assert_eq!(reply["summary"], "A / B / C\n\nHello");
+            assert!(c.action(Confirm { version: 3 }).is_ok());
+            assert!(c.action(Confirm { version: 3 }).is_err());
+            c.action(open("contact")).unwrap();
+            c.action(review(5, "Hello")).unwrap();
+            assert!(c.action(Confirm { version: 6 }).is_err());
+            assert!(c.action(Confirm { version: 6 }).is_err());
+            c.service_info(ServiceQuery::Directory).unwrap();
+            let verify = || Verify {
+                version: 1,
+                source: 0,
+                target: 1,
+            };
+            assert_eq!(c.action(verify()).unwrap()["text"], "Response");
+            assert!(c.action(verify()).is_err());
+        },
+    )
+}
+
+#[test]
+fn thresholds_refetch_and_reject_duplicate_or_stale_confirmation() {
+    let original = r#"[{"type":"Balance","id":"ref","status":"On","media":[{"type":"SMS"}],"threshold":{"value":"4.00","ccy":"EUR"}},{}]"#;
+    exercise(
+        vec![
+            body(original),
+            body("[]"),
+            body(original),
+            body(original),
+            body(r#"{"id":"ref","threshold":{"value":"8.75","ccy":"EUR"}}"#),
+            body(original),
+            body(original),
+            body("{}"),
+        ],
+        |c| {
+            for v in [1, 4, 7] {
+                let data = c.action(open("thresholds")).unwrap();
+                assert_eq!(data["rows"][0]["detail"], "On · SMS · 4.00 EUR");
+                assert!(c.action(review(v, "4")).is_err());
+                assert!(
+                    c.action(Select {
+                        version: v,
+                        index: 0
+                    })
+                    .is_err()
+                );
+                let summary = c.action(review(v, "8.75")).unwrap();
+                assert_eq!(summary["version"], v + 1);
+                let result = c.action(Confirm { version: v + 1 });
+                assert_eq!(result.is_ok(), v == 4);
+                assert!(c.action(Confirm { version: v + 1 }).is_err());
+            }
+        },
+    );
+}
+
+#[test]
+fn selected_account_forms_and_approved_region_change() {
+    let region = r#"<input name="libelleCarte" value="Synthetic"><input name="geoBlocking" checked value="true"><input name="geoAlerting" checked value="false">"#;
+    let contactless = r#"<input name="radioPaiementSansContact" checked value="radioBoutonOui">"#;
+    let mut replies = vec![
+        body(region),
+        body(region),
+        body("<div id=confirmFinale></div>"),
+        body(region.replace("false", "true")),
+        body(contactless),
+        body(contactless.replace("radioPaiementSansContact", "radioBlocageInternet")),
+        body(""),
+        body(region.replace("false", "other")),
+    ];
+    for id in [
+        "tablePonctuelle",
+        "tabGestionPrelevements",
+        "unused",
+        "table_resultat",
+        "tableRender",
+    ] {
+        replies.push(body(format!("<table class='tablePager' id='{id}'><thead><tr><th>Title</th></tr></thead><tbody><tr><td>First</td><td>Detail</td><td></td></tr></tbody></table>")));
+    }
+    replies.push(body("unrecognized"));
+    exercise(replies, |c| {
+        assert_eq!(c.action(open("region")).unwrap()["rows"][0]["block"], true);
+        assert!(c.action(review(1, "[true,false]")).is_err());
+        c.action(review(1, "[true,true]")).unwrap();
+        assert!(c.action(Confirm { version: 2 }).is_ok());
+        for page in ["contactless", "online"] {
+            assert_eq!(
+                c.action(open(page)).unwrap()["rows"][0]["detail"],
+                "Selected"
+            );
+        }
+        assert!(c.action(open("region")).is_err());
+        assert!(c.action(open("region")).is_err());
+        for page in ["orders", "mandates", "limits", "documents", "external"] {
+            let report = c.action(open(page)).unwrap();
+            assert_eq!(report["rows"][0]["title"], json!("Title · First"));
+        }
+        assert!(c.action(open("orders")).is_err());
+        assert!(c.action(open("unknown")).is_err());
+    })
+}
