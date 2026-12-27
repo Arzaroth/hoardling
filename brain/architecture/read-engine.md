@@ -67,7 +67,9 @@ Other supported groups carry balances or outstanding principal only.
 Transactions retain bank order
 and four optional dates. ISO values preserve the bank's representation.
 Numeric timestamps are Unix milliseconds. The label preference is display,
-simplified, then original. Pending activity may be included. The paged
+simplified, then original. The reading retains optional pending status,
+category and type. Older saved readings can omit all three. Absence of
+a pending marker does not establish settlement. The paged
 view is marked `CardsAndAtms`. Neither history view promises full coverage.
 The [probe](../features/session.md) still checks all supported labels
 and dates across two reads and rejects empty history.

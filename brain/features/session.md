@@ -122,6 +122,10 @@ single-use review. Neither form data nor card details are saved with the
 session. Pending contactless activation disables further changes. An instant
 payment can still be pending after the approval challenge validates.
 
+The latest protected reading can contain the category, type and pending
+flag supplied with an entry. The approval device list stays in memory and
+cannot initiate enrollment or change an approval.
+
 A statement download uses the latest result version and the same account
 selection as the search. A separate six-digit document challenge expires
 after two minutes, another service request, refresh or one attempt. A login

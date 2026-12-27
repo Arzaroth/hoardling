@@ -28,6 +28,11 @@ after 30 seconds and stay out of the balance cache. Export writes the history ZI
 a destination chosen through the Android document picker. The resulting copy
 is outside the app lock.
 
+Activity includes pending markers and category labels when provided.
+Search includes the transaction type. The detail sheet calls a pending
+date a transaction date and makes no claim that payment has settled.
+**Approval devices** shows registration details outside the saved reading.
+
 **Search bank history** loads the selected range on demand and filters rows
 locally. A date change clears the result. The statement dialog uses six OTP
 fields without automatic SMS consent and requires a separate verification

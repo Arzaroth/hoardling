@@ -154,6 +154,10 @@ and bank error checks. An interrupted comparison, a mismatch, malformed
 JSON or an authentication failure leaves no saved copy.
 No background process runs.
 
+The optional activity fields come from `coming`, `metadata.category.label`
+and `description.type`. Missing fields stay absent. The device report uses
+the enrollment list on demand and omits serial numbers and available actions.
+
 ## Optional Fortuneo services
 
 The [service reader](../../src/fortuneo/transfers.rs) follows the published

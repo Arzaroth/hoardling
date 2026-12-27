@@ -41,6 +41,7 @@ authority. The prototype can issue real requests when the owner confirms.
 | Cards | Read limits, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
 | Accounts | IBAN, forecasts, statement search and PDF export with optional document OTP, direct debits, mandates, bank ZIP export and in-memory EUR history search | Other document challenges, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages, unread filter, plain text, contact topics without required attachments and service requests | Attachment transfer and special procedures |
+| Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | List, review and edit distinct EUR thresholds | New subscriptions and deletion |
 
 The remaining acceptance criteria below apply before relying on these

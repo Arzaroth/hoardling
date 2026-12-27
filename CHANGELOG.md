@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show pending activity, search by bank category or transaction type and list enrolled approval devices.
+
 - Search older EUR current account activity by date and label. Filter debits and credits without saving an archive.
 - Verify a protected statement with its own six-digit code and select it again to download.
 

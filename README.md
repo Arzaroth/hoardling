@@ -48,6 +48,9 @@ beneficiary, amount and reference in both apps.
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
   account details and **Export history**. Downloaded statements and ZIP files
   are outside the app lock. Choose a private destination.
+- In **Activity**, search by label, category or type. Search for "pending"
+  to find upcoming entries marked by Fortuneo. Open **More** then
+  **Approval devices** to see registered devices and pending enrollment.
 - In **More**, choose **Search bank history**, select a date range and tap
   **Load activity**. Filter by label, date, debits or credits. This uses the
   selected EUR current account and adds nothing to the saved balance.
