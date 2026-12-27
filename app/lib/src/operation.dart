@@ -69,7 +69,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   String? purpose;
   Future<void> choosePurpose() => run(() async {
     final reply = await send({'op': 'purposes'});
-    if (!foreground) return;
+    if (!mounted || !foreground) return;
     final options = (reply['purposes']! as List).cast<String>();
     final answer = await showModalBottomSheet<String>(
       context: context,
