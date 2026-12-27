@@ -123,30 +123,47 @@ class _Header extends StatelessWidget {
                     color: Hoard.of(context).mist,
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: account.busy
-                      ? null
-                      : account.needsSignIn
-                      ? account.connect
-                      : account.refresh,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    foregroundColor: Hoard.butter,
-                    disabledForegroundColor: Hoard.of(context).mist,
-                    textStyle: text.labelLarge,
-                  ),
-                  child: Text(
-                    account.busy
-                        ? 'Refreshing'
-                        : account.needsSignIn
-                        ? account.personal
-                              ? 'Sign in to ${account.choice.name}'
-                              : 'Sign in again'
-                        : 'Refresh',
+              if (account.bank?.signedInAt case final signedIn?)
+                Text(
+                  "Signed in ${readAt(signedIn, DateTime.now())}${account.bank!.usedSms ? ' · SMS' : ''}",
+                  style: text.bodyMedium?.copyWith(
+                    color: Hoard.of(context).mist,
                   ),
                 ),
+              Wrap(
+                spacing: 18,
+                children: [
+                  TextButton(
+                    onPressed: account.busy
+                        ? null
+                        : account.needsSignIn
+                        ? account.connect
+                        : account.refresh,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      foregroundColor: Hoard.butter,
+                      disabledForegroundColor: Hoard.of(context).mist,
+                      textStyle: text.labelLarge,
+                    ),
+                    child: Text(
+                      account.busy
+                          ? 'Refreshing'
+                          : account.needsSignIn
+                          ? account.personal
+                                ? 'Sign in to ${account.choice.name}'
+                                : 'Sign in again'
+                          : 'Refresh',
+                    ),
+                  ),
+                  if (account.bank?.signedInAt != null)
+                    TextButton(
+                      onPressed: account.busy ? null : account.signOut,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Hoard.butter,
+                      ),
+                      child: const Text('Sign out'),
+                    ),
+                ],
               ),
             ],
           ),
@@ -170,7 +187,9 @@ class _Header extends StatelessWidget {
               : 'Reading your account');
     }
     final time = readAt(reading.receivedAt, DateTime.now());
-    if (account.personal && account.restored) {
+    if (account.personal &&
+        account.restored &&
+        account.bank?.lastReadAt != reading.receivedAt) {
       return "${problem == null ? '' : '${problem.message} '}Previous sign-in · $time";
     }
     if (account.restored) {

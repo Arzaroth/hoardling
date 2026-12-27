@@ -20,6 +20,10 @@ class _SecondBank extends FortuneoReader {
 class _Client implements LiveClient {
   final events = <Object>[];
   final closed = <int>[];
+  final pauses = <(int, bool)>[];
+
+  @override
+  void pause(int handle, bool paused) => pauses.add((handle, paused));
   final answers = <String>[];
   final requests = <bool>[];
   int starts = 0;
@@ -158,7 +162,7 @@ void main() {
   }
 
   testWidgets(
-    'choosing a bank scopes the saved reading and closes the previous session',
+    'choosing a bank scopes the saved reading and pauses the previous session',
     (tester) async {
       final other = _Client()..events.addAll(['done', result(777)]);
       await tester.pumpWidget(
@@ -176,7 +180,8 @@ void main() {
       expect(find.text('€7.77'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(other.closed, [1]);
+      expect(other.closed, isEmpty);
+      expect(other.pauses.last, (1, true));
       expect(find.textContaining('Saved '), findsOneWidget);
       await tap(tester, 'Fortuneo');
       expect(find.text('€7.77'), findsNothing);
@@ -435,7 +440,8 @@ void main() {
       expect(find.text('€3.42'), findsOneWidget);
       await leave(tester);
       expect(find.text('Unlock with biometrics'), findsOneWidget);
-      expect(client.closed, [1]);
+      expect(client.closed, isEmpty);
+      expect(client.pauses.last, (1, true));
       expect(storageCalls.where((name) => name == 'resumeInput'), hasLength(1));
     },
   );
@@ -631,7 +637,8 @@ void main() {
       await tap(tester, 'Fortuneo');
       await action(tester, 'Sign in to Fortuneo');
       await leave(tester);
-      expect(client.closed, [1, 2]);
+      expect(client.closed, [1]);
+      expect(client.pauses.last, (2, true));
       late.complete(result(100));
       await tap(tester, 'Unlock with biometrics');
       expect(utf8.decode(stored!), '{}');
@@ -655,6 +662,7 @@ void main() {
       final first = utf8.decode(stored!);
       await tap(tester, 'Unlock with biometrics');
       await tap(tester, 'Fortuneo');
+      await tap(tester, 'Sign out');
       await tap(tester, 'Sign in to Fortuneo');
       expect(find.textContaining('Previous sign-in'), findsOneWidget);
       expect(find.text('€4.52'), findsOneWidget);

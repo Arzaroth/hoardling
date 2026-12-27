@@ -90,6 +90,9 @@ String _exchange(String request) {
 @Native<Uint64 Function()>(symbol: 'hoardling_open')
 external int _open();
 
+@Native<Void Function(Uint64, Bool)>(symbol: 'hoardling_pause')
+external void _pause(int handle, bool paused);
+
 @Native<Void Function(Uint64)>(symbol: 'hoardling_close')
 external void _close(int handle);
 
@@ -103,6 +106,7 @@ class LiveClient {
   const LiveClient();
 
   int open() => _open();
+  void pause(int handle, bool paused) => _pause(handle, paused);
   void close(int handle) => _close(handle);
 
   bool answer(int handle, String value) {
@@ -141,6 +145,10 @@ typedef Ask =
 abstract interface class BankReader implements Reader {
   AccountChoice get choice;
   set ask(Ask? callback);
+  DateTime? get signedInAt;
+  DateTime? get lastReadAt;
+  bool get usedSms;
+  void pause();
   void close();
 }
 
@@ -155,6 +163,24 @@ class FortuneoReader implements BankReader {
   Ask? ask;
   int? _handle;
   bool _listening = false;
+  int _revision = 0;
+  bool _refreshing = false;
+  @override
+  DateTime? signedInAt;
+  @override
+  DateTime? lastReadAt;
+  @override
+  bool usedSms = false;
+
+  @override
+  void pause() {
+    if (signedInAt == null) {
+      close();
+      return;
+    }
+    _revision++;
+    client.pause(_handle!, true);
+  }
 
   void _stopSms() {
     if (!_listening) return;
@@ -164,6 +190,11 @@ class FortuneoReader implements BankReader {
 
   @override
   void close() {
+    _revision++;
+    signedInAt = null;
+    lastReadAt = null;
+    usedSms = false;
+    _refreshing = false;
     _stopSms();
     if (_handle case final handle?) client.close(handle);
     _handle = null;
@@ -188,6 +219,7 @@ class FortuneoReader implements BankReader {
       while (true) {
         final event = await _receive(handle, false);
         if (event == 'done') {
+          signedInAt = DateTime.now();
           _stopSms();
           return;
         }
@@ -200,7 +232,10 @@ class FortuneoReader implements BankReader {
           await SmsConsent.start();
           if (_handle != handle) throw _cancelled;
         }
-        if (prompt == Prompt.code) _stopSms();
+        if (prompt == Prompt.code) {
+          usedSms = true;
+          _stopSms();
+        }
         _send(handle, answer.value);
         if (prompt == Prompt.customer) {
           final next = await _receive(handle, false);
@@ -228,15 +263,39 @@ class FortuneoReader implements BankReader {
 
   @override
   Future<Reading> refresh(String id) async {
-    final handle = _handle!;
+    final handle = _handle;
+    if (handle == null || signedInAt == null) {
+      throw const Problem(
+        ProblemKind.signInRequired,
+        'Sign in again to refresh.',
+      );
+    }
+    if (_refreshing) {
+      throw const Problem(
+        ProblemKind.unavailable,
+        'Previous refresh is still finishing.',
+      );
+    }
+    final revision = _revision;
+    _refreshing = true;
     try {
+      client.pause(handle, false);
       final event = await _receive(handle, true) as Map<String, Object?>;
-      return Reading.fromJson(event['reading']! as Map<String, Object?>);
+      if (revision != _revision) {
+        throw const Problem(ProblemKind.unavailable, 'Refresh cancelled.');
+      }
+      final reading = Reading.fromJson(
+        event['reading']! as Map<String, Object?>,
+      );
+      lastReadAt = reading.receivedAt;
+      return reading;
     } catch (error) {
       if (_handle == handle && !(error is Problem && !error.needsConnection)) {
         close();
       }
       rethrow;
+    } finally {
+      if (_handle == handle) _refreshing = false;
     }
   }
 

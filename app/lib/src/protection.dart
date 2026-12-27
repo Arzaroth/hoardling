@@ -14,11 +14,13 @@ class Protection extends StatefulWidget {
     required this.storage,
     required this.builder,
     this.onLock,
+    this.onClose,
     super.key,
   });
 
   final MethodChannel? storage;
   final VoidCallback? onLock;
+  final VoidCallback? onClose;
   final Widget Function(BuildContext, Access) builder;
 
   @override
@@ -50,12 +52,17 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   @override
   void dispose() {
     _inputDeadline?.cancel();
+    widget.onClose?.call();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached) {
+      widget.onClose?.call();
+      return;
+    }
     if (state == AppLifecycleState.resumed && checkingReturn) {
       _resumeInput();
       return;
@@ -198,6 +205,7 @@ class Access extends State<Protection> with WidgetsBindingObserver {
   });
 
   Future<void> erase() => _run(() async {
+    widget.onClose?.call();
     await widget.storage!.invokeMethod<void>('erase');
     return () {
       enabled = false;

@@ -34,9 +34,14 @@ class HoardlingApp extends StatelessWidget {
         ? null
         : () {
             for (final bank in banks) {
-              bank.close();
+              bank.pause();
             }
           },
+    onClose: () {
+      for (final bank in banks) {
+        bank.close();
+      }
+    },
     builder: (context, access) => MaterialApp(
       key: ValueKey(access.showLockScreen),
       title: 'Hoardling',

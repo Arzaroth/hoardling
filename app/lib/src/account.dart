@@ -11,10 +11,19 @@ class Account extends ChangeNotifier {
   bool restored;
 
   final Reader _engine;
-  bool get personal => _engine is BankReader;
-  bool _connected = false;
+  BankReader? get bank => _engine is BankReader ? _engine : null;
+  bool get personal => bank != null;
   bool get needsSignIn =>
-      (personal && !_connected) || (problem?.needsConnection ?? false);
+      (personal && bank!.signedInAt == null) ||
+      (problem?.needsConnection ?? false);
+
+  void signOut() {
+    bank!.close();
+    problem = null;
+    restored = reading != null;
+    notifyListeners();
+  }
+
   final AccountChoice choice;
 
   Reading? reading;
@@ -30,7 +39,6 @@ class Account extends ChangeNotifier {
     }
     await _engine.connect(choice.id);
     if (!_disposed) {
-      _connected = true;
       await _read();
     }
   });
@@ -53,10 +61,8 @@ class Account extends ChangeNotifier {
     try {
       await work();
     } on Problem catch (error) {
-      if (error.needsConnection) _connected = false;
       problem = error;
     } catch (_) {
-      _connected = false;
       problem = const Problem(ProblemKind.stopped, _unexpected);
     }
     busy = false;
@@ -66,7 +72,11 @@ class Account extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _engine.disconnect(choice.id).ignore();
+    if (bank case final reader?) {
+      reader.pause();
+    } else {
+      _engine.disconnect(choice.id).ignore();
+    }
     super.dispose();
   }
 }
