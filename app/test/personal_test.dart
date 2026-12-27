@@ -1114,8 +1114,9 @@ void main() {
             expect(call.method, 'pick');
             limits.add(call.arguments as int);
             if (limits.length == 1) return null;
-            if (limits.length == 2)
+            if (limits.length == 2) {
               throw PlatformException(code: 'unavailable');
+            }
             return {'name': 'Test.pdf', 'bytes': data};
           });
       client.events.addAll([
