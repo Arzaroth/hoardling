@@ -17,10 +17,7 @@ use reqwest::{
 use serde_json::Value;
 #[cfg(target_os = "linux")]
 use std::sync::Arc;
-use std::{
-    io::Read,
-    time::{Duration, Instant, SystemTime},
-};
+use std::{io::Read, time::Duration};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,15 +72,13 @@ impl<T: FnMut(RequestBuilder) -> Result<Response>> Provider for Fortuneo<T> {
                 Ok(input)
             },
         )?;
-        session.started = Some((Instant::now(), SystemTime::now()));
         Ok(Connection::new(id, move |previous| {
             session
                 .account(&key, previous)
                 .map_err(|error| match error {
-                    EXPIRED | DENIED | CHALLENGE | SCA | SCA_SMS | REDIRECT => {
-                        ReadError::SignInRequired
-                    }
+                    DENIED | CHALLENGE | SCA | SCA_SMS | REDIRECT => ReadError::SignInRequired,
                     crate::DIFFERENT => ReadError::AccountChanged,
+                    NETWORK | CANCELLED | RATE_LIMIT | UNAVAILABLE => ReadError::Unavailable(error),
                     _ if session.retain_session => ReadError::Unavailable(error),
                     _ => ReadError::Stopped(error),
                 })
@@ -109,16 +104,14 @@ pub fn provider() -> impl Provider {
 pub fn cancellable(cancelled: impl Fn() -> bool) -> impl Provider {
     Fortuneo(move |request| {
         if cancelled() {
-            return Err("Sign-in or refresh cancelled.");
+            return Err(CANCELLED);
         }
         send(request)
     })
 }
 
 fn send(request: RequestBuilder) -> Result<Response> {
-    request
-        .send()
-        .map_err(|_| "HTTPS request failed. Check connectivity and TLS. No automatic retry.")
+    request.send().map_err(|_| NETWORK)
 }
 
 type Result<T> = std::result::Result<T, Failure>;
@@ -135,8 +128,10 @@ const SCA_SMS: &str =
 const DENIED: &str = "Fortuneo denied the request. No verification step recognized. Check Fortuneo directly before retrying.";
 const UNEXPECTED: &str = "Unexpected bank response. No further requests will be made.";
 const CONFIG: &str = "The public site configuration is missing or has changed.";
-const SESSION_LIMIT: Duration = Duration::from_secs(300);
-const EXPIRED: &str = "The local read session expired.";
+const NETWORK: &str = "HTTPS request failed. Check connectivity and TLS. No automatic retry.";
+const CANCELLED: &str = "Sign-in or refresh cancelled.";
+const RATE_LIMIT: &str = "Fortuneo rate limit reached. Do not retry now.";
+const UNAVAILABLE: &str = "Fortuneo service unavailable.";
 const REDIRECT: &str = "Unexpected redirect. Session expired or additional sign-in required.";
 const MAX_DENIAL: u64 = 64 * 1024;
 const MAX_BODY: u64 = 4 * 1024 * 1024;
@@ -144,7 +139,6 @@ const MAX_BODY: u64 = 4 * 1024 * 1024;
 struct Session<'a> {
     client: Client,
     retain_session: bool,
-    started: Option<(Instant, SystemTime)>,
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
@@ -243,12 +237,6 @@ impl Session<'_> {
 
     fn dispatch(&mut self, request: RequestBuilder) -> Result<Response> {
         self.retain_session = false;
-        if let Some((monotonic, wall)) = self.started
-            && (monotonic.elapsed() >= SESSION_LIMIT
-                || !wall.elapsed().is_ok_and(|age| age < SESSION_LIMIT))
-        {
-            return Err(EXPIRED);
-        }
         let response = (self.exchange)(request.header(REFERER, format!("{SITE}/")))?;
         self.retain_session = response.status() == 404 && !sca_header(&response);
         if !response.status().is_success() {
@@ -262,8 +250,8 @@ impl Session<'_> {
             401 | 403 => Err(denial(response)),
             _ if sca_header(&response) => Err(CHALLENGE),
             200..=299 | 302 | 303 => Ok(response),
-            429 => Err("Fortuneo rate limit reached. Do not retry now."),
-            500..=599 => Err("Fortuneo service unavailable."),
+            429 => Err(RATE_LIMIT),
+            500..=599 => Err(UNAVAILABLE),
             _ => Err(UNEXPECTED),
         }
     }
@@ -330,7 +318,6 @@ fn open_session<'a>(
     let mut session = Session {
         client: client.build().map_err(|_| "Cannot initialize HTTPS.")?,
         retain_session: false,
-        started: None,
         exchange,
     };
     eprintln!("Checking Fortuneo site configuration.");

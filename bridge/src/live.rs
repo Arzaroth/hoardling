@@ -17,7 +17,7 @@ use std::{
 use zeroize::Zeroizing;
 
 const CLOSED: Failure = "Sign-in or refresh ended. Start again to connect.";
-const IDLE: Duration = Duration::from_secs(300);
+const INPUT_TIMEOUT: Duration = Duration::from_secs(300);
 static SERIAL: AtomicU64 = AtomicU64::new(1);
 static ACTIVE: Mutex<Option<Session>> = Mutex::new(None);
 
@@ -26,6 +26,7 @@ struct Session {
     commands: Sender<Command>,
     events: Option<Receiver<Reply>>,
     phase: Phase,
+    paused: bool,
 }
 
 #[derive(PartialEq)]
@@ -61,7 +62,7 @@ fn run(mut bank: Box<dyn Provider>, events: Sender<Reply>, commands: Receiver<Co
         .ok_or(CLOSED)?
         .1;
         events.send(Reply::Prompt(name)).map_err(|_| CLOSED)?;
-        match commands.recv_timeout(IDLE) {
+        match commands.recv_timeout(INPUT_TIMEOUT) {
             Ok(Command::Answer(answer)) => Ok(answer),
             _ => Err(CLOSED),
         }
@@ -75,7 +76,7 @@ fn run(mut bank: Box<dyn Provider>, events: Sender<Reply>, commands: Receiver<Co
     };
     let mut event = Reply::Done;
     while events.send(event).is_ok() {
-        let Ok(Command::Refresh) = commands.recv_timeout(IDLE) else {
+        let Ok(Command::Refresh) = commands.recv() else {
             break;
         };
         event = connection.refresh().into();
@@ -91,6 +92,7 @@ fn start(make: impl FnOnce(u64) -> Box<dyn Provider> + Send + 'static) -> u64 {
         commands,
         events: Some(events),
         phase: Phase::Waiting,
+        paused: false,
     });
     thread::spawn(move || run(make(id), out, inbox));
     id
@@ -100,9 +102,17 @@ fn start(make: impl FnOnce(u64) -> Box<dyn Provider> + Send + 'static) -> u64 {
 pub extern "C" fn hoardling_open() -> u64 {
     start(|id| {
         Box::new(fortuneo::cancellable(move || {
-            current(&mut active(), id).is_none() || !cfg!(target_os = "android")
+            current(&mut active(), id).is_none_or(|session| session.paused)
+                || !cfg!(target_os = "android")
         }))
     })
+}
+
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub extern "C" fn hoardling_pause(id: u64, paused: bool) {
+    if let Some(session) = current(&mut active(), id) {
+        session.paused = paused;
+    }
 }
 
 #[cfg_attr(not(test), unsafe(no_mangle))]
@@ -124,6 +134,9 @@ fn next(id: u64, refresh: bool) -> Result<Reply, Failure> {
         };
         if session.phase != required {
             return Err(CLOSED);
+        }
+        if refresh && session.paused {
+            return Ok(hoardling::engine::ReadError::Unavailable("Refresh paused.").into());
         }
         let events = session.events.take().ok_or(CLOSED)?;
         if refresh {

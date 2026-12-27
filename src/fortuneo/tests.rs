@@ -1676,7 +1676,7 @@ fn cancelled_sign_in_and_terminal_read_errors_never_retry() {
     ));
     assert_eq!(steps.len(), 0);
 
-    let mut steps = replies().into_iter().take(FORMAT).chain([status(503)]);
+    let mut steps = replies().into_iter().take(FORMAT).chain([status(400)]);
     let mut bank = Fortuneo(|_: RequestBuilder| Ok(steps.next().unwrap()));
     let mut connection = bank.connect(&mut synthetic_answer).unwrap();
     assert!(matches!(connection.refresh(), Err(ReadError::Stopped(_))));
@@ -1685,24 +1685,4 @@ fn cancelled_sign_in_and_terminal_read_errors_never_retry() {
         connection.refresh(),
         Err(ReadError::SignInRequired)
     ));
-}
-
-#[test]
-fn expired_or_rewound_read_session_stops_before_the_network() {
-    let mut exchange = |_| panic!("expired session reached transport");
-    let client = client().build().unwrap();
-    for start in [
-        (Instant::now() - SESSION_LIMIT, SystemTime::now()),
-        (Instant::now(), SystemTime::now() - SESSION_LIMIT),
-        (Instant::now(), SystemTime::now() + SESSION_LIMIT),
-    ] {
-        let mut session = Session {
-            client: client.clone(),
-            retain_session: true,
-            started: Some(start),
-            exchange: &mut exchange,
-        };
-        assert!(matches!(session.history_format(), Err(EXPIRED)));
-        assert!(!session.retain_session);
-    }
 }
