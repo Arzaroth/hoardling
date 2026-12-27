@@ -343,6 +343,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   BankTask.limits,
                   BankTask.contactless,
                   BankTask.online,
+                  BankTask.thresholds,
                 ],
                 FortuneoSection.virtual => [BankTask.manage],
                 FortuneoSection.transfers => [BankTask.orders],
@@ -370,12 +371,17 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                         !widget.account.needsSignIn &&
                         (task == BankTask.payees ||
                             task == BankTask.manage ||
+                            task == BankTask.thresholds ||
                             task == BankTask.requests)) {
                       load();
                     }
                   },
                   icon: Icon(task.icon),
-                  label: Text(task.title),
+                  label: Text(
+                    cards && task == BankTask.thresholds
+                        ? 'Card alerts'
+                        : task.title,
+                  ),
                 ),
             if (widget.account.needsSignIn)
               const Text('Return to the account and sign in to Fortuneo.')

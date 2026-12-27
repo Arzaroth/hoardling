@@ -471,7 +471,15 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       return;
     }
     String? input;
-    if (row['edit'] == 'virtual') {
+    if (row['edit'] == 'cardAlert') {
+      input = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (_) => _CardAlert(row),
+      );
+      if (!mounted || input == null) return;
+    } else if (row['edit'] == 'virtual') {
       input = await showModalBottomSheet<String>(
         context: context,
         useSafeArea: true,
@@ -1150,6 +1158,93 @@ class _EditorState extends State<_Editor> {
                     ),
               child: const Text('Review'),
             ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CardAlert extends StatelessWidget {
+  const _CardAlert(this.row);
+  final Json row;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final levels = (row['levels']! as List).cast<int>();
+    final channels = (row['channels']! as List).cast<String>();
+    final level = row['level'] as int?;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ALL CARDS',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                letterSpacing: 1.8,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(row['title']! as String, style: theme.textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            const Text('Choose one change to review before saving.'),
+            if (levels.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text('Notify me above', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final value in levels)
+                    ChoiceChip(
+                      label: Text('€$value'),
+                      selected: level == value,
+                      onSelected: (selected) {
+                        if (selected) Navigator.pop(context, value.toString());
+                      },
+                    ),
+                ],
+              ),
+              if (level == null)
+                const Text(
+                  'Set a threshold first or enable a channel starting at €0.',
+                ),
+            ],
+            const SizedBox(height: 20),
+            Text('Delivery', style: theme.textTheme.titleMedium),
+            for (final (code, name, icon) in const [
+              ('PUSH', 'Push notifications', Icons.notifications_outlined),
+              ('MAIL', 'Email', Icons.mail_outline_rounded),
+              ('SMS', 'SMS', Icons.sms_outlined),
+            ])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(icon),
+                title: Text(name),
+                trailing: Text(
+                  channels.contains(code) ? 'Turn off' : 'Turn on',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                onTap: () => Navigator.pop(context, code),
+              ),
+            if (row['smsPricing'] == true)
+              Text(
+                'Fortuneo charges for SMS below a €200 threshold.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
