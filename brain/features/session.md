@@ -122,6 +122,11 @@ single-use review. Neither form data nor card details are saved with the
 session. Pending contactless activation disables further changes. An instant
 payment can still be pending after the approval challenge validates.
 
+A statement download uses the latest result version and the same account
+selection as the search. Extra verification ends the download. Hoardling
+does not reuse the login code for documents. A user-selected PDF remains
+accessible outside the app after the bank session ends.
+
 ## Reusing a local session
 
 `--session` uses one slot in the Linux session keyring. Use it on both
