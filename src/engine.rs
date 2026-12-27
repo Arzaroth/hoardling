@@ -82,6 +82,28 @@ impl Reading {
 #[derive(serde::Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    PrepareTransfer {
+        version: u64,
+        source: usize,
+        target: usize,
+        minor: i64,
+        reference: String,
+    },
+    CardSources,
+    PrepareCard {
+        version: u64,
+        index: usize,
+        minor: i64,
+        months: u8,
+    },
+    Submit {
+        review: u64,
+    },
+    Discard,
+    Approval,
+    Reveal,
+    Reconciled,
+
     Mailbox {
         page: u32,
         unread: bool,

@@ -1,3 +1,4 @@
+mod operations;
 use super::*;
 use crate::engine::{
     Account, Reader, Reading, Recipient, ServiceInfo, ServiceQuery, TransferLimit, TransferSource,
@@ -24,6 +25,7 @@ pub(super) struct WebReader<'a> {
     version: u64,
     directory: Vec<Pairing>,
     actions: actions::Workspace,
+    operations: operations::Operations,
 }
 
 impl<'a> WebReader<'a> {
@@ -34,6 +36,7 @@ impl<'a> WebReader<'a> {
             version: 0,
             directory: Vec::new(),
             actions: actions::Workspace::default(),
+            operations: operations::Operations::default(),
         }
     }
 
@@ -50,6 +53,7 @@ impl<'a> WebReader<'a> {
 
 impl Reader for WebReader<'_> {
     fn read(&mut self, previous: Option<&Reading>) -> std::result::Result<Vec<Account>, ReadError> {
+        self.operations.discard();
         self.session
             .portfolio(&self.key, previous)
             .map_err(|error| self.error(error))
@@ -60,6 +64,21 @@ impl Reader for WebReader<'_> {
         action: crate::engine::Action,
         reading: Option<&Reading>,
     ) -> std::result::Result<Value, ReadError> {
+        use crate::engine::Action::*;
+        if matches!(
+            action,
+            PrepareTransfer { .. }
+                | CardSources
+                | PrepareCard { .. }
+                | Submit { .. }
+                | Discard
+                | Approval
+                | Reveal
+                | Reconciled
+        ) {
+            return self.operation(action);
+        }
+        self.operations.discard();
         if let crate::engine::Action::Verify {
             version,
             source,
@@ -90,6 +109,7 @@ impl Reader for WebReader<'_> {
         query: ServiceQuery,
         reading: Option<&Reading>,
     ) -> std::result::Result<ServiceInfo, ReadError> {
+        self.operations.discard();
         let request = self
             .session
             .client

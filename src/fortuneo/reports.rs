@@ -2,7 +2,8 @@ use super::{transfers::label, *};
 use crate::engine::{Product, Reading, ReportRow, ServiceQuery};
 
 const BAD: Failure = "Fortuneo returned an unsupported service response.";
-const VIRTUAL: &str = "https://mabanque.fortuneo.fr/carte-virtuelle/api/virtual-card-api/v1/cards";
+pub(super) const VIRTUAL: &str =
+    "https://mabanque.fortuneo.fr/carte-virtuelle/api/virtual-card-api/v1/cards";
 
 pub(super) fn ending(value: &Value) -> Option<String> {
     let s = value.as_str()?.trim_end();
