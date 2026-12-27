@@ -24,6 +24,10 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 })
             );
             assert_eq!(req.headers().contains_key("apikey"), !is_card);
+            if path == "/payment-request/v1/payment-requests/test-order/state" {
+                assert_eq!(req.method(), reqwest::Method::GET);
+                assert!(req.body().is_none());
+            }
             if path.ends_with("/status") {
                 assert!(path.ends_with("/pending-operations/test-op/status"));
             }
@@ -285,6 +289,8 @@ fn scheduled_and_recurring_orders_require_exact_bank_confirmation() {
                 body(&*source),
                 created(order.to_string()),
                 body(CHALLENGE),
+                body(VALID),
+                body(order.to_string().replace("CREATED", "PENDING_EXECUTION")),
             ],
             |c| {
                 c.service_info(ServiceQuery::Directory).unwrap();
@@ -298,6 +304,11 @@ fn scheduled_and_recurring_orders_require_exact_bank_confirmation() {
                 assert!(summary.contains(&date));
                 assert_eq!(summary.contains("No end date"), period.is_some());
                 assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
+                assert_eq!(c.action(Approval).unwrap()["summary"], summary);
+                assert_eq!(
+                    c.action(OrderStatus).unwrap()["status"],
+                    "PENDING_EXECUTION"
+                );
             },
         );
     }
@@ -708,4 +719,49 @@ fn directory_activation_and_changed_review_terms() {
             },
         );
     }
+}
+
+#[test]
+fn order_status_requires_validation_and_a_matching_bank_order() {
+    let confirmed = CREATED.replace("CREATED", "EXECUTED");
+    let wrong = [
+        confirmed.replace("test-order", "other"),
+        confirmed.replace("EXECUTED", "NEW_STATUS"),
+        confirmed.replace("8.35", "7.35"),
+        confirmed.replace("\"to\"", "\"other\""),
+        confirmed.replace("\"Test\"", "\"other\""),
+        confirmed.replace("\"fastExecution\":false", "\"fastExecution\":true"),
+        r#"{"id":"test-order","status":"EXECUTED","trigger":{"type":"CALENDAR"}}"#.into(),
+        r#"{"status":"EXECUTED"}"#.into(),
+    ];
+    let mut replies = vec![
+        body(SOURCE),
+        body(SOURCE),
+        body(CHECK),
+        body(SOURCE),
+        created(CREATED),
+        body(CHALLENGE),
+        body(r#"{"status":"PENDING"}"#),
+        body(VALID),
+    ];
+    replies.extend(wrong.iter().map(|s| body(s.as_str())));
+    replies.push(body(confirmed));
+    exercise(replies, |c| {
+        assert!(c.action(OrderStatus).is_err());
+        c.service_info(ServiceQuery::Directory).unwrap();
+        let review = c.action(transfer(835)).unwrap();
+        let pending = c.action(Submit { review: 1 }).unwrap();
+        assert_eq!(pending["summary"], review["summary"]);
+        assert!(c.action(OrderStatus).is_err());
+        assert_eq!(c.action(Approval).unwrap()["summary"], review["summary"]);
+        assert!(c.action(OrderStatus).is_err());
+        assert_eq!(c.action(Approval).unwrap()["state"], "transfer_approved");
+        for _ in wrong {
+            assert!(c.action(OrderStatus).is_err());
+        }
+        assert_eq!(c.action(OrderStatus).unwrap(), json!({"status":"EXECUTED"}));
+        assert!(c.action(transfer(835)).is_err());
+        c.action(Reconciled).unwrap();
+        assert!(c.action(OrderStatus).is_err());
+    })
 }

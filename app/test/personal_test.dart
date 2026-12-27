@@ -813,7 +813,9 @@ void main() {
         workflow({}),
         workflow({'review': 2, 'summary': 'Second review'}),
         workflow({'state': 'pending'}),
-        workflow({'state': 'transfer_approved'}),
+        workflow({'state': 'transfer_approved', 'summary': 'Second review'}),
+        workflow({'status': 'PENDING_EXECUTION'}),
+        workflow({'status': 'EXECUTED'}),
         workflow({}),
       ]);
       await tap(tester, 'Transfers');
@@ -842,6 +844,17 @@ void main() {
       expect(pending, isTrue);
       await tap(tester, 'Check status');
       expect(find.text('Approval received'), findsOneWidget);
+      await tap(tester, 'Reviewed transfer');
+      expect(find.text('Second review'), findsOneWidget);
+      await tap(tester, 'Check order status');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'order_status',
+      });
+      expect(find.textContaining('PENDING_EXECUTION'), findsOneWidget);
+      await tap(tester, 'Check order status');
+      expect(find.textContaining('EXECUTED'), findsOneWidget);
+      expect(find.textContaining('PENDING_EXECUTION'), findsNothing);
+      expect(pending, isTrue);
       await tap(tester, 'I checked in Fortuneo');
       await tap(tester, 'Cancel');
       expect(pending, isTrue);
