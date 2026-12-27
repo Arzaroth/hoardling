@@ -632,6 +632,53 @@ void main() {
     },
   );
 
+  test(
+    'balance-only products keep their labels across encrypted snapshot encoding',
+    () {
+      for (final (product, label) in [
+        ('life_insurance', 'Life insurance'),
+        ('external', 'External account'),
+        ('retirement', 'Retirement savings'),
+        ('share_savings', 'Share savings plan'),
+        ('securities', 'Securities'),
+        ('cash', 'Cash account'),
+        ('external_investment', 'External investment'),
+        ('unknown', 'Account'),
+      ]) {
+        final data = {
+          ...reading(rows: []).toJson(),
+          'product': product,
+          'history': 'balance_only',
+        };
+        final restored = Reading.fromJson(Reading.fromJson(data).toJson());
+        expect(restored.productName, label);
+        expect(restored.balanceOnly, isTrue);
+      }
+      expect(
+        Reading.fromJson(
+          reading(rows: []).toJson()..remove('product'),
+        ).productName,
+        'Current account',
+      );
+    },
+  );
+
+  testWidgets(
+    'detaching releases the native session even while the screen is locked',
+    (tester) async {
+      await open(tester);
+      client.events.addAll(['done', result(404)]);
+      await tap(tester, 'Sign in to Fortuneo');
+      await tap(tester, 'Lock');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.detached);
+      await tester.pump();
+      expect(client.closed, [1]);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock with biometrics'), findsOneWidget);
+    },
+  );
+
   testWidgets('enrollment is required before sign-in', (tester) async {
     enrolled = false;
     await tester.pumpWidget(

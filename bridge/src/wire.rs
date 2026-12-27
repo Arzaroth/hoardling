@@ -167,6 +167,58 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn portfolio_omits_all_references_and_marks_balance_only_products() {
+        let account = |product| Account {
+            reference: "hidden-id".into(),
+            product,
+            currency: Currency {
+                code: "EUR",
+                minor_digits: 2,
+            },
+            balance_minor: 1729,
+            scope: HistoryScope::BalanceOnly,
+            transactions: vec![],
+        };
+        let reading = Reading {
+            account: account(Product::Current),
+            received_at: UNIX_EPOCH + Duration::from_secs(3),
+            others: [
+                Product::External,
+                Product::LifeInsurance,
+                Product::Retirement,
+                Product::ShareSavings,
+                Product::Securities,
+                Product::Cash,
+                Product::Mortgage,
+                Product::ExternalInvestment,
+            ]
+            .into_iter()
+            .map(account)
+            .collect(),
+        };
+        let reply = serde_json::to_value(Reply::from(Ok(&reading))).unwrap();
+        assert!(!reply.to_string().contains("hidden-id"));
+        let others = reply["reading"]["others"].as_array().unwrap();
+        assert_eq!(others.len(), 8);
+        for (row, name) in others.iter().zip([
+            "external",
+            "life_insurance",
+            "retirement",
+            "share_savings",
+            "securities",
+            "cash",
+            "mortgage",
+            "external_investment",
+        ]) {
+            assert_eq!(row["product"], name);
+            assert_eq!(row["balance_minor"], 1729);
+            assert_eq!(row["history"], "balance_only");
+            assert_eq!(row["received_at_ms"], 3000);
+            assert!(row.get("others").is_none());
+        }
+    }
+
+    #[test]
     fn a_reading_keeps_units_order_and_every_date_form() {
         let row = |label: &str, booking_date| Transaction {
             amount_minor: i64::MIN,
