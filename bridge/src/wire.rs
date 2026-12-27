@@ -36,6 +36,12 @@ pub struct Snapshot {
 struct Row {
     amount_minor: i64,
     label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pending: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
     transaction: Option<Date>,
     booking: Option<Date>,
     accounting: Option<Date>,
@@ -136,6 +142,9 @@ impl From<&Transaction> for Row {
         Self {
             amount_minor: row.amount_minor,
             label: row.label.clone(),
+            pending: row.pending,
+            category: row.category.clone(),
+            kind: row.kind.clone(),
             transaction: date(&row.transaction_date),
             booking: date(&row.booking_date),
             accounting: date(&row.accounting_date),
@@ -208,6 +217,9 @@ mod tests {
         let row = |label: &str, booking_date| Transaction {
             amount_minor: i64::MIN,
             label: label.into(),
+            pending: Some(true),
+            category: Some("Transport".into()),
+            kind: Some("Carte".into()),
             transaction_date: None,
             booking_date,
             accounting_date: None,

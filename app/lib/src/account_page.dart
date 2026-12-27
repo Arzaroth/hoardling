@@ -364,7 +364,17 @@ class _HistoryState extends State<_History> {
     final rows = search == null
         ? periodRows
         : periodRows
-              .where((row) => row.label.toLowerCase().contains(search!))
+              .where(
+                (row) =>
+                    [
+                      row.label,
+                      row.category,
+                      row.kind,
+                      if (row.pending == true) 'Pending',
+                    ].whereType<String>().any(
+                      (v) => v.toLowerCase().contains(search!),
+                    ),
+              )
               .toList();
     final now = DateTime.now();
     return SliverMainAxisGroup(
@@ -506,7 +516,26 @@ class _Row extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
               ],
-              Expanded(child: Text(row.label, style: text.bodyLarge)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(row.label, style: text.bodyLarge),
+                    if (row.pending == true || row.category != null)
+                      Text(
+                        [
+                          if (row.pending == true) 'Pending',
+                          ?row.category,
+                        ].join(' · '),
+                        style: text.bodySmall?.copyWith(
+                          color: row.pending == true
+                              ? Theme.of(context).colorScheme.primary
+                              : Hoard.of(context).quiet,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               const SizedBox(width: 16),
               Expanded(
                 child: FittedBox(
@@ -576,8 +605,18 @@ class _Details extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
+            if (row.pending == true)
+              Text(
+                'Pending',
+                style: text.titleMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            if (row.category case final category?)
+              Text(category, style: text.titleMedium),
+            if (row.kind case final kind?) Text(kind, style: text.bodyMedium),
             for (final (name, day) in [
-              ('Paid', row.paid),
+              (row.pending == true ? 'Transaction date' : 'Paid', row.paid),
               ('Booked by the bank', row.booked),
               ('Accounting date', row.accounted),
               ('Value date', row.valued),

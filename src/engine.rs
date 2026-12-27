@@ -37,6 +37,9 @@ pub enum TransactionDate {
 pub struct Transaction {
     pub amount_minor: i64,
     pub label: String,
+    pub pending: Option<bool>,
+    pub category: Option<String>,
+    pub kind: Option<String>,
     pub transaction_date: Option<TransactionDate>,
     pub booking_date: Option<TransactionDate>,
     pub accounting_date: Option<TransactionDate>,

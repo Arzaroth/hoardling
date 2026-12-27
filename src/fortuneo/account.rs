@@ -50,6 +50,9 @@ pub(super) struct Payment {
     accounting: Option<TransactionDate>,
     value: Option<TransactionDate>,
     labels: [Option<String>; 3],
+    pending: Option<bool>,
+    category: Option<String>,
+    kind: Option<String>,
     amount: i64,
 }
 
@@ -129,6 +132,9 @@ fn payment_rows(list: &[Value]) -> Result<Vec<Payment>> {
             accounting,
             value,
             labels,
+            pending: line["coming"].as_bool(),
+            category: super::transfers::label(&line["metadata"]["category"]["label"]),
+            kind: super::transfers::label(&line["description"]["type"]),
             amount: amount(&line["amount"]["value"])?,
         });
     }
@@ -410,6 +416,9 @@ impl Session<'_> {
                         .flatten()
                         .next()
                         .expect("validated label"),
+                    pending: row.pending,
+                    category: row.category,
+                    kind: row.kind,
                     transaction_date: row.transaction,
                     booking_date: row.booking,
                     accounting_date: row.accounting,

@@ -265,6 +265,31 @@ impl Workspace {
     ) -> Result<Vec<Value>> {
         let mut rows = Vec::new();
         match page {
+            "devices" => {
+                let info = get(s, key, "security/enrollment/devices")?;
+                if info["pendingEnrollment"].as_bool().ok_or(BAD)? {
+                    rows.push(json!({"title":"Device registration pending"}));
+                }
+                for entry in info["enrolledDeviceInfo"].as_array().ok_or(BAD)? {
+                    let device = &entry["deviceInfo"];
+                    let model = label(&device["model"]).ok_or(BAD)?;
+                    let title = match label(&device["vendor"]) {
+                        Some(vendor) => format!("{vendor} {model}"),
+                        None => model,
+                    };
+                    let detail = [
+                        ("Enrollment", &entry["enrollmentType"]),
+                        ("Biometrics", &device["biometryActivation"]),
+                        ("Added", &entry["creationDate"]),
+                        ("Updated", &entry["lastUpdateDate"]),
+                    ]
+                    .into_iter()
+                    .filter_map(|(name, v)| label(v).map(|value| format!("{name} · {value}")))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                    rows.push(json!({"title":title,"detail":detail}));
+                }
+            }
             "thresholds" => {
                 let list = get(s, key, ALERTS)?;
                 for item in list.as_array().ok_or(BAD)? {

@@ -16,6 +16,7 @@ import 'otp.dart';
 
 enum BankTask {
   manage('Manage virtual cards', Icons.credit_card_outlined),
+  devices('Approval devices', Icons.phonelink_lock_rounded),
   inbox('Inbox', Icons.mail_outline_rounded),
   contact('Write to Fortuneo', Icons.edit_note_rounded),
   thresholds('Alert thresholds', Icons.notifications_active_outlined),
@@ -204,6 +205,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                       labelText: 'Search label or date',
                       prefixIcon: Icon(Icons.search),
                     ),
+                    enableIMEPersonalizedLearning: false,
                     autocorrect: false,
                     enableSuggestions: false,
                     onChanged: (v) =>

@@ -101,6 +101,9 @@ class Transaction {
   const Transaction({
     required this.amountMinor,
     required this.label,
+    this.pending,
+    this.category,
+    this.kind,
     this.paid,
     this.booked,
     this.accounted,
@@ -110,6 +113,9 @@ class Transaction {
   Transaction.fromJson(Map<String, Object?> json)
     : amountMinor = json['amount_minor']! as int,
       label = json['label']! as String,
+      pending = json['pending'] as bool?,
+      category = json['category'] as String?,
+      kind = json['kind'] as String?,
       paid = _day(json['transaction']),
       booked = _day(json['booking']),
       accounted = _day(json['accounting']),
@@ -117,6 +123,9 @@ class Transaction {
 
   final int amountMinor;
   final String label;
+  final bool? pending;
+  final String? category;
+  final String? kind;
   final DateTime? paid;
   final DateTime? booked;
   final DateTime? accounted;
@@ -125,6 +134,9 @@ class Transaction {
   Map<String, Object?> toJson() => {
     'amount_minor': amountMinor,
     'label': label,
+    'pending': ?pending,
+    'category': ?category,
+    'kind': ?kind,
     'transaction': paid?.toIso8601String(),
     'booking': booked?.toIso8601String(),
     'accounting': accounted?.toIso8601String(),
