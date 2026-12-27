@@ -249,6 +249,21 @@ void main() {
     },
   );
 
+  testWidgets('approved SMS without one clear code explains manual entry', (
+    tester,
+  ) async {
+    receive = () async => 'unrecognized';
+    await request(tester);
+    final hint = find.textContaining('Couldn’t identify');
+    expect(hint, findsOneWidget);
+    expect(client.answers, ['yes']);
+    await tester.enterText(find.byType(TextField).first, '012345');
+    await tester.pump();
+    expect(hint, findsNothing);
+    await tap(tester, 'Verify sign-in');
+    expect(client.answers, ['yes', '012345']);
+  });
+
   testWidgets('cancelling while waiting for consent discards any result', (
     tester,
   ) async {

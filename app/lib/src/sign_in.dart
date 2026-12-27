@@ -70,7 +70,7 @@ class _SignInState extends State<_SignIn> {
       Prompt.code => (
         'SMS code',
         'Verify sign-in',
-        'Allow Android to fill the code or enter six digits. Only use a sign-in SMS. Cancel if it mentions a payment, a recipient or any other action.',
+        'Allow only a ${widget.bank} sign-in SMS. Check the message before verifying. Cancel if it mentions a payment, a recipient or any other action.',
       ),
     };
     final text = Theme.of(context).textTheme;

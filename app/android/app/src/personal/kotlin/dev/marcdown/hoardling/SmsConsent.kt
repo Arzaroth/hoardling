@@ -98,9 +98,10 @@ private class SmsConsent(private val activity: Activity) : SmsHandler {
 
     override fun onResult(request: Int, result: Int, data: Intent?): Boolean {
         if (this.request != request) return false
-        val message = if (result == Activity.RESULT_OK)
-            data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE) else null
-        pending?.success(message?.let(::fortuneoCode))
+        val code = if (result == Activity.RESULT_OK) {
+            data?.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE)?.let(::fortuneoCode) ?: "unrecognized"
+        } else null
+        pending?.success(code)
         pending = null
         stop()
         return true
