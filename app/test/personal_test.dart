@@ -479,6 +479,172 @@ void main() {
     ],
   });
 
+  bool pending = false;
+  void journal({bool unresolved = false}) {
+    pending = unresolved;
+    const channel = MethodChannel('hoardling/operation');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'pending':
+              return pending;
+            case 'reserve':
+              if (pending) return false;
+              pending = true;
+              return true;
+            case 'resolve':
+              pending = false;
+              return true;
+          }
+          throw StateError('unexpected');
+        });
+  }
+
+  testWidgets(
+    'review, cancel and confirm a standard transfer before checking status',
+    (tester) async {
+      journal();
+      await services(tester);
+      final original = stored;
+      client.events.addAll([
+        service({
+          'directory': {
+            'version': 8,
+            'sources': [
+              {
+                'label': 'Debit',
+                'recipients': [
+                  {
+                    'label': 'Recipient',
+                    'active': true,
+                    'can_check_limits': true,
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+        service({
+          'limits': [
+            {'kind': 'standard', 'maximum': 1200, 'inactive': false},
+          ],
+        }),
+        workflow({'review': 1, 'summary': 'First review'}),
+        workflow({}),
+        workflow({'review': 2, 'summary': 'Second review'}),
+        workflow({'state': 'pending'}),
+        workflow({'state': 'transfer_approved'}),
+        workflow({}),
+      ]);
+      await tap(tester, 'Transfers');
+      await tap(tester, 'Recipient');
+      await tap(tester, 'Standard transfer');
+      await tester.enterText(find.byType(TextField).first, '10.20');
+      await tester.enterText(find.byType(TextField).last, 'Test');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review transfer');
+      expect((client.queries.last as ActionQuery).request['minor'], 1020);
+      await tap(tester, 'Cancel');
+      expect((client.queries.last as ActionQuery).request['op'], 'discard');
+      expect(pending, isFalse);
+      await tap(tester, 'Review transfer');
+      await tap(tester, 'Submit transfer');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'submit',
+        'review': 2,
+      });
+      expect(pending, isTrue);
+      await tap(tester, 'Check status');
+      expect(find.text('Approval received'), findsOneWidget);
+      await tap(tester, 'I checked in Fortuneo');
+      await tap(tester, 'Cancel');
+      expect(pending, isTrue);
+      await tap(tester, 'I checked in Fortuneo');
+      await tap(tester, 'I verified the outcome');
+      expect(pending, isFalse);
+      expect(stored, same(original));
+    },
+  );
+
+  testWidgets(
+    'virtual card reveal is explicit, temporary and hidden on background',
+    (tester) async {
+      journal();
+      await services(tester);
+      final original = stored;
+      final card = workflow({
+        'number': '0000000000000000',
+        'code': '000',
+        'expiry': '2030-12-31',
+        'active': false,
+      });
+      client.events.addAll([
+        service({'active_card': true}),
+        workflow({
+          'version': 1,
+          'cards': ['Test card'],
+        }),
+        workflow({'review': 2, 'summary': 'First review'}),
+        workflow({}),
+        workflow({
+          'version': 3,
+          'cards': ['Test card'],
+        }),
+        workflow({'review': 4, 'summary': 'Second review'}),
+        workflow({'state': 'pending'}),
+        workflow({'state': 'card_approved'}),
+        card,
+        card,
+        card,
+      ]);
+      await tap(tester, 'Cards');
+      await tap(tester, 'Create virtual card');
+      await tap(tester, 'Source card');
+      await tap(tester, 'Test card');
+      await tap(tester, '1 month');
+      await tap(tester, '2 months');
+      await tester.enterText(find.byType(TextField), '50');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Review virtual card');
+      expect((client.queries.last as ActionQuery).request['months'], 2);
+      await tap(tester, 'Cancel');
+      await tap(tester, 'Source card');
+      await tap(tester, 'Test card');
+      await tap(tester, 'Review virtual card');
+      await tap(tester, 'Request virtual card');
+      await tap(tester, 'Check status');
+      expect(find.textContaining('CVV'), findsNothing);
+      await tap(tester, 'Reveal card');
+      expect(find.textContaining('CVV'), findsOneWidget);
+      await tap(tester, 'Hide card');
+      await tap(tester, 'Reveal card');
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.textContaining('CVV'), findsNothing);
+      await tap(tester, 'Reveal card');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(find.textContaining('CVV'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(stored, same(original));
+    },
+  );
+
+  testWidgets('an unresolved operation blocks new requests across restarts', (
+    tester,
+  ) async {
+    journal(unresolved: true);
+    await services(tester);
+    client.events.addAll([error('unavailable'), workflow({})]);
+    await tap(tester, 'More');
+    await tap(tester, 'Approval status');
+    await tap(tester, 'Check status');
+    expect(find.textContaining('Outcome unknown'), findsOneWidget);
+    await tap(tester, 'I checked in Fortuneo');
+    await tap(tester, 'I verified the outcome');
+    await tap(tester, 'More');
+    await tap(tester, 'Approval status');
+    expect(find.textContaining('No operation awaiting'), findsOneWidget);
+  });
   testWidgets(
     'inbox opens text and the bank name check uses only the chosen pair',
     (tester) async {
