@@ -33,7 +33,11 @@ const PORTFOLIO: &str = r#"query Equipment {
         }
     }
 }"#;
-const APP_MAX_PAGES: usize = 64;
+pub(super) const APP_MAX_PAGES: usize = 64;
+pub(super) const EXPANDS: &str = concat!(
+    "BOOKED_TRANSACTION,LABELS,MERCHANT_METADATA,MARKETING_METADATA,",
+    "PRODUCT_CONTEXT,SCHEDULED_TRANSACTION,INITIATED_TRANSACTION",
+);
 const SELECTION: &str = "Expected exactly one current account in the modern account list.";
 const ID: &str = "Missing or invalid current account identifier.";
 const PARTIAL: &str = "Fortuneo returned incomplete account information. No comparison made.";
@@ -64,7 +68,7 @@ fn amount(value: &Value) -> Result<i64> {
     }
 }
 
-fn valid_date(text: &str) -> bool {
+pub(super) fn valid_date(text: &str) -> bool {
     if text.len() == 10 {
         return Date::parse(text, format_description!("[year]-[month]-[day]")).is_ok();
     }
@@ -295,13 +299,7 @@ impl HistoryFormat {
             url.query_pairs_mut()
                 .append_pair("breakDownLevel", "TRANSACTIONS")
                 .append_pair("state", "INITIATED,RESERVED,PENDING,PREBOOKED,BOOKED")
-                .append_pair(
-                    "expands",
-                    concat!(
-                        "BOOKED_TRANSACTION,LABELS,MERCHANT_METADATA,MARKETING_METADATA,",
-                        "PRODUCT_CONTEXT,SCHEDULED_TRANSACTION,INITIATED_TRANSACTION",
-                    ),
-                )
+                .append_pair("expands", EXPANDS)
                 .append_pair("family", "CARD_PAYMENT_IMM,CARD_REFUND_IMM,ATM_WITHDRAWAL");
         }
         url
@@ -338,7 +336,17 @@ impl Session<'_> {
         max_pages: usize,
     ) -> Result<Vec<Payment>> {
         eprintln!("Reading transaction history.");
-        let base = format.url(id);
+        self.transaction_pages(key, format.url(id), format, max_pages, payment_rows)
+    }
+
+    pub(super) fn transaction_pages<T>(
+        &mut self,
+        key: &HeaderValue,
+        base: Url,
+        format: HistoryFormat,
+        max_pages: usize,
+        decode: fn(&[Value]) -> Result<Vec<T>>,
+    ) -> Result<Vec<T>> {
         let mut url = base.clone();
         let mut seen = HashSet::new();
         let mut rows = Vec::new();
@@ -348,7 +356,7 @@ impl Session<'_> {
                     (Value::Array(list), HistoryFormat::List) => list,
                     _ => body["transactions"].as_array().ok_or(HISTORY)?,
                 };
-                rows.extend(payment_rows(list)?);
+                rows.extend(decode(list)?);
                 let cursor = match &body["nextCursor"] {
                     Value::Null => return Ok(None),
                     Value::String(value) if !value.trim().is_empty() && value.len() <= 2048 => {

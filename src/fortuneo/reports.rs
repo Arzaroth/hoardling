@@ -137,7 +137,7 @@ fn activity(value: &Value) -> Result<ReportRow> {
     Ok(row)
 }
 
-fn segment(raw: &str) -> Result<String> {
+pub(super) fn segment(raw: &str) -> Result<String> {
     if raw.is_empty() || raw.len() > 512 || matches!(raw, "." | "..") {
         return Err(BAD);
     }
