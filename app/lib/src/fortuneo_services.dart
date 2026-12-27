@@ -8,6 +8,7 @@ import 'model.dart';
 import 'services.dart';
 import 'theme.dart';
 import 'workflow.dart';
+import 'operation.dart';
 
 enum FortuneoSection {
   transfers('Transfers', Icons.swap_horiz),
@@ -66,6 +67,16 @@ class ServiceMenu extends StatelessWidget {
                     style: theme.textTheme.headlineSmall,
                   ),
                 ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: Icon(
+                    Icons.fact_check_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: Text(Operation.status.title),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(ctx, Operation.status),
+                ),
                 for (final s in FortuneoSection.values.skip(3))
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 24),
@@ -90,6 +101,14 @@ class ServiceMenu extends StatelessWidget {
         ),
       );
       if (!context.mounted) return;
+      if (section is Operation) {
+        Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OperationPage(account, bank, section),
+          ),
+        );
+      }
       if (section is FortuneoSection) open(section);
       if (section is BankTask) openTask(context, account, bank, section);
     }
@@ -299,6 +318,23 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 ),
               const Divider(height: 30),
             ],
+            if (!widget.account.needsSignIn &&
+                !busy &&
+                (cards || widget.section == FortuneoSection.virtual))
+              FilledButton.icon(
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => OperationPage(
+                      widget.account,
+                      widget.reader,
+                      Operation.card,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.add_card),
+                label: Text(Operation.card.title),
+              ),
             if (!widget.account.needsSignIn && !busy)
               for (final task in switch (widget.section) {
                 FortuneoSection.cards => [
@@ -527,6 +563,38 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                     );
                   },
           ),
+          if (widget.section == FortuneoSection.transfers &&
+              source.recipients[recipient!].active == true &&
+              limits?.any(
+                    (v) =>
+                        v.label == 'Standard' &&
+                        !v.inactive &&
+                        (v.maximum ?? 0) > 0,
+                  ) ==
+                  true)
+            FilledButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OperationPage(
+                          widget.account,
+                          widget.reader,
+                          Operation.transfer,
+                          pair: {
+                            'version': data.version,
+                            'source': selected,
+                            'target': recipient,
+                          },
+                          recipient: source.recipients[recipient!].label,
+                          amount: amount,
+                        ),
+                      ),
+                    ),
+              icon: const Icon(Icons.swap_horiz),
+              label: Text(Operation.transfer.title),
+            ),
           if (verification case final check?)
             ListTile(
               title: Text(check['title']! as String),

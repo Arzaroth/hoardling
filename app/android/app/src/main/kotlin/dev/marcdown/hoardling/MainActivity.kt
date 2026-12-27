@@ -20,6 +20,19 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         sms = installSms(flutterEngine)
+        val journal = getSharedPreferences("operation", MODE_PRIVATE)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/operation")
+            .setMethodCallHandler { call, result ->
+                val pending = journal.getBoolean("pending", false)
+                when (call.method) {
+                    "pending" -> result.success(pending)
+                    "reserve" -> result.success(hasWindowFocus() && !pending &&
+                        journal.edit().putBoolean("pending", true).commit())
+                    "resolve" -> result.success(hasWindowFocus() && pending &&
+                        journal.edit().remove("pending").commit())
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/export")
             .setMethodCallHandler { call, result ->
                 val data = call.arguments as? ByteArray
