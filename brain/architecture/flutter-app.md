@@ -6,6 +6,16 @@ uses the Fortuneo website reader. The private app uses `dev.marcdown.hoardling`
 and the demo uses `dev.marcdown.hoardling.demo`. Each has its own files
 and Keystore namespace. Neither inherits data from the earlier IDs.
 
+## Banking actions
+
+Both flavors can open the [banking demo](../features/native-actions.md).
+It creates its own account fixtures and never receives a reader or storage
+handle. Closing the workspace discards its state. The personal bank picker
+also offers an external customer site. The [build configuration](../../app/android/app/build.gradle.kts)
+exposes the flavor to [MainActivity](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt).
+Only the personal flavor registers the channel to launch the fixed HTTPS URL.
+The app sends no draft, session or callback.
+
 ## Personal build
 
 First use requires a strong biometric to protect an empty snapshot.
