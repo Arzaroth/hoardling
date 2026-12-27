@@ -18,6 +18,12 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 assert_eq!(req.headers()["selected-account-id"], "item-3");
                 assert_eq!(req.headers()["selected-account-type"], "courant");
             }
+            if req.url().path().ends_with("/valider-securite-document.jsp") {
+                assert_eq!(req.method(), reqwest::Method::POST);
+                let body = std::str::from_utf8(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert!(body.contains("compteSelectionne=first&"));
+                assert!(body.ends_with("&nonce=fixture%26test&otp=012345&appelAjax=true"));
+            }
             if req.url().path().ends_with("/Ereleve.pdf") {
                 assert_eq!(
                     req.url()
@@ -553,6 +559,63 @@ fn invoices_require_current_statement_selection_and_explicit_pdf_clearance() {
             assert!(c.action(download()).is_err());
             assert!(c.action(download()).is_err());
             assert!(c.action(download()).unwrap()["archive"].is_string());
+        },
+    );
+}
+
+#[test]
+fn protected_document_challenges_are_single_use_and_bound_to_selection() {
+    let form = r#"<form name=RechercherDocumentForm data-ftodocuments_verifiereditiquesucurite="javascript:handleLegacyForm('fr/prive/mes-comptes/valider-securite-document.jsp','x')" data-ftodocuments_verifierdocumentprotege="javascript:handleLegacyForm('fr/prive/mes-comptes/consulter-doc.jsp','x')"><select name=compteSelectionne><option selected value=first>Example</option></select></form><table id=table_resultat><tbody><tr data-ftodocuments_iddocument="doc-test" data-ftodocuments_libelledocument="Test &amp; data"><td>Statement</td></tr></tbody></table>"#;
+    let otp = r#"<div id=div_secu_forte_otp><input name=otp type=text><input type=hidden name=nonce value="fixture&amp;test"></div>"#;
+    exercise(
+        vec![
+            body(form),
+            body(form),
+            body(otp.replace("nonce", "compteSelectionne")),
+            body(format!("{otp}<input type=text name=otp>")),
+            body(otp),
+            body(otp),
+            body(otp),
+            body(otp),
+            body("rejected"),
+            body(otp),
+            body("document_deverouille_ok"),
+        ],
+        |c| {
+            c.action(Statements {
+                account: 0,
+                start: "01/01/2026".into(),
+                end: "31/01/2026".into(),
+            })
+            .unwrap();
+            let select = || Select {
+                version: 1,
+                index: 0,
+            };
+            let answer = |challenge, code: Option<&str>| DocumentCode {
+                version: 1,
+                index: 0,
+                challenge,
+                code: code.map(str::to_owned),
+            };
+            let code = Some("012345");
+            assert!(c.action(select()).is_err());
+            assert!(c.action(select()).is_err());
+            assert_eq!(c.action(select()).unwrap(), json!({"challenge":1}));
+            assert_eq!(
+                c.action(answer(1, None)).unwrap(),
+                json!({"cancelled":true})
+            );
+            assert!(c.action(answer(1, code)).is_err());
+            c.action(select()).unwrap();
+            assert!(c.action(answer(1, code)).is_err());
+            c.action(select()).unwrap();
+            assert!(c.action(answer(3, Some("01234a"))).is_err());
+            c.action(select()).unwrap();
+            assert!(c.action(answer(4, code)).is_err());
+            c.action(select()).unwrap();
+            assert_eq!(c.action(answer(5, code)).unwrap(), json!({"verified":true}));
+            assert!(c.action(answer(5, code)).is_err());
         },
     );
 }

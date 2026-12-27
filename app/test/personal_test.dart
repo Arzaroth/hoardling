@@ -1039,6 +1039,42 @@ void main() {
     );
   });
 
+  testWidgets('protected statements only send an explicitly verified code', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    client.events.addAll([
+      page('pdf'),
+      workflow({'challenge': 1}),
+      workflow({'cancelled': true}),
+      workflow({'challenge': 2}),
+      workflow({'verified': true}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Statements');
+    await tap(tester, 'Synthetic entry');
+    await tap(tester, 'Cancel');
+    expect(
+      (client.queries.last as ActionQuery).request.containsKey('code'),
+      isFalse,
+    );
+    await tap(tester, 'Synthetic entry');
+    expect(find.byType(TextField), findsNWidgets(6));
+    await tester.enterText(find.byType(TextField).first, '012345');
+    await tester.pumpAndSettle();
+    expect((client.queries.last as ActionQuery).request['op'], 'select');
+    await tap(tester, 'Verify document');
+    expect((client.queries.last as ActionQuery).request, {
+      'op': 'document_code',
+      'version': 1,
+      'index': 0,
+      'challenge': 2,
+      'code': '012345',
+    });
+    expect(find.textContaining('Document unlocked'), findsOneWidget);
+    expect(stored, same(original));
+  });
   testWidgets('statement PDFs use the private file picker after selection', (
     tester,
   ) async {
