@@ -39,18 +39,53 @@ struct Pending {
     issued: Option<(String, i64)>,
     validated: bool,
     order: Option<Order>,
+    summary: String,
+    withdrawal: Option<(u64, Instant)>,
+    withdrawal_sent: bool,
+    ended: Option<&'static str>,
 }
 
 impl Pending {
     fn waiting(&self) -> Value {
-        json!({"state":"pending","summary":self.order.as_ref().map(|o|o.summary.as_str())})
+        let mut reply = json!({"state":self.ended.unwrap_or("pending"),"summary":self.order.as_ref().map(|_|self.summary.as_str())});
+        if let Some((review, _)) = self.withdrawal {
+            reply["withdrawReview"] = json!(review);
+            reply["withdrawSummary"] = json!(self.summary);
+        }
+        reply
+    }
+
+    fn request(
+        &self,
+        s: &Session,
+        key: &HeaderValue,
+        method: reqwest::Method,
+        suffix: &str,
+    ) -> RequestBuilder {
+        let path = format!("security/pending-operations/{}{suffix}", self.id);
+        if self.issued.is_some() {
+            s.client
+                .request(method, format!("{SITE}/carte-virtuelle/api/{path}"))
+        } else {
+            s.client
+                .request(method, format!("{API}/{path}"))
+                .header("apikey", key)
+        }
+    }
+
+    fn status(&self, s: &mut Session, key: &HeaderValue) -> Result<String> {
+        let req = self.request(s, key, reqwest::Method::GET, "/status");
+        let value = s.json(req).map_err(|_| OUTCOME)?;
+        if !value["operationId"].is_null() && value["operationId"] != self.id {
+            return Err(OUTCOME);
+        }
+        value["status"].as_str().map(str::to_owned).ok_or(OUTCOME)
     }
 }
 
 struct Order {
     id: String,
     expected: Value,
-    summary: String,
 }
 
 #[derive(PartialEq)]
@@ -113,7 +148,7 @@ impl WebReader<'_> {
         if ops.pending.is_some()
             && !matches!(
                 action,
-                Approval | OrderStatus | Reveal | Reconciled | Discard
+                Approval | WithdrawApproval { .. } | OrderStatus | Reveal | Reconciled | Discard
             )
         {
             return Err(ReadError::Unavailable(PENDING));
@@ -191,7 +226,8 @@ impl WebReader<'_> {
                 ops.discard();
                 self.submit(draft, summary)
             }
-            Approval => self.approval(),
+            Approval => self.approval(None),
+            WithdrawApproval { review } => self.approval(Some(review)),
             OrderStatus => self.order_status(),
             Reveal => self.reveal(),
             Reconciled | Discard => {
@@ -501,11 +537,7 @@ impl WebReader<'_> {
                     .header("apikey", &self.key)
                     .header(ORIGIN, SITE)
                     .json(&json!({"type":"SUBMITTED"}));
-                order = Some(Order {
-                    id,
-                    expected: body,
-                    summary,
-                });
+                order = Some(Order { id, expected: body });
                 (self.session.json(req).map_err(|_| OUTCOME)?, None)
             }
             Draft::Virtual {
@@ -535,6 +567,10 @@ impl WebReader<'_> {
             issued,
             validated: false,
             order,
+            summary,
+            withdrawal: None,
+            withdrawal_sent: false,
+            ended: None,
         });
         if !challenge["allowedAuthentication"]
             .as_array()
@@ -591,28 +627,49 @@ impl WebReader<'_> {
         Ok(json!({"status":status}))
     }
 
-    fn approval(&mut self) -> Result<Value> {
+    fn approval(&mut self, withdraw: Option<u64>) -> Result<Value> {
         let pending = self.operations.pending.as_mut().ok_or(OUTCOME)?;
-        let card = pending.issued.is_some();
+        let offer = pending.withdrawal.take();
+        if let Some(review) = withdraw
+            && !offer.is_some_and(|(version, at)| {
+                version == review && at.elapsed() < Duration::from_secs(120)
+            })
+        {
+            return Err(EXPIRED);
+        }
+        if pending.ended.is_some() {
+            return Ok(pending.waiting());
+        }
         if !pending.validated {
-            let path = format!("security/pending-operations/{}/status", pending.id);
-            let req = if card {
-                self.session
-                    .client
-                    .get(format!("{SITE}/carte-virtuelle/api/{path}"))
-            } else {
-                self.session
-                    .client
-                    .get(format!("{API}/{path}"))
-                    .header("apikey", &self.key)
-            };
-            let status = self.session.json(req).map_err(|_| OUTCOME)?;
-            if !status["operationId"].is_null() && status["operationId"] != pending.id {
-                return Err(OUTCOME);
+            let mut status = pending.status(&mut self.session, &self.key)?;
+            if withdraw.is_some() && status == "PENDING" {
+                pending.withdrawal_sent = true;
+                let req = pending
+                    .request(&self.session, &self.key, reqwest::Method::DELETE, "")
+                    .header(ORIGIN, SITE);
+                let response = self.session.send(req).map_err(|_| OUTCOME)?;
+                if !response.status().is_success() {
+                    return Err(OUTCOME);
+                }
+                status = pending.status(&mut self.session, &self.key)?;
             }
-            match status["status"].as_str() {
-                Some("VALIDATED") => pending.validated = true,
-                Some("PENDING") => return Ok(pending.waiting()),
+            match status.as_str() {
+                "VALIDATED" => pending.validated = true,
+                "PENDING" => {
+                    if !pending.withdrawal_sent {
+                        self.operations.version += 1;
+                        pending.withdrawal = Some((self.operations.version, Instant::now()));
+                    }
+                    return Ok(pending.waiting());
+                }
+                "CANCELED" | "EXPIRED" => {
+                    pending.ended = Some(if status == "CANCELED" {
+                        "approval_canceled"
+                    } else {
+                        "approval_expired"
+                    });
+                    return Ok(pending.waiting());
+                }
                 _ => return Err(OUTCOME),
             }
         }
@@ -622,7 +679,7 @@ impl WebReader<'_> {
             } else {
                 json!({"state":"transfer_approved"})
             };
-            reply["summary"] = json!(order.summary);
+            reply["summary"] = json!(pending.summary);
             return Ok(reply);
         }
         Ok(json!({"state":"card_approved"}))

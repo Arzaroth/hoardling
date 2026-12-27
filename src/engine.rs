@@ -153,6 +153,9 @@ pub enum Action {
     },
     Discard,
     Approval,
+    WithdrawApproval {
+        review: u64,
+    },
     OrderStatus,
     Reveal,
     Reconciled,

@@ -47,6 +47,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   String? error;
   String? state;
   String? summary;
+  int? withdrawReview;
+  String? withdrawSummary;
   String? orderStatus;
   Json? details;
   Timer? conceal;
@@ -323,6 +325,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   void updateApproval(Json response) {
     state = response['state']! as String;
     summary = response['summary'] as String?;
+    withdrawReview = response['withdrawReview'] as int?;
+    withdrawSummary = response['withdrawSummary'] as String?;
   }
 
   Future<void> checkOrder() => run(() async {
@@ -334,7 +338,24 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   Future<void> check() => run(() async {
     hide();
     state = null;
+    withdrawReview = null;
     final response = await send({'op': 'approval'});
+    updateApproval(response);
+  });
+
+  Future<void> withdraw() => run(() async {
+    final review = withdrawReview;
+    if (review == null ||
+        !await confirm(
+          'Withdraw this approval request?',
+          '$withdrawSummary\n\nFortuneo will receive a request to stop the pending approval. This cannot reverse a payment, cancel a scheduled order or delete an issued card.',
+          'Withdraw approval',
+        )) {
+      return;
+    }
+    withdrawReview = null;
+    state = null;
+    final response = await send({'op': 'withdraw_approval', 'review': review});
     updateApproval(response);
   });
 
@@ -395,6 +416,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 const SizedBox(height: 18),
                 Text(switch (state) {
                   'pending' => 'Waiting for Fortuneo',
+                  'approval_canceled' => 'Approval cancelled',
+                  'approval_expired' => 'Approval expired',
                   'instant_pending' => 'Delivery pending',
                   'instant_received' => 'Payment received',
                   'instant_failed' => 'Payment failed',
@@ -404,6 +427,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 }, style: theme.textTheme.headlineSmall),
                 const SizedBox(height: 12),
                 Text(switch (state) {
+                  'approval_canceled' || 'approval_expired' =>
+                    'Fortuneo closed the approval request. Verify the operation in Fortuneo before clearing this warning or starting another request.',
                   'instant_pending' =>
                     'The receiving bank has not confirmed delivery. Check status again before taking any action.',
                   'instant_received' =>
@@ -452,12 +477,22 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 else if (!const {
                       'instant_received',
                       'instant_failed',
+                      'approval_canceled',
+                      'approval_expired',
                       'transfer_approved',
                     }.contains(state) &&
                     !widget.account.needsSignIn)
                   FilledButton(
                     onPressed: busy ? null : check,
                     child: const Text('Check status'),
+                  ),
+                if (state == 'pending' &&
+                    withdrawReview != null &&
+                    withdrawSummary != null &&
+                    !widget.account.needsSignIn)
+                  OutlinedButton(
+                    onPressed: busy ? null : withdraw,
+                    child: const Text('Withdraw pending approval'),
                   ),
                 if (state != 'pending')
                   TextButton(
