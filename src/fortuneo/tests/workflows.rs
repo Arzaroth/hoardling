@@ -193,3 +193,47 @@ fn selected_account_forms_and_approved_region_change() {
         assert!(c.action(open("unknown")).is_err());
     })
 }
+
+#[test]
+fn archive_comes_only_from_the_bank_and_for_a_selected_current_account() {
+    let choose = "<input name='formatSelectionner' value='csv'>";
+    let link = "HistoriqueOperations_123.zip";
+    let init = "<form name='RecherchePrelevementsForm'></form>";
+    let results = "<table id='tabPrelevements'><tbody><tr><td>Monthly</td></tr></tbody></table>";
+    exercise(
+        vec![
+            body(
+                r#"[{"id":"item-3","iban":"XX000000000000000000","visible":true,"restricted":false}]"#,
+            ),
+            body(init),
+            body(results),
+            body(""),
+            body(choose),
+            body(link),
+            body("error"),
+            body(choose),
+            body(link),
+            body(b"PK\x03\x04example"),
+        ],
+        |c| {
+            assert_eq!(
+                c.action(open("iban")).unwrap()["rows"][0]["detail"],
+                "XX00 0000 0000 0000 0000"
+            );
+            assert_eq!(
+                c.action(open("debits")).unwrap()["rows"][0]["title"],
+                "Monthly"
+            );
+            assert!(c.action(open("debits")).is_err());
+            let download = |start: &str| History {
+                account: 0,
+                start: start.into(),
+                end: "30/04/2026".into(),
+                format: "csv".into(),
+            };
+            assert!(c.action(download("31/05/2026")).is_err());
+            assert!(c.action(download("01/04/2026")).is_err());
+            assert!(c.action(download("01/04/2026")).unwrap()["archive"].is_string());
+        },
+    )
+}

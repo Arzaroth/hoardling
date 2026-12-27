@@ -589,6 +589,33 @@ void main() {
     );
   });
 
+  testWidgets('history export waits for a format and a deliberate download', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    const channel = MethodChannel('hoardling/export');
+    final writes = <List<int>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          writes.add(List.of(call.arguments as Uint8List));
+          return null;
+        });
+    client.events.add(
+      workflow({
+        'archive': base64Encode([80, 75, 3, 4]),
+      }),
+    );
+    await tap(tester, 'More');
+    await tap(tester, 'Export history');
+    expect(client.queries, isEmpty);
+    await tap(tester, 'TXT');
+    await tap(tester, 'Download ZIP');
+    expect((client.queries.single as ActionQuery).request['format'], 'txt');
+    expect(writes.single, [80, 75, 3, 4]);
+    expect(stored, same(original));
+  });
+
   testWidgets('lock discards a late directory response', (tester) async {
     await services(tester);
     final response = Completer<Object>();
