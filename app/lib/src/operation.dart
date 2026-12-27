@@ -54,6 +54,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   int? withdrawReview;
   String? withdrawSummary;
   String? orderStatus;
+  String? transferNotice;
   Json? details;
   Timer? conceal;
   List<String> cards = [];
@@ -334,6 +335,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
 
   void updateApproval(Json response) {
     state = response['state']! as String;
+    transferNotice = response['notice'] as String?;
     operationCode = '';
     codeEpoch++;
     codePrompt = response['codeReview'] != null ? response : null;
@@ -459,12 +461,15 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 Text(notice, style: TextStyle(color: theme.colorScheme.error)),
               if (pending) ...[
                 Icon(
-                  Icons.verified_user_outlined,
+                  state == 'transfer_notice'
+                      ? Icons.warning_amber_rounded
+                      : Icons.verified_user_outlined,
                   size: 44,
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(height: 18),
                 Text(switch (state) {
+                  'transfer_notice' => 'Check this transfer',
                   'pending' => 'Waiting for Fortuneo',
                   'choose_code' => 'Choose an SMS number',
                   'enter_code' => 'Enter the operation code',
@@ -479,6 +484,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                 }, style: theme.textTheme.headlineSmall),
                 const SizedBox(height: 12),
                 Text(switch (state) {
+                  'transfer_notice' =>
+                    '$transferNotice\n\nCheck the outcome in Fortuneo before starting another request. Hoardling will not retry this transfer.',
                   'choose_code' =>
                     'Fortuneo offers an SMS code for this operation. Check the details before requesting it.',
                   'enter_code' =>
@@ -564,6 +571,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                     child: const Text('Reveal card'),
                   )
                 else if (!const {
+                      'transfer_notice',
                       'instant_received',
                       'instant_failed',
                       'approval_canceled',

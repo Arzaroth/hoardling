@@ -5,6 +5,7 @@ use serde_json::json;
 use std::time::Instant;
 
 const INELIGIBLE: Failure = "Fortuneo did not confirm instant eligibility for this amount and recipient. Choose another transfer type.";
+const CLOSE_MATCH: Failure = "Fortuneo found a similar name. Go back and choose Check beneficiary name to review the saved details.";
 const BAD_DATE: Failure =
     "Choose a future execution date. A one-time order can be scheduled up to three months ahead.";
 const PAY: &str = "payment-request/v1/payment-requests";
@@ -253,7 +254,7 @@ impl WebReader<'_> {
             _ => Err(UNAVAILABLE_ACTION),
         };
         result.map_err(|e| match e {
-            OUTCOME | EXPIRED | UNAVAILABLE_ACTION | INELIGIBLE | BAD_DATE => {
+            OUTCOME | EXPIRED | UNAVAILABLE_ACTION | INELIGIBLE | CLOSE_MATCH | BAD_DATE => {
                 ReadError::Unavailable(e)
             }
             _ => self.error(e),
@@ -411,9 +412,13 @@ impl WebReader<'_> {
         if check["activeFeature"] != true
             || check["testedName"] != pair.owner
             || check["nameOrIdentificationMatch"]["matchType"] != "NAME"
-            || check["nameOrIdentificationMatch"]["partyNameMatch"] != "MTCH"
         {
             return Err(UNAVAILABLE_ACTION);
+        }
+        match check["nameOrIdentificationMatch"]["partyNameMatch"].as_str() {
+            Some("MTCH") => (),
+            Some("CMTC") => return Err(CLOSE_MATCH),
+            _ => return Err(UNAVAILABLE_ACTION),
         }
         let mut summary = format!(
             "{title} · {} EUR\n\nFrom {}\nTo {}\n{}\n{}\n{}\n\nReference: {reference}",
@@ -484,6 +489,36 @@ impl WebReader<'_> {
         Ok(())
     }
 
+    fn transfer_notice(response: Response, summary: String) -> Result<Value> {
+        let data = read_limited(response, MAX_DENIAL).map_err(|_| OUTCOME)?;
+        let value: Value = serde_json::from_slice(&data).map_err(|_| OUTCOME)?;
+        let [error] = value["errors"].as_array().ok_or(OUTCOME)?.as_slice() else {
+            return Err(OUTCOME);
+        };
+        if value["success"] == true || !value["id"].is_null() || !value["operationId"].is_null() {
+            return Err(OUTCOME);
+        }
+        let notice = match error["code"].as_str() {
+            Some("DUPLICATE_FORCING_REQUIRED") => {
+                "Fortuneo flagged a possible duplicate. Check for an existing transfer with these details."
+            }
+            Some("END_USAGE_MANDATORY") => {
+                "Fortuneo requires a purpose. Select Destination des fonds when reviewing a new transfer."
+            }
+            Some("LEGAL_CAPACITY_UNAUTHORIZED") => {
+                "Fortuneo reports that this customer profile cannot make transfers."
+            }
+            Some("AVAILABLE_BALANCE_CARD_LIMIT") => {
+                "Fortuneo reports insufficient available funds in the debit account."
+            }
+            Some("IP_PROCESSING_NOT_ALLOWED") => {
+                "Fortuneo cannot process this instant transfer. Standard execution requires a separate review."
+            }
+            _ => return Err(OUTCOME),
+        };
+        Ok(json!({"state":"transfer_notice","notice":notice,"summary":summary}))
+    }
+
     fn created(response: Response) -> Result<Value> {
         if response.status() != 201 {
             return Err(OUTCOME);
@@ -520,8 +555,11 @@ impl WebReader<'_> {
                     .header("apikey", &self.key)
                     .header(ORIGIN, SITE)
                     .json(&body);
-                let response = self.session.send(req).map_err(|_| OUTCOME)?;
-                let created = Self::created(response)?;
+                let response = self.session.dispatch(req).map_err(|_| OUTCOME)?;
+                if response.status() == 400 && !sca_header(&response) {
+                    return Self::transfer_notice(response, summary);
+                }
+                let created = Self::created(Session::classify(response).map_err(|_| OUTCOME)?)?;
                 let id = segment(&created["id"]).map_err(|_| OUTCOME)?;
                 if created["status"] != "CREATED"
                     || (!created["endUsage"].is_null() && created["endUsage"] != body["endUsage"])
