@@ -121,6 +121,13 @@ See [the app boundary](flutter-app.md) for cancellation and offline access.
 The approval withdrawal action accepts a single-use review number. The
 session owns the operation reference and verifies its status before sending.
 
+## Activity references
+
+A live transaction can carry an opaque connector reference. A detail
+lookup includes the account index, transaction index and reading timestamp.
+A refresh invalidates older selections. Terminal snapshot comparisons
+continue using the payment data alone.
+
 ## Account searches
 
 The [statement filter](../decisions/DEC-20261227-a3980c-fortuneo-statement-filters.md)

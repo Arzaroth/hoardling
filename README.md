@@ -55,6 +55,12 @@ beneficiary, amount and reference in both apps.
 - **Statements** offers document types for the selected account and up to
   100 results where available. Narrow the date range to find older documents.
 - **Direct debit search** can filter by creditor, mandate and whole euros.
+- In **Forecast**, inspect upcoming transfers and debits, cheque holds,
+  pending card payments and deferred payments by bank accounting date.
+  These entries can change before booking.
+- Open a payment in recent activity. **Get payment details** appears when
+  the current session has a verified card or transfer link. Bank details
+  are fetched on demand and stay out of the saved balance.
 - **More** includes **Approval status**, **Inbox**, **Write to Fortuneo**,
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
   account details and **Export history**. Downloaded statements and ZIP files

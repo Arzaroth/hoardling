@@ -48,6 +48,7 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Support inbox attachments, confirmed message deletion, contact files and responses to missing document requests.
 - [x] Check pending approvals for expiry or cancellation and support confirmed withdrawal.
 - [x] Review all-card alert subscriptions and delivery changes, filter statements by type and search direct debits by mandate or amount.
+- [x] Open forecast breakdowns, deferred card dates and bank-linked payment details.
 - [x] Add statement search, history export, direct debits, scheduled order lists, messages, alert thresholds and geographic protection.
 - [x] Show beneficiary activation, linked cards and weekly limit options. Retain the reviewed transfer for on-demand order checks.
 - [x] Add reviewed calendar and instant transfers, instant status, existing virtual card controls, card settings and beneficiary name and label changes in the private prototype.

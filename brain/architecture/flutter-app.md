@@ -214,6 +214,14 @@ A pending approval offers withdrawal only after a status check. Confirmation
 shows the reviewed instructions. The local warning survives cancellation
 or expiry until the owner checks the operation and acknowledges the result.
 
+## Activity details
+
+In Forecast, filtered selections retain their original positions for
+the session lookup. Pending card details and deferred purchases appear
+in a sheet. The payment sheet can request booked details only for the
+latest live reading. The worker sends a capability flag without a link.
+The flag and the fetched details are omitted from saved data.
+
 ## Notification and search controls
 
 The card alert sheet offers one change at a time. Review shows the old and

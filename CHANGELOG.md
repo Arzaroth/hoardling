@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inspect upcoming transfers, direct debits, cheque holds, card authorizations and deferred purchases from Forecast.
+- Request merchant and transfer details for supported activity without saving bank links or counterparties.
+
 - Withdraw a pending approval after a fresh check and distinguish cancelled and expired approval requests.
 
 - Set up card notifications and change thresholds, push, email or SMS with a separate confirmation.

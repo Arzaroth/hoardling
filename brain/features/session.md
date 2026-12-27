@@ -166,6 +166,12 @@ reuse. This works offline and leaves the server session alone.
 Other processes sharing the keyring may access the cookies. Use this
 option only on a trusted machine.
 
+## Activity from the current session
+
+The private app uses separate service reads for forecast groups and
+bank-linked payment details. Neither action updates the reading or extends
+the CLI comparison. Closing the session drops the lookup references.
+
 ## Private Android services
 
 A fresh approval check can offer withdrawal for two minutes in the current

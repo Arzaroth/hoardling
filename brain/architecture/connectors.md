@@ -208,6 +208,18 @@ signature. Statement search rejects a different returned account. Only a selecte
 and submits the separate code only to the document verification route.
 A successful response returns to the list. Unknown challenges stop the export.
 
+The [activity client](../../src/fortuneo/actions/activity.rs) reads the
+selected current account’s upcoming operations, cheque holds and card
+authorizations separately. Deferred cards use the bank’s accounting dates
+and either a single-day request or a bounded transaction cursor. Every
+forecast row requires a supported date and a EUR amount.
+
+For booked payments, the connector constructs a fixed card or transfer
+path from the account ID and original operation ID. The bank link must
+match exactly, including the single date parameter for a card. A transfer
+reply must identify exactly one side as the selected account. The detail
+view shows only the final four digits of card and IBAN references.
+
 The [approval client](../../src/fortuneo/transfers/operations.rs) uses
 the original operation's origin for withdrawal. It sends at most one
 DELETE per operation after a new pending status. An HTTP success alone
