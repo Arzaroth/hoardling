@@ -18,6 +18,24 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 assert_eq!(req.headers()["selected-account-id"], "item-3");
                 assert_eq!(req.headers()["selected-account-type"], "courant");
             }
+            if req.url().path().ends_with("/Ereleve.pdf") {
+                assert_eq!(
+                    req.url()
+                        .query_pairs()
+                        .find(|(k, _)| k == "libelleDocument")
+                        .unwrap()
+                        .1,
+                    "Test & data"
+                );
+                assert_eq!(
+                    req.url()
+                        .query_pairs()
+                        .find(|(k, _)| k == "identifiantDocument")
+                        .unwrap()
+                        .1,
+                    "doc-test"
+                );
+            }
             if req.url().path().ends_with("/modifier-compte-externe.jsp") {
                 assert_eq!(req.method(), reqwest::Method::POST);
                 assert_eq!(req.body().unwrap().as_bytes().unwrap(),b"ribMiseAJour=test-key&nomTitulaireMiseAjour=Updated&libellePersonnaliseMiseAJour=Home");
@@ -492,6 +510,49 @@ fn legacy_forms_reject_stale_settings_and_missing_confirmation() {
             };
             assert!(c.action(download("exe")).is_err());
             assert!(c.action(download("csv")).is_err());
+        },
+    );
+}
+
+#[test]
+fn invoices_require_current_statement_selection_and_explicit_pdf_clearance() {
+    let form = r#"<form name=RechercherDocumentForm data-ftodocuments_verifierdocumentprotege="javascript:handleLegacyForm('fr/prive/mes-comptes/consulter-doc.jsp','x')"><select name=compteSelectionne><option selected value=first>Example</option></select></form><table id=table_resultat><tbody><tr><td>Report</td></tr><tr data-ftodocuments_iddocument="doc-test" data-ftodocuments_libelledocument="Test &amp; data"><td>Statement</td></tr></tbody></table>"#;
+    let ok = || body("afficher_pdf_ok");
+    exercise(
+        vec![
+            body(form),
+            body(form),
+            body("<form>otp</form>"),
+            ok(),
+            body("invalid"),
+            ok(),
+            body("%PDF-1.6\n%%EOF\n"),
+        ],
+        |c| {
+            let doc = c
+                .action(Statements {
+                    account: 0,
+                    start: "01/01/2026".into(),
+                    end: "31/01/2026".into(),
+                })
+                .unwrap();
+            assert_eq!(doc["rows"][1]["edit"], "pdf");
+            assert!(doc["rows"][0]["edit"].is_null());
+            assert!(!doc.to_string().contains("doc-test"));
+            assert!(
+                c.action(Select {
+                    version: 0,
+                    index: 1
+                })
+                .is_err()
+            );
+            let download = || Select {
+                version: 1,
+                index: 1,
+            };
+            assert!(c.action(download()).is_err());
+            assert!(c.action(download()).is_err());
+            assert!(c.action(download()).unwrap()["archive"].is_string());
         },
     );
 }

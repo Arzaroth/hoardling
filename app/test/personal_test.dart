@@ -1039,6 +1039,34 @@ void main() {
     );
   });
 
+  testWidgets('statement PDFs use the private file picker after selection', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    const channel = MethodChannel('hoardling/export');
+    final writes = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          writes.add(call.method);
+          return null;
+        });
+    client.events.addAll([
+      page('pdf'),
+      workflow({'archive': base64Encode(utf8.encode('%PDF-1.6'))}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Statements');
+    expect(writes, isEmpty);
+    await tap(tester, 'Synthetic entry');
+    expect((client.queries.last as ActionQuery).request, {
+      'op': 'select',
+      'version': 1,
+      'index': 0,
+    });
+    expect(writes, ['pdf']);
+    expect(stored, same(original));
+  });
   testWidgets('history export waits for a format and a deliberate download', (
     tester,
   ) async {
