@@ -658,7 +658,9 @@ class _FortuneoServicesState extends State<FortuneoServices> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(entry.label),
-              leading: entry.active == null
+              leading: entry.ownAccount
+                  ? const Icon(Icons.account_balance_outlined)
+                  : entry.active == null
                   ? null
                   : Icon(
                       entry.active!
@@ -668,6 +670,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                     ),
               subtitle: Text(
                 [
+                  if (entry.ownAccount) 'Fortuneo account',
                   if (entry.active case final state?)
                     state ? 'Active' : 'Inactive',
                   if (entry.active != true) ?entry.activationLabel,
@@ -685,14 +688,18 @@ class _FortuneoServicesState extends State<FortuneoServices> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(source.recipients[recipient!].label),
-            subtitle: const Text('Recipient'),
+            subtitle: Text(
+              source.recipients[recipient!].ownAccount
+                  ? 'Between your Fortuneo accounts'
+                  : 'Recipient',
+            ),
             trailing: TextButton(
               onPressed: busy ? null : () => setState(clearSelection),
               child: const Text('Change'),
             ),
           ),
           ...recipientDetails(source.recipients[recipient!]),
-          if (source.recipients[recipient!].active == true &&
+          if (source.recipients[recipient!].canTransfer &&
               limits?.any((v) => !v.inactive && (v.maximum ?? 0) > 0) == true)
             FilledButton.icon(
               onPressed: busy
@@ -720,24 +727,29 @@ class _FortuneoServicesState extends State<FortuneoServices> {
             ),
           if (limits case final rows?) ...limitView(rows),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.verified_user_outlined),
-            label: const Text("Check beneficiary name"),
-            onPressed: busy
-                ? null
-                : () {
-                    setState(() => verification = null);
-                    read(
-                      () => widget.reader.action({
-                        'op': 'verify',
-                        'version': data.version,
-                        'source': selected,
-                        'target': recipient,
-                      }),
-                      (result) => verification = result,
-                    );
-                  },
-          ),
+          if (source.recipients[recipient!].ownAccount)
+            const Text(
+              'Fortuneo account ownership and limits will be checked again before submission.',
+            )
+          else
+            OutlinedButton.icon(
+              icon: const Icon(Icons.verified_user_outlined),
+              label: const Text("Check beneficiary name"),
+              onPressed: busy
+                  ? null
+                  : () {
+                      setState(() => verification = null);
+                      read(
+                        () => widget.reader.action({
+                          'op': 'verify',
+                          'version': data.version,
+                          'source': selected,
+                          'target': recipient,
+                        }),
+                        (result) => verification = result,
+                      );
+                    },
+            ),
           if (verification case final check?) ...[
             ListTile(
               title: Text(check['title']! as String),

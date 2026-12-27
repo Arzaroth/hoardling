@@ -92,7 +92,8 @@ class Source {
 
 class Recipient {
   Recipient.fromJson(Json item)
-    : canCheckLimits = item['can_check_limits'] == true,
+    : ownAccount = item['own_account'] == true,
+      canCheckLimits = item['can_check_limits'] == true,
       active = item['active'] as bool?,
       owner = item['owner'] as String?,
       nickname = item['nickname'] as String?,
@@ -115,6 +116,9 @@ class Recipient {
   bool matches(String filter) => [label, owner, nickname, bic]
       .whereType<String>()
       .any((v) => v.toLowerCase().contains(filter.toLowerCase()));
+  final bool ownAccount;
+  bool get canTransfer =>
+      ownAccount ? canCheckLimits && active != false : active == true;
   final bool canCheckLimits;
   final bool? active;
   final String label;
