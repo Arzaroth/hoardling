@@ -43,6 +43,9 @@ external Pointer<Utf8> _limits(int handle, int version, int source, int target);
 @Native<Pointer<Utf8> Function(Uint64, Size)>(symbol: 'hoardling_card_status')
 external Pointer<Utf8> _cardStatus(int handle, int account);
 
+@Native<Pointer<Utf8> Function(Uint64, Uint8, Size)>(symbol: 'hoardling_report')
+external Pointer<Utf8> _report(int handle, int kind, int account);
+
 class LiveClient {
   const LiveClient();
 
@@ -76,6 +79,7 @@ class LiveClient {
         query.source,
         query.target,
       ),
+      ReportQuery() => _report(handle, query.kind.index, query.account),
       CardQuery() => _cardStatus(handle, query.account),
     }),
   );
@@ -241,6 +245,14 @@ class FortuneoReader implements BankReader {
     (event) => ((event['service']! as Json)['limits']! as List)
         .cast<Json>()
         .map(TransferLimit.fromJson)
+        .toList(),
+  );
+
+  Future<List<ReportRow>> report(ReportKind kind, int account) => _read(
+    ReportQuery(kind, account),
+    (event) => ((event['service']! as Json)['report']! as List)
+        .cast<Json>()
+        .map(ReportRow.fromJson)
         .toList(),
   );
 

@@ -39,30 +39,32 @@ class _AccountPageState extends State<AccountPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(child: _Header(account)),
-            DecoratedSliver(
-              decoration: BoxDecoration(
-                color: sheet,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
+            if (account.displayed != null)
+              DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: sheet,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                ),
+                sliver: SliverPadding(
+                  padding: const EdgeInsets.only(top: 12),
+                  sliver: _History(account.displayed),
                 ),
               ),
-              sliver: SliverPadding(
-                padding: const EdgeInsets.only(top: 12),
-                sliver: _History(account.displayed),
-              ),
-            ),
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Transform.translate(
-                offset: const Offset(0, -1),
-                child: ColoredBox(
-                  color: sheet,
-                  child: SizedBox(
-                    height: 24 + MediaQuery.paddingOf(context).bottom,
+            if (account.displayed != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Transform.translate(
+                  offset: const Offset(0, -1),
+                  child: ColoredBox(
+                    color: sheet,
+                    child: SizedBox(
+                      height: 24 + MediaQuery.paddingOf(context).bottom,
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -81,127 +83,156 @@ class _Header extends StatelessWidget {
     final reading = account.displayed;
     final problem = account.problem;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (reading != null) _Accounts(account),
-              if (reading != null)
-                SizedBox(
-                  height: MediaQuery.textScalerOf(context).scale(60),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      money(
-                        reading.balanceMinor,
-                        reading.currency,
-                        reading.minorDigits,
-                      ),
-                      style: text.displayLarge,
+        Stack(
+          children: [
+            if (reading != null)
+              Positioned(
+                right: -52,
+                top: 6,
+                width: 200,
+                height: 200,
+                child: IgnorePointer(
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => const LinearGradient(
+                      colors: [
+                        Colors.transparent,
+                        Color(0x55ffffff),
+                        Colors.white,
+                      ],
+                      stops: [0, .34, .72],
+                    ).createShader(bounds),
+                    child: AnimatedRotation(
+                      turns:
+                          account.busy &&
+                              !MediaQuery.disableAnimationsOf(context)
+                          ? .04
+                          : 0,
+                      duration: const Duration(milliseconds: 480),
+                      curve: Curves.easeOutCubic,
+                      child: const Engraving(),
                     ),
                   ),
                 ),
-              const SizedBox(height: 8),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _status(reading, problem),
-                  style: text.bodyMedium?.copyWith(
-                    color: problem == null
-                        ? Hoard.of(context).mist
-                        : Hoard.gold,
-                  ),
-                ),
               ),
-              if (reading != null)
-                Text(
-                  reading.balanceOnly
-                      ? 'Balance only'
-                      : reading.cardsAndAtmsOnly
-                      ? 'Cards and cash only · activity may be pending'
-                      : 'Activity may include pending payments',
-                  style: text.bodyMedium?.copyWith(
-                    color: Hoard.of(context).mist,
-                  ),
-                ),
-              if (account.bank.signedInAt case final signedIn?)
-                Text(
-                  "Signed in ${readAt(signedIn, DateTime.now())}${account.bank.usedSms ? ' · SMS' : ''}",
-                  style: text.bodyMedium?.copyWith(
-                    color: Hoard.of(context).mist,
-                  ),
-                ),
-              Wrap(
-                spacing: 18,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextButton(
-                    onPressed: account.busy
-                        ? null
-                        : account.needsSignIn
-                        ? account.connect
-                        : account.refresh,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      foregroundColor: Hoard.butter,
-                      disabledForegroundColor: Hoard.of(context).mist,
-                      textStyle: text.labelLarge,
+                  if (reading == null) ...[
+                    Center(child: Dragon(busy: account.busy, size: 148)),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Your accounts',
+                      style: text.headlineSmall?.copyWith(color: Hoard.butter),
                     ),
+                  ],
+                  if (reading != null) _Accounts(account),
+                  if (reading != null)
+                    SizedBox(
+                      height: MediaQuery.textScalerOf(context).scale(58),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          money(
+                            reading.balanceMinor,
+                            reading.currency,
+                            reading.minorDigits,
+                          ),
+                          style: text.displayLarge,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    liveRegion: true,
                     child: Text(
-                      account.busy
-                          ? 'Refreshing'
-                          : account.needsSignIn
-                          ? 'Sign in to ${account.choice.name}'
-                          : 'Refresh',
+                      _status(reading, problem),
+                      style: text.bodyMedium?.copyWith(
+                        color: problem == null
+                            ? Hoard.of(context).mist
+                            : Hoard.gold,
+                      ),
                     ),
                   ),
-                  if (account.bank.signedInAt != null)
-                    TextButton(
-                      onPressed: account.busy ? null : account.signOut,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Hoard.butter,
+                  if (reading != null)
+                    Text(
+                      reading.balanceOnly
+                          ? 'Balance only'
+                          : reading.cardsAndAtmsOnly
+                          ? 'Cards and cash only · activity may be pending'
+                          : 'Activity may include pending payments',
+                      style: text.bodyMedium?.copyWith(
+                        color: Hoard.of(context).mist,
                       ),
-                      child: const Text('Sign out'),
                     ),
-                ],
-              ),
-              if (account.bank case final FortuneoReader bank
-                  when bank.choice.id == 'fortuneo')
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final section in FortuneoSection.values)
-                      OutlinedButton.icon(
+                  if (account.bank.signedInAt case final signedIn?)
+                    Text(
+                      "Signed in ${readAt(signedIn, DateTime.now())}${account.bank.usedSms ? ' · SMS' : ''}",
+                      style: text.bodyMedium?.copyWith(
+                        color: Hoard.of(context).mist,
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.icon(
                         onPressed: account.busy
                             ? null
-                            : () => Navigator.push<void>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      FortuneoServices(account, bank, section),
-                                ),
-                              ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Hoard.butter,
-                          side: BorderSide(color: Hoard.of(context).mist),
+                            : account.needsSignIn
+                            ? account.connect
+                            : account.refresh,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Hoard.gold,
+                          foregroundColor: Hoard.ink,
+                          disabledForegroundColor: Hoard.butter,
+                          minimumSize: const Size(100, 48),
                         ),
-                        icon: Icon(section.icon, size: 18),
-                        label: Text(section.title),
+                        icon: account.busy
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  color: Hoard.butter,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                account.needsSignIn
+                                    ? Icons.key_rounded
+                                    : Icons.refresh_rounded,
+                                size: 20,
+                              ),
+                        label: Text(
+                          account.busy
+                              ? 'Refreshing'
+                              : account.needsSignIn
+                              ? 'Sign in to ${account.choice.name}'
+                              : 'Refresh',
+                        ),
                       ),
-                  ],
-                ),
-            ],
-          ),
+                      if (account.bank.signedInAt != null)
+                        TextButton(
+                          onPressed: account.busy ? null : account.signOut,
+                          style: TextButton.styleFrom(
+                            foregroundColor: Hoard.butter,
+                          ),
+                          child: const Text("Sign out"),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        Align(
-          alignment: Alignment.bottomRight,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 20),
-            child: Dragon(busy: account.busy),
-          ),
-        ),
+        if (account.bank case final FortuneoReader bank
+            when bank.choice.id == 'fortuneo')
+          ServiceMenu(account, bank),
       ],
     );
   }
@@ -298,11 +329,15 @@ class _History extends StatefulWidget {
 
 class _HistoryState extends State<_History> {
   String? month;
+  String? search;
 
   @override
   void didUpdateWidget(_History oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.reading != widget.reading) month = null;
+    if (oldWidget.reading != widget.reading) {
+      month = null;
+      search = null;
+    }
   }
 
   @override
@@ -323,12 +358,49 @@ class _HistoryState extends State<_History> {
     String period(Transaction row) =>
         row.day == null ? 'Undated' : format.format(row.day!);
     final months = reading.transactions.map(period).toSet();
-    final rows = month == null
+    final periodRows = month == null
         ? reading.transactions
         : reading.transactions.where((row) => period(row) == month).toList();
+    final rows = search == null
+        ? periodRows
+        : periodRows
+              .where((row) => row.label.toLowerCase().contains(search!))
+              .toList();
     final now = DateTime.now();
     return SliverMainAxisGroup(
       slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: search == null
+                      ? Text("Activity", style: text.headlineSmall)
+                      : TextField(
+                          autofocus: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          enableIMEPersonalizedLearning: false,
+                          decoration: const InputDecoration(
+                            hintText: 'Search activity',
+                          ),
+                          onChanged: (v) =>
+                              setState(() => search = v.trim().toLowerCase()),
+                        ),
+                ),
+                IconButton(
+                  tooltip: search == null ? 'Search activity' : 'Close search',
+                  onPressed: () =>
+                      setState(() => search = search == null ? '' : null),
+                  icon: Icon(
+                    search == null ? Icons.search_rounded : Icons.close_rounded,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         if (months.length > 1)
           SliverToBoxAdapter(
             child: Padding(
@@ -353,7 +425,9 @@ class _HistoryState extends State<_History> {
               [
                 if (reading.cardsAndAtmsOnly)
                   'Card payments and cash withdrawals only.',
-                if (rows.isEmpty)
+                if (rows.isEmpty && search != null)
+                  'No matching payments.'
+                else if (rows.isEmpty)
                   'The bank returned no payments for this account.'
                 else if (month != null)
                   'Showing ${rows.length} of ${reading.transactions.length} entries.'
@@ -379,7 +453,7 @@ class _HistoryState extends State<_History> {
                     header: true,
                     child: Text(
                       dayName(row.day, now),
-                      style: text.bodyMedium?.copyWith(color: quiet),
+                      style: text.titleMedium?.copyWith(color: quiet),
                     ),
                   ),
                 ),
@@ -414,9 +488,37 @@ class _Row extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           child: Row(
             children: [
+              if (MediaQuery.textScalerOf(context).scale(16) <= 21) ...[
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainer,
+                  child: Icon(
+                    row.amountMinor > 0
+                        ? Icons.south_west_rounded
+                        : Icons.north_east_rounded,
+                    size: 18,
+                    color: row.amountMinor > 0
+                        ? Hoard.of(context).credit
+                        : Hoard.of(context).quiet,
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
               Expanded(child: Text(row.label, style: text.bodyLarge)),
               const SizedBox(width: 16),
-              _Amount(row: row, reading: reading, style: text.titleMedium),
+              Expanded(
+                child: FittedBox(
+                  alignment: Alignment.centerRight,
+                  fit: BoxFit.scaleDown,
+                  child: _Amount(
+                    row: row,
+                    reading: reading,
+                    style: text.titleMedium,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

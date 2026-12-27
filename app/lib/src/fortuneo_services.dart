@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'account.dart';
 import 'engine.dart';
+import 'dragon.dart';
 import 'format.dart';
 import 'model.dart';
 import 'services.dart';
@@ -10,11 +11,135 @@ import 'theme.dart';
 enum FortuneoSection {
   transfers('Transfers', Icons.swap_horiz),
   beneficiaries('Beneficiaries', Icons.people_outline),
-  cards('Cards', Icons.credit_card);
+  cards('Cards', Icons.credit_card),
+  cardList('My cards', Icons.credit_card_rounded, ReportKind.cards),
+  virtual('Virtual cards', Icons.add_card_outlined, ReportKind.virtualCards),
+  purchases(
+    'Virtual card activity',
+    Icons.receipt_long_outlined,
+    ReportKind.virtualActivity,
+  ),
+  alerts('Bank alerts', Icons.notifications_none_rounded, ReportKind.alerts),
+  forecast('Forecast', Icons.event_note_outlined, ReportKind.forecast),
+  details(
+    'Account details',
+    Icons.account_balance_outlined,
+    ReportKind.accounts,
+  ),
+  messages('Message subjects', Icons.mail_outline_rounded, ReportKind.messages),
+  requests('Service requests', Icons.inbox_outlined, ReportKind.requests);
 
-  const FortuneoSection(this.title, this.icon);
+  const FortuneoSection(this.title, this.icon, [this.report]);
+  final ReportKind? report;
   final String title;
   final IconData icon;
+}
+
+class ServiceMenu extends StatelessWidget {
+  const ServiceMenu(this.account, this.bank, {super.key});
+  final Account account;
+  final FortuneoReader bank;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    void open(FortuneoSection section) => Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FortuneoServices(account, bank, section),
+      ),
+    );
+    Future<void> more() async {
+      final section = await showModalBottomSheet<FortuneoSection>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+                  child: Text(
+                    'Fortuneo services',
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                ),
+                for (final s in FortuneoSection.values.skip(3))
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: Icon(s.icon, color: theme.colorScheme.primary),
+                    title: Text(s.title),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(ctx, s),
+                  ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (context.mounted && section != null) open(section);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 18),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final columns =
+              (bounds.maxWidth / MediaQuery.textScalerOf(context).scale(91))
+                  .floor()
+                  .clamp(1, 4);
+          final count = columns == 3 ? 2 : columns;
+          return Wrap(
+            alignment: WrapAlignment.center,
+            runSpacing: 10,
+            children: [
+              for (final item in [...FortuneoSection.values.take(3), null])
+                SizedBox(
+                  width: bounds.maxWidth / count,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: account.busy
+                        ? null
+                        : item == null
+                        ? more
+                        : () => open(item),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: Hoard.butter.withValues(alpha: .13),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            item?.icon ?? Icons.more_horiz,
+                            color: Hoard.butter,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item?.title ?? 'More',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: Hoard.butter,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class FortuneoServices extends StatefulWidget {
@@ -33,6 +158,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   int? recipient;
   List<TransferLimit>? limits;
   bool? active;
+  List<ReportRow>? report;
   bool busy = false;
   String? error;
   String filter = '';
@@ -65,6 +191,8 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   }
 
   bool get cards => widget.section == FortuneoSection.cards;
+  bool get requiresCurrent =>
+      cards || widget.section == FortuneoSection.forecast;
   bool get current =>
       widget.account.displayed?.product == 'current' &&
       widget.reader.lastReadAt == widget.account.reading?.receivedAt;
@@ -73,11 +201,23 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !widget.account.needsSignIn && (!cards || current)) load();
+      if (mounted &&
+          !widget.account.needsSignIn &&
+          (!requiresCurrent || current)) {
+        load();
+      }
     });
   }
 
   void load() {
+    if (widget.section.report case final kind?) {
+      setState(() => report = null);
+      read(
+        () => widget.reader.report(kind, widget.account.selected),
+        (result) => report = result,
+      );
+      return;
+    }
     if (cards) {
       setState(() => active = null);
       read(
@@ -116,27 +256,62 @@ class _FortuneoServicesState extends State<FortuneoServices> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
           children: [
+            if (cards) ...[
+              for (final section in [
+                FortuneoSection.cardList,
+                FortuneoSection.virtual,
+                FortuneoSection.purchases,
+              ])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(section.icon, color: theme.colorScheme.primary),
+                  title: Text(section.title),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: busy
+                      ? null
+                      : () async {
+                          await Navigator.push<void>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => FortuneoServices(
+                                widget.account,
+                                widget.reader,
+                                section,
+                              ),
+                            ),
+                          );
+                          if (mounted) setState(() {});
+                        },
+                ),
+              const Divider(height: 30),
+            ],
             if (widget.account.needsSignIn)
               const Text('Return to the account and sign in to Fortuneo.')
-            else if (cards && !current)
+            else if (requiresCurrent && !current)
               const Text(
-                'Select a current account and refresh its balance to check card status.',
+                'Select a current account and refresh its balance first.',
               )
             else ...[
-              Text(switch (widget.section) {
-                FortuneoSection.cards =>
-                  'Card status for the selected current account',
-                FortuneoSection.transfers =>
-                  'Choose a recipient to check standard, instant and scheduled transfer limits. Sending money is unavailable.',
-                FortuneoSection.beneficiaries =>
-                  'Recipients by debit account. Editing beneficiaries is unavailable.',
-              }, style: theme.textTheme.titleMedium),
+              if (widget.section == FortuneoSection.messages)
+                const Text('Up to 100 message subjects from Fortuneo.'),
+              if (widget.section.report == null)
+                Text(switch (widget.section) {
+                  FortuneoSection.cards =>
+                    'Card status for the selected current account',
+                  FortuneoSection.transfers =>
+                    'Choose a recipient to check standard, instant and scheduled transfer limits. Sending money is unavailable.',
+                  FortuneoSection.beneficiaries =>
+                    'Choose a debit account to see its recipients.',
+                  _ => throw StateError('Unknown section'),
+                }, style: theme.textTheme.titleMedium),
               const SizedBox(height: 16),
               if (busy) ...[
                 const LinearProgressIndicator(),
                 const SizedBox(height: 8),
                 Text(
-                  cards
+                  widget.section.report != null
+                      ? 'Loading ${widget.section.title.toLowerCase()}…'
+                      : cards
                       ? 'Checking card status…'
                       : recipient == null
                       ? 'Loading beneficiaries…'
@@ -171,12 +346,31 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   label: Text(
                     error != null && recipient == null
                         ? 'Retry'
+                        : widget.section.report != null
+                        ? 'Refresh'
                         : cards
                         ? 'Refresh card status'
                         : 'Reload beneficiaries',
                   ),
                 ),
               if (directory case final data?) ...directoryView(data),
+              if (report case final rows?) ...[
+                if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: Text(
+                      'Fortuneo returned no entries.',
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ),
+                for (final row in rows)
+                  _ReportEntry(
+                    row,
+                    plastic:
+                        widget.section == FortuneoSection.virtual ||
+                        widget.section == FortuneoSection.cardList,
+                  ),
+              ],
             ],
           ],
         ),
@@ -244,10 +438,22 @@ class _FortuneoServicesState extends State<FortuneoServices> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(entry.label),
+              leading: entry.active == null
+                  ? null
+                  : Icon(
+                      entry.active!
+                          ? Icons.verified_outlined
+                          : Icons.schedule_rounded,
+                      semanticLabel: entry.active! ? 'Active' : 'Inactive',
+                    ),
               subtitle: Text(
-                entry.canCheckLimits
-                    ? 'Check transfer limits'
-                    : 'Limits unavailable',
+                [
+                  if (entry.active case final state?)
+                    state ? 'Active' : 'Inactive',
+                  entry.canCheckLimits
+                      ? 'Check transfer limits'
+                      : 'Limits unavailable',
+                ].join(' · '),
               ),
               trailing: entry.canCheckLimits
                   ? const Icon(Icons.chevron_right)
@@ -322,5 +528,99 @@ class _FortuneoServicesState extends State<FortuneoServices> {
         'The amount stays on this phone. Limits can change. Only Fortuneo can confirm a transfer.',
       ),
     ];
+  }
+}
+
+class _ReportEntry extends StatelessWidget {
+  const _ReportEntry(this.row, {required this.plastic});
+  final ReportRow row;
+  final bool plastic;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = row.ending == null
+        ? row.title
+        : '${row.title}  •••• ${row.ending}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (plastic)
+            Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Hoard.of(context).lagoon,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Stack(
+                children: [
+                  const Positioned(
+                    right: -60,
+                    top: -36,
+                    width: 230,
+                    height: 230,
+                    child: Engraving(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row.title,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Hoard.butter,
+                          ),
+                        ),
+                        const SizedBox(height: 44),
+                        if (row.ending case final last?)
+                          Text(
+                            '••••  $last',
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: Hoard.gold,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Text(name, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 10),
+          for (final (label, value) in [
+            ...row.amounts.map((pair) => (pair.$1, money(pair.$2, 'EUR', 2))),
+            ...row.fields,
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: Hoard.of(context).quiet,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const Divider(height: 14),
+        ],
+      ),
+    );
   }
 }

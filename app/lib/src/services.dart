@@ -18,6 +18,41 @@ class CardQuery extends ServiceQuery {
   final int account;
 }
 
+enum ReportKind {
+  cards,
+  virtualCards,
+  virtualActivity,
+  alerts,
+  forecast,
+  accounts,
+  messages,
+  requests,
+}
+
+class ReportQuery extends ServiceQuery {
+  const ReportQuery(this.kind, this.account);
+  final ReportKind kind;
+  final int account;
+}
+
+class ReportRow {
+  ReportRow.fromJson(Json json)
+    : title = json['title']! as String,
+      ending = json['ending'] as String?,
+      fields = [
+        for (final row in json['fields']! as List)
+          ((row as List)[0] as String, row[1] as String),
+      ],
+      amounts = [
+        for (final row in json['amounts']! as List)
+          ((row as List)[0] as String, row[1] as int),
+      ];
+  final String title;
+  final String? ending;
+  final List<(String, String)> fields;
+  final List<(String, int)> amounts;
+}
+
 typedef Json = Map<String, Object?>;
 
 class Directory {
@@ -41,15 +76,17 @@ class Source {
           .map(
             (item) => (
               canCheckLimits: item['can_check_limits'] == true,
+              active: item['active'] as bool?,
               label: [
                 item['label']! as String,
                 if (item['bank'] case final String bank) bank,
+                if (item['ending'] case final String last) '•••• $last',
               ].join(' · '),
             ),
           )
           .toList();
   final String label;
-  final List<({String label, bool canCheckLimits})> recipients;
+  final List<({String label, bool canCheckLimits, bool? active})> recipients;
 }
 
 class TransferLimit {
