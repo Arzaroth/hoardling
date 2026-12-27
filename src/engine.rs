@@ -120,6 +120,12 @@ pub enum Action {
         index: usize,
         reveal: bool,
     },
+    GenerateReceipt {
+        review: u64,
+    },
+    CheckReceipt {
+        ticket: u64,
+    },
     TransactionDetails {
         account: usize,
         index: usize,

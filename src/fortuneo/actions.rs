@@ -11,6 +11,7 @@ mod archive;
 mod cards;
 mod forms;
 mod mail;
+mod receipt;
 const BAD: Failure = "Fortuneo did not return the expected information. Reload this service.";
 const STALE: Failure = "This selection has expired. Reload the service.";
 const UNKNOWN: Failure = "The result is unknown. Check Fortuneo before trying again.";
@@ -70,6 +71,7 @@ pub(super) struct Workspace {
     opened: Option<(usize, mail::Message)>,
     reply: Option<(usize, mail::Topic)>,
     challenge_id: u64,
+    receipts: receipt::Receipts,
     document_challenge: Option<(Instant, usize, forms::DocumentChallenge)>,
 }
 
@@ -100,6 +102,7 @@ enum Change {
 
 impl Workspace {
     pub(super) fn invalidate_document(&mut self) {
+        self.receipts.clear();
         self.document_challenge = None;
     }
 
@@ -117,6 +120,12 @@ impl Workspace {
         };
         let current = |i| selected(i).map(|a| a.reference.as_str());
         let pending = self.document_challenge.take();
+        if !matches!(
+            action,
+            Action::GenerateReceipt { .. } | Action::CheckReceipt { .. }
+        ) {
+            self.receipts.clear();
+        }
         let result = match action {
             Action::DocumentCode {
                 version,
@@ -140,6 +149,8 @@ impl Workspace {
                     _ => Err(STALE),
                 }
             }
+            Action::GenerateReceipt { review } => self.receipts.generate(s, key, review),
+            Action::CheckReceipt { ticket } => self.receipts.check(s, key, ticket),
             Action::TransactionDetails {
                 account,
                 index,
@@ -159,7 +170,7 @@ impl Workspace {
                         .map(|detail| (&a.reference, detail))
                 })
                 .ok_or(STALE)
-                .and_then(|(id, detail)| activity::booked(s, key, id, detail)),
+                .and_then(|(id, detail)| activity::booked(s, key, id, detail, &mut self.receipts)),
             Action::Debits {
                 account,
                 creditor,
@@ -305,7 +316,10 @@ impl Workspace {
             }
             _ => Err(STALE),
         };
-        if matches!(result, Err(BAD | STALE | UNKNOWN | mail::INVALID_FILE)) {
+        if matches!(
+            result,
+            Err(BAD | STALE | UNKNOWN | receipt::EXPIRED | mail::INVALID_FILE)
+        ) {
             s.retain_session = true;
         }
         result

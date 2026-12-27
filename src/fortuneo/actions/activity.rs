@@ -250,6 +250,7 @@ pub(super) fn booked(
     key: &HeaderValue,
     id: &str,
     detail: &crate::engine::TransactionDetail,
+    receipts: &mut receipt::Receipts,
 ) -> Result<Value> {
     let data = get(s, key, &detail.0)?;
     if detail.0.starts_with("card-api/") {
@@ -304,5 +305,11 @@ pub(super) fn booked(
     if info.is_empty() {
         return Err(BAD);
     }
-    Ok(json!({"info":info}))
+    let mut result = json!({"info":info});
+    if let Some(payment_id) = payment["id"].as_str()
+        && detail.0 == format!("payment-request/v1/accounts/{id}/payments/{payment_id}/details")
+    {
+        receipts.offer(&mut result, payment, id);
+    }
+    Ok(result)
 }

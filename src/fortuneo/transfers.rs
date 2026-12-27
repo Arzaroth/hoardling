@@ -76,7 +76,10 @@ impl Reader for WebReader<'_> {
     ) -> std::result::Result<Value, ReadError> {
         use crate::engine::Action::*;
         let correction = self.correction.take();
-        if !matches!(action, DocumentCode { .. }) {
+        if !matches!(
+            action,
+            DocumentCode { .. } | GenerateReceipt { .. } | CheckReceipt { .. }
+        ) {
             self.actions.invalidate_document();
         }
         if matches!(
