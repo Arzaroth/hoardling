@@ -1034,6 +1034,77 @@ void main() {
     },
   );
 
+  testWidgets('operation SMS needs separate delivery and final approval', (
+    tester,
+  ) async {
+    journal(unresolved: true);
+    await services(tester);
+    final original = stored;
+    client.events.addAll([
+      workflow({
+        'state': 'choose_code',
+        'codeReview': 5,
+        'codeSummary': 'Example transfer',
+        'phones': ['•• 12'],
+      }),
+      workflow({
+        'state': 'enter_code',
+        'codeReview': 5,
+        'codeSummary': 'Example transfer',
+        'phone': '•• 12',
+      }),
+      workflow({'state': 'transfer_approved', 'summary': 'Example transfer'}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Approval status');
+    await tap(tester, 'Check status');
+    await tap(tester, '•• 12');
+    await tap(tester, 'Cancel');
+    expect((client.queries.last as ActionQuery).request['op'], 'approval');
+    await tap(tester, '•• 12');
+    await tap(tester, 'Send code');
+    expect((client.queries.last as ActionQuery).request, {
+      'op': 'request_operation_code',
+      'review': 5,
+      'index': 0,
+    });
+    expect(find.byType(TextField), findsNWidgets(6));
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).autofillHints,
+      isNull,
+    );
+    await tester.enterText(find.byType(TextField).first, '012345');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Review approval');
+    await tap(tester, 'Cancel');
+    expect(
+      (client.queries.last as ActionQuery).request['op'],
+      'request_operation_code',
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Review approval'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(find.byType(TextField).first, '012345');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Review approval');
+    await tap(tester, 'Approve operation');
+    expect((client.queries.last as ActionQuery).request, {
+      'op': 'confirm_operation_code',
+      'review': 5,
+    });
+    expect(find.text('Approval received'), findsOneWidget);
+    expect(stored, same(original));
+  });
+
   testWidgets('pending approval withdrawal is separate from reconciliation', (
     tester,
   ) async {

@@ -47,10 +47,38 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                     "/carte-virtuelle/api/virtual-card-api/v1/virtual-cards/item"
                 );
             }
+            if path.ends_with("/security/operation/otp/contact-information") {
+                assert_eq!(req.method(), reqwest::Method::GET);
+            }
+            if path.ends_with("/pending-operations/validate")
+                || path.ends_with("/demo/virtual-cards") && req.method() == reqwest::Method::POST
+            {
+                assert_eq!(req.headers()["X-Arkea-OperationId"], "test-op");
+                assert_eq!(req.headers()["X-Arkea-SecuChannel"], "SMS");
+                assert_eq!(req.headers()["X-ARKEA-otp"], "012345");
+                assert!(req.headers()["X-ARKEA-otp"].is_sensitive());
+            } else {
+                assert!(!req.headers().contains_key("X-ARKEA-otp"));
+            }
             if req.method() == reqwest::Method::POST {
                 let b: Value =
                     serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
                 match path {
+                    "/security/operation/otp" | "/carte-virtuelle/api/security/operation/otp" => {
+                        assert_eq!(
+                            b,
+                            json!({"operationId":"test-op","typeMedia":"SMS","template":"FTOFROTP","valueMedia":"opaque"})
+                        )
+                    }
+                    "/security/pending-operations/validate" => {
+                        assert_eq!(b, json!({"type":"SUBMITTED"}))
+                    }
+                    "/carte-virtuelle/api/virtual-card-api/v1/cards/demo/virtual-cards" => {
+                        assert_eq!(
+                            b,
+                            json!({"maxAmount":{"value":8.35,"currency":"EUR"},"validitySpan":2})
+                        )
+                    }
                     "/payment-api/v1/beneficiary-check" => {
                         assert_eq!(b["beneficiaryAccountId"], "to")
                     }
@@ -843,4 +871,149 @@ fn withdraw_only_the_pending_review_once_and_verify_the_result() {
             }
         });
     }
+}
+
+const CONTACTS: &str = r#"{"portable":{"preferredCommunicationCanal":"SMS","numeroMasque":"XX 12","numeroCrypte":"opaque"},"telephonesFixes":[{"preferredCommunicationCanal":"OTHER"}]}"#;
+fn request_code(review: u64) -> crate::engine::Action {
+    RequestOperationCode { review, index: 0 }
+}
+fn approve_code(review: u64, code: &str) -> crate::engine::Action {
+    ConfirmOperationCode {
+        review,
+        code: code.into(),
+    }
+}
+
+#[test]
+fn operation_code_is_separate_from_login_and_never_automatically_replayed() {
+    let setup = || {
+        vec![
+            body(SOURCE),
+            body(SOURCE),
+            body(CHECK),
+            body(SOURCE),
+            created(CREATED),
+            body(CHALLENGE.replace("XCANAL", "SMS")),
+            body(CONTACTS),
+            body("{}"),
+        ]
+    };
+    for outcome in ["approved", "refused", "different"] {
+        let mut replies = setup();
+        match outcome {
+            "approved" => replies.extend([body("{}"), body(VALID)]),
+            "different" => replies.push(body(r#"{"operationId":"other"}"#)),
+            _ => replies.push(status(403)),
+        }
+        exercise(replies, |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            let review = c.action(transfer(835)).unwrap();
+            let choice = c.action(Submit { review: 1 }).unwrap();
+            assert_eq!(choice["codeSummary"], review["summary"]);
+            assert_eq!(choice["phones"], json!(["•• 12"]));
+            assert!(!choice.to_string().contains("opaque"));
+            assert!(c.action(request_code(1)).is_err());
+            assert!(
+                c.action(RequestOperationCode {
+                    review: 2,
+                    index: 1
+                })
+                .is_err()
+            );
+            assert!(c.action(approve_code(2, "012345")).is_err());
+            let prompt = c.action(request_code(2)).unwrap();
+            assert_eq!(prompt["phone"], "•• 12");
+            assert_eq!(c.action(Approval).unwrap(), prompt);
+            assert!(c.action(request_code(2)).is_err());
+            assert!(c.action(approve_code(2, "12a456")).is_err());
+            assert!(c.action(approve_code(3, "012345")).is_err());
+            let result = c.action(approve_code(2, "012345"));
+            if outcome == "approved" {
+                assert_eq!(result.unwrap()["state"], "transfer_approved");
+            } else {
+                assert!(result.is_err());
+            }
+            assert!(c.action(approve_code(2, "012345")).is_err());
+            assert!(c.action(request_code(2)).is_err());
+            assert!(c.action(transfer(835)).is_err());
+        });
+    }
+}
+
+#[test]
+fn virtual_card_code_uses_reviewed_settings_and_reveals_only_the_returned_card() {
+    let mut details: Value = serde_json::from_str(DETAILS).unwrap();
+    details["active"] = json!(true);
+    details["id"] = json!("generated");
+    exercise(
+        vec![
+            body(CARD),
+            body(CARD),
+            created(CHALLENGE.replace("XCANAL", "SMS")),
+            body(CONTACTS),
+            created("{}"),
+            created(details.to_string()),
+            body(details.to_string().replace("generated", "another")),
+            body(details.to_string()),
+        ],
+        |c| {
+            c.action(CardSources).unwrap();
+            c.action(card(2)).unwrap();
+            let choice = c.action(Submit { review: 2 }).unwrap();
+            assert_eq!(choice["codeReview"], 3);
+            assert!(c.action(Reveal).is_err());
+            c.action(request_code(3)).unwrap();
+            assert_eq!(
+                c.action(approve_code(3, "012345")).unwrap(),
+                json!({"state":"card_approved"})
+            );
+            assert!(c.action(approve_code(3, "012345")).is_err());
+            assert!(c.action(Reveal).is_err());
+            assert_eq!(c.action(Reveal).unwrap()["code"], "000");
+        },
+    );
+}
+
+#[test]
+fn challenge_selection_honors_the_bank_and_refuses_ambiguous_destinations() {
+    let setup = |auth: &str| {
+        vec![
+            body(CARD),
+            body(CARD),
+            created(CHALLENGE.replace("XCANAL", auth)),
+        ]
+    };
+    exercise(setup(r#"SMS","XCANAL"#), |c| {
+        c.action(CardSources).unwrap();
+        c.action(card(2)).unwrap();
+        assert_eq!(c.action(Submit { review: 2 }).unwrap()["state"], "pending");
+        assert!(c.action(request_code(3)).is_err());
+        assert!(c.action(approve_code(3, "012345")).is_err());
+    });
+    let mut duplicate: Value = serde_json::from_str(CONTACTS).unwrap();
+    duplicate["portablePro"] = duplicate["portable"].clone();
+    for invalid in [
+        duplicate.to_string(),
+        CONTACTS.replace("XX 12", "123456"),
+        "{}".into(),
+    ] {
+        let mut replies = setup("SMS");
+        replies.push(body(invalid));
+        exercise(replies, |c| {
+            c.action(CardSources).unwrap();
+            c.action(card(2)).unwrap();
+            assert!(c.action(Submit { review: 2 }).is_err());
+            assert!(c.action(request_code(3)).is_err());
+        });
+    }
+    let mut replies = setup("SMS");
+    replies.extend([body(CONTACTS), body(r#"{"operationId":"other"}"#)]);
+    exercise(replies, |c| {
+        c.action(CardSources).unwrap();
+        c.action(card(2)).unwrap();
+        c.action(Submit { review: 2 }).unwrap();
+        assert!(c.action(request_code(3)).is_err());
+        assert!(c.action(request_code(3)).is_err());
+        assert!(c.action(approve_code(3, "012345")).is_err());
+    });
 }
