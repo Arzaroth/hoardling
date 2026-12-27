@@ -2,6 +2,11 @@ sealed class ServiceQuery {
   const ServiceQuery();
 }
 
+class ActionQuery extends ServiceQuery {
+  const ActionQuery(this.request);
+  final Json request;
+}
+
 class DirectoryQuery extends ServiceQuery {
   const DirectoryQuery();
 }

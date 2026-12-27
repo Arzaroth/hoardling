@@ -46,6 +46,25 @@ external Pointer<Utf8> _cardStatus(int handle, int account);
 @Native<Pointer<Utf8> Function(Uint64, Uint8, Size)>(symbol: 'hoardling_report')
 external Pointer<Utf8> _report(int handle, int kind, int account);
 
+@Native<Pointer<Utf8> Function(Uint64, Pointer<Uint8>, Size)>(
+  symbol: 'hoardling_action',
+)
+external Pointer<Utf8> _action(int handle, Pointer<Uint8> data, int length);
+
+Pointer<Utf8> _dispatch(int handle, Json request) {
+  final bytes = utf8.encode(jsonEncode(request));
+  final input = malloc<Uint8>(bytes.length);
+  final buffer = input.asTypedList(bytes.length);
+  try {
+    buffer.setAll(0, bytes);
+    return _action(handle, input, bytes.length);
+  } finally {
+    buffer.fillRange(0, buffer.length, 0);
+    bytes.fillRange(0, bytes.length, 0);
+    malloc.free(input);
+  }
+}
+
 class LiveClient {
   const LiveClient();
 
@@ -72,6 +91,7 @@ class LiveClient {
 
   Future<Object?> service(int handle, ServiceQuery query) => Isolate.run(
     () => _decode(switch (query) {
+      ActionQuery() => _dispatch(handle, query.request),
       DirectoryQuery() => _sources(handle),
       LimitQuery() => _limits(
         handle,
@@ -233,6 +253,9 @@ class FortuneoReader implements BankReader {
     lastReadAt = reading.receivedAt;
     return reading;
   });
+
+  Future<Json> action(Json request) =>
+      _read(ActionQuery(request), (event) => event['action']! as Json);
 
   Future<Directory> directory() => _read(
     const DirectoryQuery(),

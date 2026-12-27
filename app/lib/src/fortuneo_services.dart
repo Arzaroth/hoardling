@@ -7,6 +7,7 @@ import 'format.dart';
 import 'model.dart';
 import 'services.dart';
 import 'theme.dart';
+import 'workflow.dart';
 
 enum FortuneoSection {
   transfers('Transfers', Icons.swap_horiz),
@@ -49,7 +50,7 @@ class ServiceMenu extends StatelessWidget {
       ),
     );
     Future<void> more() async {
-      final section = await showModalBottomSheet<FortuneoSection>(
+      final section = await showModalBottomSheet<Object>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
@@ -73,13 +74,24 @@ class ServiceMenu extends StatelessWidget {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.pop(ctx, s),
                   ),
+                const Divider(),
+                for (final t in BankTask.values)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: Icon(t.icon, color: theme.colorScheme.primary),
+                    title: Text(t.title),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pop(ctx, t),
+                  ),
                 const SizedBox(height: 12),
               ],
             ),
           ),
         ),
       );
-      if (context.mounted && section != null) open(section);
+      if (!context.mounted) return;
+      if (section is FortuneoSection) open(section);
+      if (section is BankTask) openTask(context, account, bank, section);
     }
 
     return Padding(
@@ -158,6 +170,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   int? recipient;
   List<TransferLimit>? limits;
   bool? active;
+  Json? verification;
   List<ReportRow>? report;
   bool busy = false;
   String? error;
@@ -183,6 +196,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   }
 
   void clearSelection() {
+    verification = null;
     recipient = null;
     limits = null;
     amount = '';
@@ -285,6 +299,26 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 ),
               const Divider(height: 30),
             ],
+            if (!widget.account.needsSignIn && !busy)
+              for (final task in switch (widget.section) {
+                FortuneoSection.cards => [
+                  BankTask.region,
+                  BankTask.limits,
+                  BankTask.contactless,
+                  BankTask.online,
+                ],
+                FortuneoSection.transfers => [BankTask.orders],
+                FortuneoSection.beneficiaries => [BankTask.external],
+                FortuneoSection.alerts => [BankTask.thresholds],
+                FortuneoSection.messages => [BankTask.inbox, BankTask.contact],
+                _ => <BankTask>[],
+              })
+                TextButton.icon(
+                  onPressed: () =>
+                      openTask(context, widget.account, widget.reader, task),
+                  icon: Icon(task.icon),
+                  label: Text(task.title),
+                ),
             if (widget.account.needsSignIn)
               const Text('Return to the account and sign in to Fortuneo.')
             else if (requiresCurrent && !current)
@@ -471,6 +505,30 @@ class _FortuneoServicesState extends State<FortuneoServices> {
             ),
           ),
           if (limits case final rows?) ...limitView(rows),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.verified_user_outlined),
+            label: const Text("Check beneficiary name"),
+            onPressed: busy
+                ? null
+                : () {
+                    setState(() => verification = null);
+                    read(
+                      () => widget.reader.action({
+                        'op': 'verify',
+                        'version': data.version,
+                        'source': selected,
+                        'target': recipient,
+                      }),
+                      (result) => verification = result,
+                    );
+                  },
+          ),
+          if (verification case final check?)
+            ListTile(
+              title: Text(check['title']! as String),
+              subtitle: Text(check['text']! as String),
+            ),
         ],
       ],
     ];
