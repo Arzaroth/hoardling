@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import 'account.dart';
 import 'engine.dart';
@@ -18,6 +20,9 @@ enum BankTask {
   orders('Scheduled transfers', Icons.event_repeat_rounded, true),
   external('External accounts', Icons.account_balance_outlined, true),
   mandates('Direct debit mandates', Icons.receipt_long_outlined, true),
+  debits('Direct debit search', Icons.search_rounded, true),
+  iban('Account IBAN', Icons.numbers_rounded, true),
+  history('Export history', Icons.download_rounded, true),
   documents('Statements', Icons.description_outlined, true);
 
   const BankTask(this.title, this.icon, [this.current = false]);
@@ -64,6 +69,7 @@ class _WorkflowState extends State<WorkflowPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
+          widget.task != BankTask.history &&
           !widget.account.needsSignIn &&
           (!widget.task.current || current)) {
         load();
@@ -93,6 +99,35 @@ class _WorkflowState extends State<WorkflowPage> {
       return null;
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String format = 'csv';
+  late DateTimeRange dates = DateTimeRange(
+    start: DateTime.now().subtract(const Duration(days: 30)),
+    end: DateTime.now(),
+  );
+  String day(DateTime date) => DateFormat('dd/MM/yyyy').format(date);
+  Future<void> export() async {
+    final reply = await run({
+      'op': 'history',
+      'account': widget.account.selected,
+      'start': day(dates.start),
+      'end': day(dates.end),
+      'format': format,
+    });
+    if (!mounted || reply == null) return;
+    try {
+      final data = base64Decode(reply['archive']! as String);
+      try {
+        await const MethodChannel(
+          'hoardling/export',
+        ).invokeMethod<void>('save', data);
+      } finally {
+        data.fillRange(0, data.length, 0);
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = 'Could not open the file picker.');
     }
   }
 
@@ -193,7 +228,47 @@ class _WorkflowState extends State<WorkflowPage> {
               const Text(
                 'Select a current account and refresh its balance first.',
               )
-            else ...[
+            else if (task == BankTask.history) ...[
+              const Text(
+                'Save a ZIP from Fortuneo for the selected current account. The file is outside the app lock. Choose a private location.',
+              ),
+              const SizedBox(height: 20),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text('${day(dates.start)} – ${day(dates.end)}'),
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final range = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(1900),
+                          lastDate: DateTime.now(),
+                          initialDateRange: dates,
+                        );
+                        if (range != null && mounted) {
+                          setState(() => dates = range);
+                        }
+                      },
+              ),
+              const SizedBox(height: 18),
+              SegmentedButton<String>(
+                segments: [
+                  for (final f in ['csv', 'qif', 'txt'])
+                    ButtonSegment(value: f, label: Text(f.toUpperCase())),
+                ],
+                selected: {format},
+                onSelectionChanged: busy
+                    ? null
+                    : (v) => setState(() => format = v.single),
+              ),
+              const SizedBox(height: 20),
+              if (error case final notice?)
+                Text(notice, style: TextStyle(color: theme.colorScheme.error)),
+              FilledButton(
+                onPressed: busy ? null : export,
+                child: Text(busy ? 'Downloading…' : 'Download ZIP'),
+              ),
+            ] else ...[
               if (task == BankTask.inbox && message == null)
                 TextButton.icon(
                   onPressed: busy

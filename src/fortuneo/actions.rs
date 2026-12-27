@@ -76,21 +76,27 @@ impl Workspace {
         action: Action,
         reading: Option<&crate::engine::Reading>,
     ) -> Result<Value> {
+        let current = |i: usize| {
+            reading
+                .and_then(|r| r.accounts().nth(i))
+                .filter(|a| a.product == crate::engine::Product::Current)
+                .map(|a| a.reference.as_str())
+        };
         let result = match action {
+            Action::History {
+                account,
+                start,
+                end,
+                format,
+            } => current(account)
+                .ok_or(STALE)
+                .and_then(|id| forms::history(s, key, id, &start, &end, &format)),
             Action::Open { page, account } => {
                 self.version += 1;
                 self.choices.clear();
                 self.reviewed = None;
-                self.open(
-                    s,
-                    key,
-                    &page,
-                    reading
-                        .and_then(|r| r.accounts().nth(account))
-                        .filter(|a| a.product == crate::engine::Product::Current)
-                        .map(|a| a.reference.as_str()),
-                )
-                .map(|rows| json!({"version":self.version,"rows":rows}))
+                self.open(s, key, &page, current(account))
+                    .map(|rows| json!({"version":self.version,"rows":rows}))
             }
             Action::Select { version, index } if self.version == version => {
                 match self.choices.get(index) {
@@ -200,6 +206,28 @@ impl Workspace {
                         }
                     }
                 }
+            }
+            "iban" => {
+                let accounts = get(s, key, "account-api/v2/accounts")?;
+                let selected = current.ok_or(STALE)?;
+                let item = accounts
+                    .as_array()
+                    .ok_or(BAD)?
+                    .iter()
+                    .find(|row| {
+                        row["id"] == selected
+                            && row["visible"] == true
+                            && row["restricted"] == false
+                    })
+                    .ok_or(BAD)?;
+                let iban = label(&item["iban"])
+                    .filter(|v| {
+                        (15..=34).contains(&v.len())
+                            && v.bytes()
+                                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+                    })
+                    .ok_or(BAD)?;
+                rows.push(json!({"title":"IBAN","detail":iban.as_bytes().chunks(4).map(|v|std::str::from_utf8(v).unwrap()).collect::<Vec<_>>().join(" ")}));
             }
             "region" => {
                 let setting = forms::region(s, key, current.ok_or(STALE)?)?;

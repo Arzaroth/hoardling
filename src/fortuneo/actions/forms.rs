@@ -146,6 +146,10 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
             "realiser-operations/operations-en-cours/initialiser-operations-en-cours.jsp",
             "#tablePonctuelle, #ope_per",
         ),
+        "debits" => (
+            "prelevements/rechercher-prelevement/initialiser-rechercher-prelevement.jsp",
+            "#tabPrelevements",
+        ),
         "mandates" => (
             "prelevements/gerer-mes-prelevements/gerer-mes-prelevements.jsp",
             "#tabGestionPrelevements",
@@ -172,7 +176,30 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
         ),
         _ => return Err(BAD),
     };
-    let doc = fetch(s, key, id, path)?;
+    let mut doc = fetch(s, key, id, path)?;
+    if page == "debits" {
+        if doc
+            .select(&selector(
+                "form[name=RecherchePrelevementsForm], #RecherchePrelevementsForm",
+            ))
+            .next()
+            .is_none()
+        {
+            return Err(BAD);
+        }
+        let req = s
+            .client
+            .post(endpoint(&format!(
+                "{ROOT}/prelevements/rechercher-prelevement/rechercher-prelevement.jsp"
+            )))
+            .form(&[
+                ("creancierSelectionne", ""),
+                ("mandatSelectionne", ""),
+                ("montantMin", "0"),
+                ("montantMax", "0"),
+            ]);
+        doc = parse(s.body(request(req, key, id))?)?;
+    }
     if matches!(page, "contactless" | "online") {
         return Ok(vec![
             json!({"title":if page=="online"{"Internet payment blocking"}else{"Contactless payments"},"detail":if flag(&doc,css)?{"Selected"}else{"Not selected"}}),
@@ -229,4 +256,61 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
         return Err(BAD);
     }
     Ok(rows)
+}
+
+pub(super) fn history(
+    s: &mut Session,
+    key: &HeaderValue,
+    id: &str,
+    start: &str,
+    end: &str,
+    format: &str,
+) -> Result<Value> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let date = |v: &str| {
+        time::Date::parse(v, time::macros::format_description!("[day]/[month]/[year]"))
+            .map_err(|_| BAD)
+    };
+    if date(start)? > date(end)? || !matches!(format, "csv" | "qif" | "txt") {
+        return Err(BAD);
+    }
+    let path = "consulter-situation/telecharger-historique/telechargement-especes.jsp";
+    let page = fetch(s, key, id, path)?;
+    if !page
+        .select(&selector("[name=formatSelectionner]"))
+        .any(|n| {
+            n.value().attr("value") == Some(format)
+                || n.select(&selector("option"))
+                    .any(|o| o.value().attr("value") == Some(format))
+        })
+    {
+        return Err(BAD);
+    }
+    let form = request(s.client.post(endpoint(&format!("{ROOT}/{path}"))), key, id).form(&[
+        ("dateRechercheDebut", start),
+        ("dateRechercheFin", end),
+        ("formatSelectionner", format),
+        ("triEnDate", "0"),
+    ]);
+    let response = s.body(form)?;
+    let html = std::str::from_utf8(&response).map_err(|_| BAD)?;
+    let filename = regex::Regex::new(r"\bHistoriqueOperations_[0-9]{1,34}\.zip\b")
+        .unwrap()
+        .find(html)
+        .ok_or(BAD)?
+        .as_str();
+    let download = request(
+        s.client.post(endpoint(&format!(
+            "mabanque-bff/api/v1/documents/{filename}"
+        ))),
+        key,
+        id,
+    )
+    .header("content-type", "application/x-www-form-urlencoded")
+    .body("");
+    let bytes = s.body(download)?;
+    if !bytes.starts_with(b"PK\x03\x04") {
+        return Err(BAD);
+    }
+    Ok(json!({"archive":STANDARD.encode(bytes)}))
 }

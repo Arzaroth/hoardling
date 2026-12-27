@@ -2,6 +2,7 @@ package dev.marcdown.hoardling
 
 import android.content.Intent
 import android.view.WindowManager
+import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,24 +13,70 @@ internal interface SmsHandler {
 }
 
 class MainActivity : FlutterActivity() {
+    private var archive: ByteArray? = null
     private var sms: SmsHandler? = null
     private val snapshots by lazy { SnapshotStore(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         sms = installSms(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/export")
+            .setMethodCallHandler { call, result ->
+                val data = call.arguments as? ByteArray
+                if (call.method != "save" || data == null || archive != null || !hasWindowFocus()) {
+                    result.error("unavailable", null, null)
+                } else {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/zip")
+                        .putExtra(Intent.EXTRA_TITLE, "Hoardling-history.zip")
+                    archive = data
+                    try {
+                        startActivityForResult(intent, 29047)
+                        result.success(null)
+                    } catch (_: Exception) {
+                        archive = null
+                        data.fill(0)
+                        result.error("unavailable", null, null)
+                    }
+                }
+            }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/snapshots")
             .setMethodCallHandler(snapshots)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 29047) {
+            val bytes = archive ?: return
+            archive = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri?.scheme != "content") {
+                bytes.fill(0)
+                return
+            }
+            val app = applicationContext
+            kotlin.concurrent.thread {
+                val message = try {
+                    checkNotNull(app.contentResolver.openOutputStream(uri)).use { it.write(bytes) }
+                    "History saved"
+                } catch (_: Exception) {
+                    "Could not save history"
+                } finally {
+                    bytes.fill(0)
+                }
+                runOnUiThread { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+            }
+            return
+        }
         if (sms?.onResult(requestCode, resultCode, data) != true) {
             super.onActivityResult(requestCode, resultCode, data)
         }
     }
 
     override fun onDestroy() {
+        archive?.fill(0)
+        archive = null
         sms?.stop()
         snapshots.lock()
         super.onDestroy()
