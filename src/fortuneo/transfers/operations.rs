@@ -377,6 +377,25 @@ impl WebReader<'_> {
         Ok(options)
     }
 
+    fn check_beneficiary(&mut self, pair: &Pair) -> Result<String> {
+        let req=self.session.client.post(format!("{API}/payment-api/v1/beneficiary-check")).header("apikey",&self.key).header(ORIGIN,SITE).json(&json!({
+            "debitedAccountId":pair.source.id,"beneficiaryAccountId":pair.target.id,"async":false,"regulatory":true
+        }));
+        let check = self.session.json(req)?;
+        if check["activeFeature"] != true
+            || check["testedName"] != pair.owner
+            || check["nameOrIdentificationMatch"]["matchType"] != "NAME"
+        {
+            return Err(UNAVAILABLE_ACTION);
+        }
+        match check["nameOrIdentificationMatch"]["partyNameMatch"].as_str() {
+            Some("MTCH") => (),
+            Some("CMTC") => return Err(CLOSE_MATCH),
+            _ => return Err(UNAVAILABLE_ACTION),
+        }
+        required(&check["title"])
+    }
+
     fn prepare_transfer(
         &mut self,
         version: u64,
@@ -405,21 +424,7 @@ impl WebReader<'_> {
         let target = row.targets.get(to).cloned().flatten().ok_or(EXPIRED)?;
         let (kind, title, trigger) = schedule(&timing, time::OffsetDateTime::now_utc().date())?;
         let pair = self.pair(source, target, minor, kind)?;
-        let req=self.session.client.post(format!("{API}/payment-api/v1/beneficiary-check")).header("apikey",&self.key).header(ORIGIN,SITE).json(&json!({
-            "debitedAccountId":pair.source.id,"beneficiaryAccountId":pair.target.id,"async":false,"regulatory":true
-        }));
-        let check = self.session.json(req)?;
-        if check["activeFeature"] != true
-            || check["testedName"] != pair.owner
-            || check["nameOrIdentificationMatch"]["matchType"] != "NAME"
-        {
-            return Err(UNAVAILABLE_ACTION);
-        }
-        match check["nameOrIdentificationMatch"]["partyNameMatch"].as_str() {
-            Some("MTCH") => (),
-            Some("CMTC") => return Err(CLOSE_MATCH),
-            _ => return Err(UNAVAILABLE_ACTION),
-        }
+        let check_title = self.check_beneficiary(&pair)?;
         let mut summary = format!(
             "{title} · {} EUR\n\nFrom {}\nTo {}\n{}\n{}\n{}\n\nReference: {reference}",
             euros(minor),
@@ -427,7 +432,7 @@ impl WebReader<'_> {
             pair.recipient,
             pair.owner,
             pair.iban,
-            required(&check["title"])?
+            check_title
         );
         let mut body = json!({"paymentMean":"CREDIT_ACCOUNT","fastExecution":kind=="instant","duplicateForcing":false,
             "sourceProduct":{"id":pair.source.id,"provider":pair.source.provider},
