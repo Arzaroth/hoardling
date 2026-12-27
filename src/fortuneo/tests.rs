@@ -1939,11 +1939,29 @@ fn malformed_products_and_limits_never_become_usable_options() {
     ]);
     let mut bank = Fortuneo(|_: RequestBuilder| Ok(responses.next().unwrap()));
     let mut connection = bank.connect(&mut synthetic_answer).unwrap();
-    for _ in 0..4 {
-        assert!(matches!(
-            connection.service_info(Directory),
-            Err(ReadError::Unavailable(_))
-        ));
+    assert!(matches!(
+        connection.service_info(Directory),
+        Err(ReadError::Unavailable(_))
+    ));
+    for version in 2..=4 {
+        let data = serde_json::to_value(connection.service_info(Directory).unwrap()).unwrap();
+        assert_eq!(data["directory"]["partial"], true);
+        let recipients = &data["directory"]["sources"][0]["recipients"];
+        if version == 3 {
+            assert_eq!(recipients.as_array().unwrap().len(), 1);
+            assert_eq!(recipients[0]["label"], "Joint");
+        } else {
+            assert_eq!(recipients[0]["can_check_limits"], false);
+            assert!(
+                connection
+                    .service_info(Limits {
+                        version,
+                        source: 0,
+                        target: 0
+                    })
+                    .is_err()
+            );
+        }
     }
     assert!(connection.service_info(Directory).is_ok());
     for _ in 0..7 {
@@ -1996,4 +2014,37 @@ fn card_lookup_uses_only_a_current_live_account() {
         connection.service_info(CardStatus { account: 0 }),
         Err(ReadError::Unavailable(_))
     ));
+}
+
+#[test]
+fn beneficiary_names_survive_missing_metadata_and_siblings() {
+    use crate::engine::ServiceQuery::*;
+    let mut responses = replies().into_iter().take(FORMAT).chain([
+        body(r#"[null,{"label":"Savings","targetProductLimits":null},{"label":"Bad","targetProductLimits":{}},{"label":"Main","id":123,"provider":"local","targetProductLimits":[{},{"label":"Alex","bankLabel":"  "},{"label":"Other","id":1,"provider":"local"}]}]"#),
+        body(r#"[{"id":123,"provider":"local","targetProductLimits":[{"id":1,"provider":"local","limits":[]}]}]"#),
+        body("{}"),
+        body("[]"),
+    ]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(responses.next().unwrap()));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    let data = serde_json::to_value(connection.service_info(Directory).unwrap()).unwrap();
+    let rows = &data["directory"]["sources"];
+    assert_eq!(data["directory"]["partial"], true);
+    assert_eq!(rows[0]["recipients"], serde_json::json!([]));
+    let recipients = &rows[1]["recipients"];
+    assert_eq!(recipients[0]["label"], "Alex");
+    assert!(recipients[0]["bank"].is_null());
+    assert_eq!(recipients[0]["can_check_limits"], false);
+    assert_eq!(recipients[1]["can_check_limits"], true);
+    let query = |target| Limits {
+        version: 1,
+        source: 1,
+        target,
+    };
+    assert!(connection.service_info(query(0)).is_err());
+    assert!(connection.service_info(query(1)).is_ok());
+    assert!(connection.service_info(Directory).is_err());
+    assert!(connection.service_info(query(1)).is_err());
+    let data = serde_json::to_value(connection.service_info(Directory).unwrap()).unwrap();
+    assert_eq!(data["directory"]["partial"], false);
 }
