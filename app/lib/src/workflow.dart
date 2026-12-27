@@ -140,6 +140,21 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     }
   }
 
+  List<Json> creditors = [];
+  Json debitFilter = {'minimum': 0, 'maximum': 0};
+
+  Future<void> filterDebits() async {
+    final filter = await showModalBottomSheet<Json>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _DebitFilters(creditors, debitFilter),
+    );
+    if (!mounted || filter == null) return;
+    debitFilter = filter;
+    await load();
+  }
+
   List<String> documentTypes = [];
   String? documentType;
   String documentLimit = '20';
@@ -346,7 +361,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       search = '';
     });
     final response = await run(
-      widget.task == BankTask.documents
+      widget.task == BankTask.debits
+          ? {'op': 'debits', 'account': widget.account.selected, ...debitFilter}
+          : widget.task == BankTask.documents
           ? {
               'op': 'statements',
               if (documentType != null) 'kind': documentType,
@@ -366,6 +383,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     setState(() {
       version = response['version']! as int;
       more = response['more'] == true;
+      if (widget.task == BankTask.debits) {
+        creditors = (response['creditors']! as List).cast<Json>();
+      }
       if (widget.task == BankTask.documents) {
         documentTypes = (response['kinds'] as List? ?? []).cast<String>();
         documentLimit = response['limit'] as String? ?? '20';
@@ -717,6 +737,29 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                 child: Text(busy ? 'Downloading…' : 'Download ZIP'),
               ),
             ] else ...[
+              if (task == BankTask.debits)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : filterDebits,
+                      icon: const Icon(Icons.tune),
+                      label: const Text('Filter direct debits'),
+                    ),
+                    if (debitFilter['creditor'] != null ||
+                        debitFilter['minimum'] != 0 ||
+                        debitFilter['maximum'] != 0)
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () {
+                                debitFilter = {'minimum': 0, 'maximum': 0};
+                                load();
+                              },
+                        child: const Text('Clear filters'),
+                      ),
+                  ],
+                ),
               if (task == BankTask.documents) ...[
                 datePicker(),
                 if (documentTypes.isNotEmpty) ...[
@@ -1285,6 +1328,132 @@ class _CardAlert extends StatelessWidget {
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DebitFilters extends StatefulWidget {
+  const _DebitFilters(this.creditors, this.filter);
+  final List<Json> creditors;
+  final Json filter;
+  @override
+  State<_DebitFilters> createState() => _DebitFiltersState();
+}
+
+class _DebitFiltersState extends State<_DebitFilters> {
+  late String creditor = widget.filter['creditor'] as String? ?? '';
+  late String mandate = widget.filter['mandate'] as String? ?? '';
+  late int minimum = widget.filter['minimum']! as int;
+  late int maximum = widget.filter['maximum']! as int;
+
+  Widget amount(String title, int current, ValueChanged<int> update) =>
+      TextFormField(
+        initialValue: current == 0 ? '' : current.toString(),
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(9),
+        ],
+        decoration: InputDecoration(labelText: title, suffixText: '€'),
+        onChanged: (text) => setState(() => update(int.tryParse(text) ?? 0)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.creditors
+        .where((c) => c['code'] == creditor)
+        .firstOrNull;
+    final mandates = (selected?['mandates'] as List? ?? [])
+        .cast<String>()
+        .toSet();
+    final valid = maximum == 0 || maximum >= minimum;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          0,
+          24,
+          24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Filter direct debits',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 18),
+            DropdownButtonFormField<String>(
+              initialValue: creditor,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Creditor'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('All creditors')),
+                for (final item in widget.creditors)
+                  DropdownMenuItem(
+                    value: item['code']! as String,
+                    child: Text(
+                      "${item['name']} · ${item['code']}",
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) => setState(() {
+                creditor = v!;
+                mandate = '';
+              }),
+            ),
+            if (mandates.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                key: ValueKey(creditor),
+                initialValue: mandate,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Mandate'),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('All mandates'),
+                  ),
+                  for (final value in mandates)
+                    DropdownMenuItem(
+                      value: value,
+                      child: Text(value, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (v) => setState(() => mandate = v!),
+              ),
+            ],
+            const SizedBox(height: 18),
+            const Text('Whole euros. Leave blank for no limit.'),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: amount('Minimum', minimum, (v) => minimum = v)),
+                const SizedBox(width: 12),
+                Expanded(child: amount('Maximum', maximum, (v) => maximum = v)),
+              ],
+            ),
+            if (!valid)
+              Text(
+                'Maximum is below minimum.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: !valid
+                  ? null
+                  : () => Navigator.pop(context, <String, Object?>{
+                      if (creditor.isNotEmpty) 'creditor': creditor,
+                      if (mandate.isNotEmpty) 'mandate': mandate,
+                      'minimum': minimum,
+                      'maximum': maximum,
+                    }),
+              child: const Text('Search direct debits'),
             ),
           ],
         ),

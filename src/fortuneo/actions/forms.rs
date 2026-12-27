@@ -150,10 +150,7 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
             "realiser-operations/operations-en-cours/initialiser-operations-en-cours.jsp",
             "#tablePonctuelle, #ope_per",
         ),
-        "debits" => (
-            "prelevements/rechercher-prelevement/initialiser-rechercher-prelevement.jsp",
-            "#tabPrelevements",
-        ),
+        "debits" => return debits(s, key, id, None, None, 0, 0).map(|(rows, _)| rows),
         "mandates" => (
             "prelevements/gerer-mes-prelevements/gerer-mes-prelevements.jsp",
             "#tabGestionPrelevements",
@@ -172,7 +169,7 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
         ),
         _ => return Err(BAD),
     };
-    let mut doc = if page == "subscriptions" {
+    let doc = if page == "subscriptions" {
         let root = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
         parse(s.body(request(
             s.client.get(endpoint(&format!("{root}/{path}"))),
@@ -182,29 +179,6 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
     } else {
         fetch(s, key, id, path)?
     };
-    if page == "debits" {
-        if doc
-            .select(&selector(
-                "form[name=RecherchePrelevementsForm], #RecherchePrelevementsForm",
-            ))
-            .next()
-            .is_none()
-        {
-            return Err(BAD);
-        }
-        let req = s
-            .client
-            .post(endpoint(&format!(
-                "{ROOT}/prelevements/rechercher-prelevement/rechercher-prelevement.jsp"
-            )))
-            .form(&[
-                ("creancierSelectionne", ""),
-                ("mandatSelectionne", ""),
-                ("montantMin", "0"),
-                ("montantMax", "0"),
-            ]);
-        doc = parse(s.body(request(req, key, id))?)?;
-    }
     let mut rows = table_rows(&doc, page, css)?;
     if page == "limits" {
         extend_card_limits(&doc, &mut rows);
@@ -1071,4 +1045,81 @@ impl Document {
         }
         Ok(json!({"archive":STANDARD.encode(data)}))
     }
+}
+
+pub(super) fn debits(
+    s: &mut Session,
+    key: &HeaderValue,
+    id: &str,
+    creditor: Option<&str>,
+    mandate: Option<&str>,
+    minimum: u32,
+    maximum: u32,
+) -> Result<(Vec<Value>, Vec<Value>)> {
+    if maximum != 0 && minimum > maximum || mandate.is_some() && creditor.is_none() {
+        return Err(STALE);
+    }
+    let path = "prelevements/rechercher-prelevement";
+    let doc = fetch(
+        s,
+        key,
+        id,
+        &format!("{path}/initialiser-rechercher-prelevement.jsp"),
+    )?;
+    if doc
+        .select(&selector(
+            "form[name=RecherchePrelevementsForm], #RecherchePrelevementsForm",
+        ))
+        .next()
+        .is_none()
+    {
+        return Err(BAD);
+    }
+    let data = doc
+        .select(&selector("input[name=mapCoupleCreancierMandatJSON]"))
+        .next()
+        .and_then(|n| n.value().attr("value"))
+        .unwrap_or("{}");
+    let map: serde_json::Map<String, Value> = serde_json::from_str(data).map_err(|_| BAD)?;
+    let mut creditors = vec![];
+    for (code, record) in &map {
+        let name = label(&record["nomCreancier"]).ok_or(BAD)?;
+        let mandates = record["listeMandat"].as_array().ok_or(BAD)?;
+        if code.is_empty()
+            || mandates
+                .iter()
+                .any(|m| m.as_str().is_none_or(str::is_empty))
+        {
+            return Err(BAD);
+        }
+        creditors.push(json!({"code":code,"name":name,"mandates":mandates}));
+    }
+    if let Some(code) = creditor {
+        let selected = map.get(code).ok_or(STALE)?;
+        if let Some(reference) = mandate
+            && !selected["listeMandat"]
+                .as_array()
+                .ok_or(BAD)?
+                .iter()
+                .any(|v| v == reference)
+        {
+            return Err(STALE);
+        }
+    }
+    let req = s
+        .client
+        .post(endpoint(&format!(
+            "{ROOT}/{path}/rechercher-prelevement.jsp"
+        )))
+        .form(&[
+            ("creancierSelectionne", creditor.unwrap_or("")),
+            ("mandatSelectionne", mandate.unwrap_or("")),
+            ("montantMin", &minimum.to_string()),
+            ("montantMax", &maximum.to_string()),
+        ]);
+    let result = parse(s.body(request(req, key, id))?)?;
+    Ok((
+        table_rows(&result, "debits", "#tabPrelevements")?,
+        creditors,
+    ))
 }

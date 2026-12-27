@@ -117,6 +117,13 @@ pub enum Action {
         index: usize,
         reveal: bool,
     },
+    Debits {
+        account: usize,
+        creditor: Option<String>,
+        mandate: Option<String>,
+        minimum: u32,
+        maximum: u32,
+    },
     Statements {
         kind: Option<String>,
         account: usize,

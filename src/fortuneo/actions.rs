@@ -130,6 +130,19 @@ impl Workspace {
                     _ => Err(STALE),
                 }
             }
+            Action::Debits {
+                account,
+                creditor,
+                mandate,
+                minimum,
+                maximum,
+            } => {
+                self.reset();
+                current(account).ok_or(STALE).and_then(|id| {
+                    forms::debits(s,key,id,creditor.as_deref(),mandate.as_deref(),minimum,maximum)
+                        .map(|(rows,creditors)|json!({"version":self.version,"rows":rows,"creditors":creditors}))
+                })
+            }
             Action::Statements {
                 kind,
                 account,
