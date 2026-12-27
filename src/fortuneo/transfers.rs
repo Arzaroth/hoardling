@@ -4,7 +4,7 @@ use crate::engine::{
 };
 
 const INCOMPLETE: ReadError =
-    ReadError::Unavailable("Fortuneo returned incomplete transfer information.");
+    ReadError::Unavailable("Fortuneo did not return usable limits for this recipient.");
 const STALE: ReadError = ReadError::Unavailable("Transfer options changed. Reload the list.");
 
 #[derive(Clone, Hash, PartialEq, Eq)]
@@ -14,8 +14,8 @@ struct Product {
 }
 
 struct Pairing {
-    source: Product,
-    targets: Vec<Product>,
+    source: Option<Product>,
+    targets: Vec<Option<Product>>,
 }
 
 pub(super) struct WebReader<'a> {
@@ -91,10 +91,13 @@ impl Reader for WebReader<'_> {
                     .session
                     .json(request.query(&[("limits", false)]))
                     .map_err(|e| self.error(e))?;
-                let (sources, refs) = directory(&value).ok_or(INCOMPLETE)?;
+                let (sources, refs, partial) = directory(&value).ok_or(ReadError::Unavailable(
+                    "Could not read the Fortuneo beneficiary list.",
+                ))?;
                 self.directory = refs;
                 Ok(ServiceInfo::Directory {
                     version: self.version,
+                    partial,
                     sources,
                 })
             }
@@ -108,13 +111,18 @@ impl Reader for WebReader<'_> {
                     .get(source)
                     .filter(|_| version == self.version)
                     .ok_or(STALE)?;
-                let dest = row.targets.get(target).ok_or(STALE)?;
+                let source = row.source.as_ref().ok_or(STALE)?;
+                let dest = row
+                    .targets
+                    .get(target)
+                    .and_then(Option::as_ref)
+                    .ok_or(STALE)?;
                 let request = request.query(&[
                     ("limits", "true"),
-                    ("src-product-id", row.source.id.as_str()),
+                    ("src-product-id", source.id.as_str()),
                     ("tgt-product-id", dest.id.as_str()),
                     ("tgt-provider", dest.provider.as_str()),
-                    ("src-provider", row.source.provider.as_str()),
+                    ("src-provider", source.provider.as_str()),
                 ]);
                 let value = self.session.json(request).map_err(|e| self.error(e))?;
                 let [from] = value.as_array().ok_or(INCOMPLETE)?.as_slice() else {
@@ -127,8 +135,7 @@ impl Reader for WebReader<'_> {
                 else {
                     return Err(INCOMPLETE);
                 };
-                if product(from).as_ref() != Some(&row.source) || product(to).as_ref() != Some(dest)
-                {
+                if product(from).as_ref() != Some(source) || product(to).as_ref() != Some(dest) {
                     self.directory.clear();
                     return Err(STALE);
                 }
@@ -152,50 +159,75 @@ fn label(value: &Value) -> Option<String> {
 }
 
 fn product(value: &Value) -> Option<Product> {
+    let id = match &value["id"] {
+        Value::Number(n) => n.as_u64()?.to_string(),
+        id => label(id)?,
+    };
     Some(Product {
-        id: label(&value["id"])?,
+        id,
         provider: label(&value["provider"])?,
     })
 }
 
-fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>)> {
+fn unique_products(rows: &[Value]) -> impl Iterator<Item = (&Value, Option<Product>)> {
+    let mut counts = std::collections::HashMap::new();
+    let keys: Vec<_> = rows.iter().map(product).collect();
+    for key in keys.iter().flatten() {
+        *counts.entry(key.clone()).or_insert(0) += 1;
+    }
+    rows.iter().zip(
+        keys.into_iter()
+            .map(move |key| key.filter(|k| counts[k] == 1)),
+    )
+}
+
+fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)> {
+    let rows = value.as_array()?;
     let mut sources = Vec::new();
     let mut refs = Vec::new();
-    let mut seen_sources = std::collections::HashSet::new();
-    for source in value.as_array()? {
+    let mut partial = false;
+    for (source, key) in unique_products(rows) {
+        let Some(name) = label(&source["label"]) else {
+            partial = true;
+            continue;
+        };
+        let items = match &source["targetProductLimits"] {
+            Value::Null => &[][..],
+            Value::Array(items) => items.as_slice(),
+            _ => {
+                partial = true;
+                continue;
+            }
+        };
         let mut recipients = Vec::new();
         let mut targets = Vec::new();
-        let mut seen_targets = std::collections::HashSet::new();
-        for target in source["targetProductLimits"].as_array()? {
-            let bank = match &target["bankLabel"] {
-                Value::Null => None,
-                value if value.as_str() == Some("") => None,
-                value => Some(label(value)?),
+        for (target, dest) in unique_products(items) {
+            let Some(name) = label(&target["label"]) else {
+                partial = true;
+                continue;
             };
+            let can_check_limits = key.is_some() && dest.is_some();
+            partial |= !can_check_limits;
             recipients.push(Recipient {
-                label: label(&target["label"])?,
-                bank,
+                label: name,
+                bank: label(&target["bankLabel"]),
+                can_check_limits,
             });
-            let key = product(target)?;
-            if !seen_targets.insert(key.clone()) {
-                return None;
-            }
-            targets.push(key);
+            targets.push(dest);
         }
         sources.push(TransferSource {
-            label: label(&source["label"])?,
+            label: name,
             recipients,
         });
-        let key = product(source)?;
-        if !seen_sources.insert(key.clone()) {
-            return None;
-        }
         refs.push(Pairing {
             source: key,
             targets,
         });
     }
-    Some((sources, refs))
+    if sources.is_empty() && !rows.is_empty() {
+        return None;
+    }
+    Some((sources, refs, partial))
 }
 
 fn bound(amount: &Value) -> Option<Option<i64>> {

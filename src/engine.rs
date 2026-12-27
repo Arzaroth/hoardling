@@ -97,6 +97,7 @@ pub enum ServiceInfo {
     ActiveCard(bool),
     Directory {
         version: u64,
+        partial: bool,
         sources: Vec<TransferSource>,
     },
     Limits(Vec<TransferLimit>),
@@ -118,6 +119,7 @@ pub struct TransferSource {
 
 #[derive(serde::Serialize)]
 pub struct Recipient {
+    pub can_check_limits: bool,
     pub label: String,
     pub bank: Option<String>,
 }
