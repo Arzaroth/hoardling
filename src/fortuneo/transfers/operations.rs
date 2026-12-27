@@ -1,9 +1,12 @@
 use super::*;
-use crate::engine::Action;
+use crate::engine::{Action, Period, TransferTiming};
 use reqwest::header::ORIGIN;
 use serde_json::json;
 use std::time::Instant;
 
+const INELIGIBLE: Failure = "Fortuneo did not confirm instant eligibility for this amount and recipient. Choose another transfer type.";
+const BAD_DATE: Failure =
+    "Choose a future execution date. A one-time order can be scheduled up to three months ahead.";
 const PAY: &str = "payment-request/v1/payment-requests";
 const UNAVAILABLE_ACTION: Failure =
     "Fortuneo could not verify these details. Reload and check the selection.";
@@ -35,12 +38,14 @@ struct Pending {
     id: String,
     issued: Option<(String, i64)>,
     validated: bool,
+    instant_order: Option<String>,
 }
 
 #[derive(PartialEq)]
 struct Pair {
     source: Product,
     target: Product,
+    timing: &'static str,
     debit: String,
     recipient: String,
     owner: String,
@@ -102,9 +107,10 @@ impl WebReader<'_> {
                 target,
                 minor,
                 reference,
+                timing,
             } => {
                 ops.discard();
-                self.prepare_transfer(version, source, target, minor, reference)
+                self.prepare_transfer(version, source, target, minor, reference, timing)
             }
             CardSources => {
                 ops.discard();
@@ -175,7 +181,9 @@ impl WebReader<'_> {
             _ => Err(UNAVAILABLE_ACTION),
         };
         result.map_err(|e| match e {
-            OUTCOME | EXPIRED | UNAVAILABLE_ACTION => ReadError::Unavailable(e),
+            OUTCOME | EXPIRED | UNAVAILABLE_ACTION | INELIGIBLE | BAD_DATE => {
+                ReadError::Unavailable(e)
+            }
             _ => self.error(e),
         })
     }
@@ -205,7 +213,13 @@ impl WebReader<'_> {
         Ok(cards)
     }
 
-    fn pair(&mut self, source: Product, target: Product, minor: i64) -> Result<Pair> {
+    fn pair(
+        &mut self,
+        source: Product,
+        target: Product,
+        minor: i64,
+        timing: &'static str,
+    ) -> Result<Pair> {
         let req = self
             .session
             .client
@@ -242,7 +256,7 @@ impl WebReader<'_> {
                 .is_some_and(|balance| balance >= minor)
             || !limits(to).is_some_and(|list| {
                 list.iter().any(|v| {
-                    v.kind == "standard"
+                    v.kind == timing
                         && !v.inactive
                         && v.minimum.is_none_or(|n| minor >= n)
                         && v.maximum.is_some_and(|n| minor <= n)
@@ -260,6 +274,7 @@ impl WebReader<'_> {
         Ok(Pair {
             source,
             target,
+            timing,
             debit: required(&from["label"])?,
             recipient: required(&to["label"])?,
             owner: required(&to["ownerName"])?,
@@ -274,14 +289,15 @@ impl WebReader<'_> {
         to: usize,
         minor: i64,
         reference: String,
+        timing: TransferTiming,
     ) -> Result<Value> {
         let value = amount(minor)?;
         if reference.trim() != reference
             || reference.is_empty()
-            || reference.len() > 35
+            || reference.len() > 140
             || !reference
                 .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b" -.,'()+".contains(&c))
+                .all(|c| c.is_ascii_alphanumeric() || b" -.,'()+/?:".contains(&c))
         {
             return Err(UNAVAILABLE_ACTION);
         }
@@ -292,7 +308,8 @@ impl WebReader<'_> {
             .ok_or(EXPIRED)?;
         let source = row.source.clone().ok_or(EXPIRED)?;
         let target = row.targets.get(to).cloned().flatten().ok_or(EXPIRED)?;
-        let pair = self.pair(source, target, minor)?;
+        let (kind, title, trigger) = schedule(&timing, time::OffsetDateTime::now_utc().date())?;
+        let pair = self.pair(source, target, minor, kind)?;
         let req=self.session.client.post(format!("{API}/payment-api/v1/beneficiary-check")).header("apikey",&self.key).header(ORIGIN,SITE).json(&json!({
             "debitedAccountId":pair.source.id,"beneficiaryAccountId":pair.target.id,"async":false,"regulatory":true
         }));
@@ -305,7 +322,7 @@ impl WebReader<'_> {
             return Err(UNAVAILABLE_ACTION);
         }
         let summary = format!(
-            "Standard transfer · {} EUR\n\nFrom {}\nTo {}\n{}\n{}\n{}\n\nReference: {reference}",
+            "{title} · {} EUR\n\nFrom {}\nTo {}\n{}\n{}\n{}\n\nReference: {reference}",
             euros(minor),
             pair.debit,
             pair.recipient,
@@ -313,10 +330,16 @@ impl WebReader<'_> {
             pair.iban,
             required(&check["title"])?
         );
-        let body = json!({"paymentMean":"CREDIT_ACCOUNT","fastExecution":false,"duplicateForcing":false,
+        let mut body = json!({"paymentMean":"CREDIT_ACCOUNT","fastExecution":kind=="instant","duplicateForcing":false,
             "sourceProduct":{"id":pair.source.id,"provider":pair.source.provider},
             "targetProduct":{"id":pair.target.id,"provider":pair.target.provider},
             "paymentValue":{"amount":value},"remittanceInformation":reference,"endUsage":""});
+        if let Some(trigger) = trigger {
+            body["trigger"] = trigger;
+        }
+        if kind == "instant" {
+            self.reachable(&body)?;
+        }
         Ok(self.operations.review(
             Draft::Transfer {
                 body,
@@ -324,6 +347,35 @@ impl WebReader<'_> {
             },
             summary,
         ))
+    }
+
+    fn reachable(&mut self, body: &Value) -> Result<()> {
+        let request = self
+            .session
+            .client
+            .post(format!("{API}/{PAY}/reachabilities"))
+            .header("apikey", &self.key)
+            .header(ORIGIN, SITE)
+            .json(&json!({
+                "paymentMean":"BANK_CHEQUE","sourceProduct":body["sourceProduct"],
+                "targetProduct":body["targetProduct"],"paymentValue":body["paymentValue"]
+            }));
+        let response = self.session.send(request).map_err(|error| match error {
+            UNEXPECTED => INELIGIBLE,
+            other => other,
+        })?;
+        if !matches!(response.status().as_u16(), 200 | 204) {
+            return Err(INELIGIBLE);
+        }
+        let data = read_limited(response, MAX_BODY)?;
+        if !data.is_empty() {
+            let reply: Value = serde_json::from_slice(&data).map_err(|_| INELIGIBLE)?;
+            check_result(&reply)?;
+            if reply == false || reply["reachable"] == false || reply["eligible"] == false {
+                return Err(INELIGIBLE);
+            }
+        }
+        Ok(())
     }
 
     fn created(&mut self, req: RequestBuilder) -> Result<Value> {
@@ -338,12 +390,22 @@ impl WebReader<'_> {
     }
 
     fn submit(&mut self, draft: Draft) -> Result<Value> {
+        let mut instant_order = None;
         let (challenge, issued) = match draft {
             Draft::Transfer { body, pair } => {
                 let minor = bound(&body["paymentValue"]["amount"])
                     .flatten()
                     .ok_or(EXPIRED)?;
-                if self.pair(pair.source.clone(), pair.target.clone(), minor)? != *pair {
+                if self.pair(pair.source.clone(), pair.target.clone(), minor, pair.timing)? != *pair
+                {
+                    return Err(EXPIRED);
+                }
+                if pair.timing == "instant" {
+                    self.reachable(&body)?;
+                }
+                if pair.timing == "scheduled"
+                    && execution_day(&body["trigger"])? <= time::OffsetDateTime::now_utc().date()
+                {
                     return Err(EXPIRED);
                 }
                 let req = self
@@ -356,6 +418,7 @@ impl WebReader<'_> {
                 let created = self.created(req)?;
                 let id = segment(&created["id"]).map_err(|_| OUTCOME)?;
                 if created["status"] != "CREATED"
+                    || !same_trigger(&created["trigger"], &body["trigger"])
                     || created["paymentValue"]["valueType"] != "FIX AMOUNT"
                     || created["paymentValue"]["amount"]["currency"] != "EUR"
                     || bound(&created["paymentValue"]["amount"]).flatten() != Some(minor)
@@ -380,6 +443,9 @@ impl WebReader<'_> {
                     .header("apikey", &self.key)
                     .header(ORIGIN, SITE)
                     .json(&json!({"type":"SUBMITTED"}));
+                if pair.timing == "instant" {
+                    instant_order = Some(id);
+                }
                 (self.session.json(req).map_err(|_| OUTCOME)?, None)
             }
             Draft::Virtual {
@@ -408,6 +474,7 @@ impl WebReader<'_> {
             id,
             issued,
             validated: false,
+            instant_order,
         });
         if !challenge["allowedAuthentication"]
             .as_array()
@@ -442,6 +509,9 @@ impl WebReader<'_> {
                 Some("PENDING") => return Ok(json!({"state":"pending"})),
                 _ => return Err(OUTCOME),
             }
+        }
+        if let Some(id) = &pending.instant_order {
+            return instant_status(&mut self.session, &self.key, id);
         }
         Ok(json!({"state":if card{"card_approved"}else{"transfer_approved"}}))
     }
@@ -485,4 +555,114 @@ impl WebReader<'_> {
             json!({"number":&number[..16],"code":details["CVV"],"expiry":details["validityEndDate"],"active":data["active"]}),
         )
     }
+}
+
+fn schedule(
+    timing: &TransferTiming,
+    today: time::Date,
+) -> Result<(&'static str, String, Option<Value>)> {
+    match timing {
+        TransferTiming::Standard => Ok(("standard", "Standard transfer".into(), None)),
+        TransferTiming::Instant => Ok(("instant", "Instant transfer".into(), None)),
+        TransferTiming::Calendar { date, period } => {
+            let start = time::Date::parse(
+                date,
+                time::macros::format_description!("[year]-[month]-[day]"),
+            )
+            .map_err(|_| BAD_DATE)?;
+            let m = today.month() as u8 + 3;
+            let year = today.year() + i32::from(m > 12);
+            let month = time::Month::try_from((m - 1) % 12 + 1).map_err(|_| BAD_DATE)?;
+            let last =
+                time::Date::from_calendar_date(year, month, today.day().min(month.length(year)))
+                    .map_err(|_| BAD_DATE)?;
+            if start <= today || (period.is_none() && start > last) {
+                return Err(BAD_DATE);
+            }
+            let mut calendar = json!({});
+            let cadence = match period {
+                Some(p) => {
+                    calendar["period"] = json!(p);
+                    match p {
+                        Period::Monthly => "Monthly",
+                        Period::Quarterly => "Quarterly",
+                        Period::Biannual => "Every six months",
+                        Period::Yearly => "Yearly",
+                    }
+                }
+                None => "Once",
+            };
+            let title = if period.is_some() {
+                format!("{cadence} from {date} · No end date")
+            } else {
+                format!("Once on {date}")
+            };
+            let trigger = json!({"type":"CALENDAR","firstExecutionDate":format!("{start}T00:00:00.000Z"),"calendar":calendar});
+            Ok(("scheduled", title, Some(trigger)))
+        }
+    }
+}
+
+fn execution_day(trigger: &Value) -> Result<time::Date> {
+    let value = time::OffsetDateTime::parse(
+        trigger["firstExecutionDate"].as_str().ok_or(EXPIRED)?,
+        &time::format_description::well_known::Rfc3339,
+    )
+    .map_err(|_| EXPIRED)?
+    .to_offset(time::UtcOffset::UTC);
+    if value.time() != time::Time::MIDNIGHT {
+        return Err(EXPIRED);
+    }
+    Ok(value.date())
+}
+
+fn same_trigger(received: &Value, expected: &Value) -> bool {
+    if expected.is_null() {
+        return received.is_null();
+    }
+    received["type"] == "CALENDAR"
+        && received["calendar"] == expected["calendar"]
+        && execution_day(received).is_ok_and(|d| Ok(d) == execution_day(expected))
+}
+
+fn instant_status(session: &mut Session, key: &HeaderValue, id: &str) -> Result<Value> {
+    let request = session
+        .client
+        .get(format!("{API}/{PAY}/{id}/state"))
+        .header("apikey", key);
+    let status = session.json(request).map_err(|_| OUTCOME)?;
+    let mut payments = status["generatedPayments"]
+        .as_array()
+        .ok_or(OUTCOME)?
+        .iter()
+        .filter(|v| v["type"] == "SEPA_IP");
+    let payment = payments.next().ok_or(OUTCOME)?;
+    if payments.next().is_some() {
+        return Err(OUTCOME);
+    }
+    let path = payment["statusLink"]
+        .as_str()
+        .and_then(|v| v.strip_prefix("/events/v1/"))
+        .filter(|v| {
+            v.len() <= 1024
+                && v.split('/').all(|part| {
+                    !part.is_empty()
+                        && part
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                })
+        })
+        .ok_or(OUTCOME)?;
+    let request = session
+        .client
+        .get(format!("{API}/events/v1/{path}"))
+        .header("apikey", key);
+    let response = session.json(request).map_err(|_| OUTCOME)?;
+    let state = match response["status"].as_str() {
+        Some("IP_OK") => "instant_received",
+        Some("IP_PENDING") => "instant_pending",
+        Some("IP_KO") => "instant_failed",
+        _ => return Err(OUTCOME),
+    };
+    Ok(json!({"state":state}))
 }

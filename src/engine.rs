@@ -79,6 +79,27 @@ impl Reading {
     }
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TransferTiming {
+    #[default]
+    Standard,
+    Instant,
+    Calendar {
+        date: String,
+        period: Option<Period>,
+    },
+}
+
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum Period {
+    Monthly,
+    Quarterly,
+    Biannual,
+    Yearly,
+}
+
 #[derive(serde::Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
@@ -93,6 +114,8 @@ pub enum Action {
         target: usize,
         minor: i64,
         reference: String,
+        #[serde(default)]
+        timing: TransferTiming,
     },
     CardSources,
     PrepareCard {

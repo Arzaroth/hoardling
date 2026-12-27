@@ -373,7 +373,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   FortuneoSection.cards =>
                     'Card status for the selected current account',
                   FortuneoSection.transfers =>
-                    'Choose a recipient to check limits. Standard transfers require an eligible external beneficiary and Fortuneo approval.',
+                    'Choose a recipient to check limits. Available transfer types depend on the selected pair and Fortuneo approval.',
                   FortuneoSection.beneficiaries =>
                     'Choose a debit account to see its recipients.',
                   _ => throw StateError('Unknown section'),
@@ -546,13 +546,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
           ),
           if (widget.section == FortuneoSection.transfers &&
               source.recipients[recipient!].active == true &&
-              limits?.any(
-                    (v) =>
-                        v.label == 'Standard' &&
-                        !v.inactive &&
-                        (v.maximum ?? 0) > 0,
-                  ) ==
-                  true)
+              limits?.any((v) => !v.inactive && (v.maximum ?? 0) > 0) == true)
             FilledButton.icon(
               onPressed: busy
                   ? null
@@ -563,6 +557,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                           widget.account,
                           widget.reader,
                           Operation.transfer,
+                          limits: limits!,
                           pair: {
                             'version': data.version,
                             'source': selected,

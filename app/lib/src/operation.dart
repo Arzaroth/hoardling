@@ -9,7 +9,7 @@ import 'model.dart';
 import 'services.dart';
 
 enum Operation {
-  transfer('Standard transfer'),
+  transfer('New transfer'),
   card('Create virtual card'),
   status('Approval status');
 
@@ -23,6 +23,7 @@ class OperationPage extends StatefulWidget {
     this.reader,
     this.operation, {
     this.pair,
+    this.limits = const [],
     this.recipient,
     this.amount = '',
     super.key,
@@ -31,6 +32,7 @@ class OperationPage extends StatefulWidget {
   final FortuneoReader reader;
   final Operation operation;
   final Json? pair;
+  final List<TransferLimit> limits;
   final String? recipient;
   final String amount;
   @override
@@ -50,6 +52,98 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   int? selected;
   int? version;
   int months = 1;
+  late final options =
+      [
+        for (final l in widget.limits)
+          if (!l.inactive && (l.maximum ?? 0) > 0) l.label,
+      ]..sort(
+        (a, b) => [
+          'Standard',
+          'Instant',
+          'Scheduled',
+        ].indexOf(a).compareTo(['Standard', 'Instant', 'Scheduled'].indexOf(b)),
+      );
+  late String timing = options.first;
+  DateTime? day;
+  String? repeat;
+  String get date => day!.toIso8601String().substring(0, 10);
+
+  Future<void> pickDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final first = DateUtils.addDaysToDate(today, 1);
+    final month = DateTime(today.year, today.month + 3);
+    final last = repeat == null
+        ? DateTime(
+            month.year,
+            month.month,
+            today.day.clamp(
+              1,
+              DateUtils.getDaysInMonth(month.year, month.month),
+            ),
+          )
+        : DateTime(9999, 12, 31);
+    final chosen = await showDatePicker(
+      context: context,
+      firstDate: first,
+      lastDate: last,
+      initialDate: day != null && !day!.isBefore(first) && !day!.isAfter(last)
+          ? day
+          : first,
+    );
+    if (mounted && chosen != null) setState(() => day = chosen);
+  }
+
+  List<Widget> timingControls() => [
+    const SizedBox(height: 18),
+    DropdownButtonFormField<String>(
+      initialValue: timing,
+      decoration: const InputDecoration(labelText: 'Execution'),
+      items: [
+        for (final option in options)
+          DropdownMenuItem(value: option, child: Text(option)),
+      ],
+      onChanged: busy
+          ? null
+          : (value) => setState(() {
+              timing = value!;
+              day = null;
+              repeat = null;
+            }),
+    ),
+    if (timing == 'Instant')
+      const Text(
+        'Fortuneo checks eligibility for the exact amount before submission.',
+      ),
+    if (timing == 'Scheduled') ...[
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        initialValue: repeat ?? 'once',
+        decoration: const InputDecoration(labelText: 'Repeat'),
+        items: const [
+          DropdownMenuItem(value: 'once', child: Text('Once')),
+          DropdownMenuItem(value: 'MONTHLY', child: Text('Monthly')),
+          DropdownMenuItem(value: 'QUARTERLY', child: Text('Quarterly')),
+          DropdownMenuItem(value: 'BIANNUAL', child: Text('Every six months')),
+          DropdownMenuItem(value: 'YEARLY', child: Text('Yearly')),
+        ],
+        onChanged: busy
+            ? null
+            : (v) => setState(() {
+                repeat = v == 'once' ? null : v;
+                day = null;
+              }),
+      ),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.calendar_today_outlined),
+        onPressed: busy ? null : pickDate,
+        label: Text(day == null ? 'Choose first date' : date),
+      ),
+      if (repeat != null)
+        const Text(
+          'Repeats until cancelled. Use Fortuneo to change or cancel this order.',
+        ),
+    ],
+  ];
   late String amount = widget.amount;
   String reference = '';
   bool get card => widget.operation == Operation.card;
@@ -162,6 +256,13 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
               ...widget.pair!,
               'minor': minor,
               'reference': reference.trim(),
+              'timing': timing == 'Scheduled'
+                  ? {
+                      'kind': 'calendar',
+                      'date': date,
+                      if (repeat != null) 'period': repeat,
+                    }
+                  : {'kind': timing.toLowerCase()},
             },
     );
     if (!foreground) return;
@@ -227,9 +328,10 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
         minor != null &&
         (card
             ? selected != null && minor >= 100 && minor <= 9999999
-            : RegExp(
-                r"^[A-Za-z0-9 .,'()+-]{1,35}$",
-              ).hasMatch(reference.trim()));
+            : (timing != 'Scheduled' || day != null) &&
+                  RegExp(
+                    r"^[A-Za-z0-9 .,'()+/?:-]{1,140}$",
+                  ).hasMatch(reference.trim()));
     return Scaffold(
       appBar: AppBar(
         title: Text(pending ? Operation.status.title : widget.operation.title),
@@ -250,12 +352,21 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
               const SizedBox(height: 18),
               Text(switch (state) {
                 'pending' => 'Waiting for Fortuneo',
+                'instant_pending' => 'Delivery pending',
+                'instant_received' => 'Payment received',
+                'instant_failed' => 'Payment failed',
                 'transfer_approved' => 'Approval received',
                 'card_approved' => 'Virtual card approved',
                 _ => 'Check your last request',
               }, style: theme.textTheme.headlineSmall),
               const SizedBox(height: 12),
               Text(switch (state) {
+                'instant_pending' =>
+                  'The receiving bank has not confirmed delivery. Check status again before taking any action.',
+                'instant_received' =>
+                  'Fortuneo reports that the recipient received the instant transfer.',
+                'instant_failed' =>
+                  'Fortuneo reports a failed instant transfer. Check your account before trying again.',
                 'transfer_approved' =>
                   'Fortuneo validated the approval. Check your account for execution and settlement before sending another transfer.',
                 'card_approved' =>
@@ -287,7 +398,11 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                   onPressed: busy ? null : reveal,
                   child: const Text('Reveal card'),
                 )
-              else if (state != 'transfer_approved' &&
+              else if (!const {
+                    'instant_received',
+                    'instant_failed',
+                    'transfer_approved',
+                  }.contains(state) &&
                   !widget.account.needsSignIn)
                 FilledButton(
                   onPressed: busy ? null : check,
@@ -335,6 +450,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                   const Text(
                     'Fortuneo will check the selected beneficiary’s name and transfer limits before review.',
                   ),
+                  ...timingControls(),
                 ],
                 const SizedBox(height: 18),
                 TextFormField(
@@ -354,7 +470,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                   const SizedBox(height: 18),
                   TextField(
                     enabled: !busy,
-                    maxLength: 35,
+                    maxLength: 140,
                     autocorrect: false,
                     enableSuggestions: false,
                     enableIMEPersonalizedLearning: false,

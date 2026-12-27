@@ -556,7 +556,7 @@ void main() {
       ]);
       await tap(tester, 'Transfers');
       await tap(tester, 'Recipient');
-      await tap(tester, 'Standard transfer');
+      await tap(tester, 'New transfer');
       await tester.enterText(find.byType(TextField).first, '10.20');
       await tester.enterText(find.byType(TextField).last, 'Test');
       await tester.pumpAndSettle();

@@ -85,6 +85,7 @@ fn transfer(minor: i64) -> crate::engine::Action {
         target: 0,
         minor,
         reference: "Test".into(),
+        timing: Default::default(),
     }
 }
 fn card(months: u8) -> crate::engine::Action {
