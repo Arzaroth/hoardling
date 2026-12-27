@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Review Fortuneo’s suggested beneficiary name after a close match. Confirm the change separately and check the refreshed directory.
+
 - Prefer Fortuneo’s app approval when offered. Support separate, manually confirmed SMS challenges for transfers and virtual cards.
 
 - Inspect upcoming transfers, direct debits, cheque holds, card authorizations and deferred purchases from Forecast.

@@ -117,6 +117,10 @@ Locking hides the route and pauses bank access. After a restart only a pending
 flag survives. Verify the outcome in Fortuneo before clearing it. Automatic
 refresh, sign-in and status checks cannot retry submission.
 
+A Fortuneo name suggestion expires in two minutes. The next reader request
+consumes it, even on failure. Only an explicit confirmation for the matching
+review can change the name. A new review requires a fresh check.
+
 Changing a beneficiary, card control or virtual card requires an explicit
 single-use review. Neither form data nor card details are saved with the
 session. Pending contactless activation disables further changes. An instant

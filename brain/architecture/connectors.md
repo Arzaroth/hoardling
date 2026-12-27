@@ -272,6 +272,13 @@ uses an opaque form reference and checks the account, owner and nickname
 before and after the edit. The transfer client follows instant status links
 only under the bank event path and never forwards arbitrary absolute URLs.
 
+The [name check](../../src/fortuneo/transfers/name_check.rs) requires an active
+external beneficiary and a close name match for the original holder. A change
+requires the same account pair, masked IBAN, BIC and owner on a fresh read.
+The connector posts only the suggested name and beneficiary identifier to
+the bank's update-and-refresh route. A new exact match and a second directory
+read confirming the new holder are both required for success.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

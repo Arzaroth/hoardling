@@ -28,6 +28,11 @@ whether the engine can request limits for that pair. Card status requires a curr
 reading on this connection. The [bridge](../../bridge/src/live.rs)
 serializes requests. A service reply cannot update the reading timestamp.
 
+A beneficiary verification can include a single-use correction review.
+The confirmation action accepts only the review number. The verification
+reference and account identifiers stay in Rust. Applying a suggestion
+invalidates transfer selections without altering the cached reading.
+
 The [report decoder](../../src/fortuneo/reports.rs) returns typed rows with a title,
 an optional ending, text fields and integer EUR amounts. Unknown currency
 amounts fail the report. It cannot change the active account or write a snapshot.
