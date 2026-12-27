@@ -121,6 +121,9 @@ A Fortuneo name suggestion expires in two minutes. The next reader request
 consumes it, even on failure. Only an explicit confirmation for the matching
 review can change the name. A new review requires a fresh check.
 
+Transfer validation notices leave the operation flag set. Only the flag
+survives a restart. No error code can trigger a repeat or change the timing.
+
 Changing a beneficiary, card control or virtual card requires an explicit
 single-use review. Neither form data nor card details are saved with the
 session. Pending contactless activation disables further changes. An instant

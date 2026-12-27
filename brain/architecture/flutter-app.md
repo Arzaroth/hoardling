@@ -59,6 +59,10 @@ The beneficiary name dialog compares the current and suggested names beside
 the masked IBAN. The screen sends only a review number after confirmation,
 clears the selection and reloads the directory on success.
 
+The transfer notice screen displays the local explanation and reviewed
+summary. There is no approval reference to query. The account holder can
+clear the warning only after confirming an independent check with Fortuneo.
+
 The transfer editor shows the timing options with usable limits for the
 selected recipient. A schedule needs a date and shows the recurrence in the
 review. Reopening the beneficiary list after editing refreshes the directory.

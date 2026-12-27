@@ -279,6 +279,11 @@ The connector posts only the suggested name and beneficiary identifier to
 the bank's update-and-refresh route. A new exact match and a second directory
 read confirming the new holder are both required for success.
 
+For transfer creation only, a 400 response with a single recognized error
+can return a fixed local notice. A challenge header, order or operation ID,
+successful result, multiple errors or unknown code keeps the outcome unknown.
+No server error text crosses the bridge.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

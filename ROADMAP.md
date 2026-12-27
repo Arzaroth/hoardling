@@ -46,6 +46,7 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Implement the private standard transfer and virtual card request flows through bank approval status with synthetic tests.
 - [x] Search dated EUR activity in memory and handle a separate document code before PDF export.
 - [x] Offer an explicitly confirmed name correction for eligible close matches and verify the result offline.
+- [x] Distinguish known transfer validation responses and retain the warning until manual reconciliation.
 - [x] Support inbox attachments, confirmed message deletion, contact files and responses to missing document requests.
 - [x] Handle bank-offered operation SMS for transfers and virtual cards with explicit selection and confirmation.
 - [x] Check pending approvals for expiry or cancellation and support confirmed withdrawal.

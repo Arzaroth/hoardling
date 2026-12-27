@@ -44,6 +44,11 @@ authority. The prototype can issue real requests when the owner confirms.
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
 
+The [transfer notice decision](../decisions/DEC-20261227-d26f42-fortuneo-transfer-responses.md)
+covers possible duplicates, missing purpose, insufficient funds, profile
+restrictions and instant processing restrictions. Duplicate overrides are
+unavailable. The account holder must check the bank before clearing a warning.
+
 The [name check decision](../decisions/DEC-20261227-f82984-fortuneo-name-check.md)
 covers the bank's suggested correction for an active external beneficiary.
 A transfer still requires a fresh selection and a matching name.

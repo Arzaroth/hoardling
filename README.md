@@ -85,6 +85,9 @@ beneficiary, amount and reference in both apps.
   beneficiary name**. For an eligible close match, **Review suggested name**
   shows the old and new names and masked IBAN. **Replace name** updates the
   saved beneficiary. Starting a transfer requires a separate review.
+- If **Check this transfer** appears, read Fortuneo's reason and compare the
+  reviewed details with the bank before clearing the warning. A possible
+  duplicate may already exist. Hoardling never forces another transfer.
 - If Fortuneo offers operation approval by SMS alone, check the masked
   number and the operation, then tap **Send code**. Enter the separate
   operation code manually. Check the SMS against the review before tapping

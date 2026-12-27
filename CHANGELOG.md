@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Explain five transfer validation responses, including duplicate warnings and missing payment purposes. Keep manual reconciliation in place.
+
 - Review Fortuneo’s suggested beneficiary name after a close match. Confirm the change separately and check the refreshed directory.
 
 - Prefer Fortuneo’s app approval when offered. Support separate, manually confirmed SMS challenges for transfers and virtual cards.

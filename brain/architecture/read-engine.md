@@ -46,6 +46,10 @@ The [operation handler](../../src/fortuneo/transfers/operations.rs) retains an
 approval reference in memory while the session lives. It discards the draft on
 refresh, selection change or submission. Review validity is two minutes.
 
+A known transfer validation notice consumes the draft and returns its
+summary without creating an approval handle. A close name match during
+preparation instead stops before review and points back to the name check.
+
 The transfer timing enum keeps instant and calendar options mutually
 exclusive. The bank must echo the reviewed execution type, calendar and UTC
 day before approval begins. Keep the reviewed summary, request and order
