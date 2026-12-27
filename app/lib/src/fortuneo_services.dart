@@ -320,7 +320,8 @@ class _FortuneoServicesState extends State<FortuneoServices> {
             ],
             if (!widget.account.needsSignIn &&
                 !busy &&
-                (cards || widget.section == FortuneoSection.virtual))
+                ((cards && active == true) ||
+                    widget.section == FortuneoSection.virtual))
               FilledButton.icon(
                 onPressed: () => Navigator.push<void>(
                   context,
@@ -372,7 +373,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   FortuneoSection.cards =>
                     'Card status for the selected current account',
                   FortuneoSection.transfers =>
-                    'Choose a recipient to check standard, instant and scheduled transfer limits. Sending money is unavailable.',
+                    'Choose a recipient to check limits. Standard transfers require an eligible external beneficiary and Fortuneo approval.',
                   FortuneoSection.beneficiaries =>
                     'Choose a debit account to see its recipients.',
                   _ => throw StateError('Unknown section'),
@@ -543,26 +544,6 @@ class _FortuneoServicesState extends State<FortuneoServices> {
               child: const Text('Change'),
             ),
           ),
-          if (limits case final rows?) ...limitView(rows),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.verified_user_outlined),
-            label: const Text("Check beneficiary name"),
-            onPressed: busy
-                ? null
-                : () {
-                    setState(() => verification = null);
-                    read(
-                      () => widget.reader.action({
-                        'op': 'verify',
-                        'version': data.version,
-                        'source': selected,
-                        'target': recipient,
-                      }),
-                      (result) => verification = result,
-                    );
-                  },
-          ),
           if (widget.section == FortuneoSection.transfers &&
               source.recipients[recipient!].active == true &&
               limits?.any(
@@ -595,6 +576,26 @@ class _FortuneoServicesState extends State<FortuneoServices> {
               icon: const Icon(Icons.swap_horiz),
               label: Text(Operation.transfer.title),
             ),
+          if (limits case final rows?) ...limitView(rows),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.verified_user_outlined),
+            label: const Text("Check beneficiary name"),
+            onPressed: busy
+                ? null
+                : () {
+                    setState(() => verification = null);
+                    read(
+                      () => widget.reader.action({
+                        'op': 'verify',
+                        'version': data.version,
+                        'source': selected,
+                        'target': recipient,
+                      }),
+                      (result) => verification = result,
+                    );
+                  },
+          ),
           if (verification case final check?)
             ListTile(
               title: Text(check['title']! as String),

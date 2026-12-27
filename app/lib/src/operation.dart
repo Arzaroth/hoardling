@@ -238,7 +238,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 44),
           children: [
-            if (busy) const LinearProgressIndicator(),
+            if (busy) const Text('Checking operation…'),
             if (error case final notice?)
               Text(notice, style: TextStyle(color: theme.colorScheme.error)),
             if (pending) ...[
