@@ -14,7 +14,7 @@
 
 **Where** `bridge/Cargo.toml`, `bridge/src/lib.rs#hoardling_free`, `bridge/src/wire.rs#Reply`, `app/hook/build.dart`, `app/lib/**`, `app/assets/**`, `app/android/**`, `app/pubspec.yaml`, `app/pubspec.lock`, `app/analysis_options.yaml`, `app/.gitignore`, `app/.metadata`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.mise.toml`, `.repo/lint`, `.repo/test`, `mise-tasks/setup`, `mise-tasks/apk`, `brain/impact.json`
 
-**Tests** `bridge/tests/bridge.rs` covers failure, reconnection and the C interface. `app/test/engine_test.dart` calls Rust from Dart. `app/test/app_test.dart` covers screen states, large text, contrast and reduced motion. `app/test/format_test.dart` covers money and dates. `app/test/flutter_test_config.dart` loads the shipped font.
+**Tests** `bridge/tests/bridge.rs` covers the host transport boundary and the C interface. `app/test/engine_test.dart` calls Rust from Dart. `app/test/app_test.dart` covers screen states, large text, contrast and reduced motion. `app/test/format_test.dart` covers money and dates. `app/test/flutter_test_config.dart` loads the shipped font.
 
 **Evidence** The release APK ran on an Android 16 x86_64 emulator, where every demo state was exercised. Its manifest has no internet permission. No physical phone or iPhone has run it.
 
@@ -22,4 +22,4 @@
 
 **Alternatives** flutter_rust_bridge generates typed bindings and streams, at the cost of generated code and a pinned generator for five operations. Rewriting the reader in Dart would discard the tested engine.
 
-**Consequences** Adding a field means editing both sides of the JSON. Providers that ask for input cannot connect through the bridge yet. Replies are ordinary strings, so credentials need a separate design before they cross it.
+**Consequences** Adding a field means editing both sides of the JSON. The live worker now accepts provider prompts. Replies are ordinary strings, so credentials need a separate design before they cross it.
