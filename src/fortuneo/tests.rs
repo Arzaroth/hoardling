@@ -1823,3 +1823,177 @@ fn application_history_follows_cursors_beyond_the_probe_limit() {
     assert_eq!(rows.len(), 18);
     assert_eq!(rows[17].label, "Order");
 }
+
+const PRODUCTS: &str = r#"[{"id":"ref/A","label":"First","provider":"local","targetProductLimits":[
+ {"id":"ref-1","label":"Joint","bankLabel":"","provider":"local"},
+ {"id":"ref+2","label":"Ada","bankLabel":"Demo bank","provider":"partner"}
+]}]"#;
+const LIMITS: &str = r#"[{"id":"ref/A","provider":"local","targetProductLimits":[
+ {"id":"ref+2","provider":"partner","limits":[
+ {"type":"UNITARY","minAmount":{"value":"0.01"},"maxAmount":{"value":900.25,"currency":"EUR"}},
+ {"type":"FAST_UNITARY","maxAmount":{"value":0,"origin":"BENEFICIARY_NOT_ACTIVE"}},
+ {"type":"SCHEDULED","maxAmount":{"value":200}},
+ {"type":"UNKNOWN"}]}
+]}]"#;
+
+#[test]
+fn transfer_reads_are_explicit_pair_bound_and_never_serialize_references() {
+    use crate::engine::ServiceQuery::*;
+    let mut responses = replies()
+        .into_iter()
+        .take(FIRST_HISTORY + 1)
+        .chain([
+            body(PRODUCTS),
+            body(LIMITS),
+            body(LIMITS.replace("ref+2", "other")),
+            body(PRODUCTS),
+            status(503),
+            status(401),
+        ])
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (index, reply) = responses.next().unwrap();
+        if index > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            assert_eq!(req.method(), reqwest::Method::GET);
+            assert_eq!(
+                req.url().path(),
+                "/payment-request/v1/payment-requests/products"
+            );
+            assert!(req.body().is_none());
+            assert_eq!(req.headers()["apikey"], "fixture");
+            let args = req.url().query_pairs().collect::<BTreeMap<_, _>>();
+            if args["limits"] == "true" {
+                assert_eq!(args["src-product-id"], "ref/A");
+                assert_eq!(args["tgt-product-id"], "ref+2");
+                assert_eq!(args["src-provider"], "local");
+                assert_eq!(args["tgt-provider"], "partner");
+            } else {
+                assert_eq!(args.len(), 1);
+            }
+        }
+        Ok(reply)
+    });
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    let time = connection.refresh().unwrap().received_at;
+    let check = |version| Limits {
+        version,
+        source: 0,
+        target: 1,
+    };
+    let read = |v| serde_json::to_value(v).unwrap();
+    let directory = read(connection.service_info(Directory).unwrap());
+    assert_eq!(
+        directory["directory"]["sources"][0]["recipients"][1]["bank"],
+        "Demo bank"
+    );
+    assert!(!directory.to_string().contains("ref"));
+    assert!(!directory.to_string().contains("provider"));
+    assert!(connection.service_info(check(0)).is_err());
+    let data = read(connection.service_info(check(1)).unwrap());
+    assert_eq!(data["limits"][0]["minimum"], 1);
+    assert_eq!(data["limits"][0]["maximum"], 90025);
+    assert_eq!(data["limits"][1]["inactive"], true);
+    assert_eq!(data["limits"][2]["kind"], "scheduled");
+    assert_eq!(data["limits"].as_array().unwrap().len(), 3);
+    assert!(connection.service_info(check(1)).is_err());
+    assert!(connection.service_info(check(1)).is_err());
+    assert_eq!(
+        read(connection.service_info(Directory).unwrap())["directory"]["version"],
+        2
+    );
+    assert!(matches!(
+        connection.service_info(check(2)),
+        Err(ReadError::Unavailable(_))
+    ));
+    assert!(matches!(
+        connection.service_info(Directory),
+        Err(ReadError::SignInRequired)
+    ));
+    assert!(connection.service_info(Directory).is_err());
+    assert_eq!(connection.cached().unwrap().received_at, time);
+    drop(connection);
+    assert!(responses.next().is_none());
+}
+
+#[test]
+fn malformed_products_and_limits_never_become_usable_options() {
+    use crate::engine::ServiceQuery::*;
+    let mut responses = replies().into_iter().take(FORMAT).chain([
+        body(PRODUCTS.replace("First", " ")),
+        body(
+            PRODUCTS
+                .replace("ref+2", "ref-1")
+                .replace("partner", "local"),
+        ),
+        body(PRODUCTS.replace("Ada", "A\\u202eda")),
+        body(format!("[{0},{0}]", &PRODUCTS[1..PRODUCTS.len() - 1])),
+        body(PRODUCTS),
+        body("[]"),
+        body("[{}]"),
+        body(LIMITS.replace("EUR", "GBP")),
+        body(LIMITS.replace("900.25", "-10")),
+        body(LIMITS.replace("900.25", "true")),
+        body(LIMITS.replace("FAST_UNITARY", "UNITARY")),
+        body(LIMITS.replace("900.25", "5.002")),
+    ]);
+    let mut bank = Fortuneo(|_: RequestBuilder| Ok(responses.next().unwrap()));
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    for _ in 0..4 {
+        assert!(matches!(
+            connection.service_info(Directory),
+            Err(ReadError::Unavailable(_))
+        ));
+    }
+    assert!(connection.service_info(Directory).is_ok());
+    for _ in 0..7 {
+        assert!(matches!(
+            connection.service_info(Limits {
+                version: 5,
+                source: 0,
+                target: 1
+            }),
+            Err(ReadError::Unavailable(_))
+        ));
+    }
+    drop(connection);
+    assert!(responses.next().is_none());
+}
+
+#[test]
+fn card_lookup_uses_only_a_current_live_account() {
+    use crate::engine::{ServiceInfo, ServiceQuery::CardStatus};
+    let mut responses = replies()
+        .into_iter()
+        .take(FIRST_HISTORY + 1)
+        .chain([
+            body(r#"{"data":{"accountAdditionalInfos":{"hasActiveCard":false}}}"#),
+            body("{}"),
+        ])
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (index, reply) = responses.next().unwrap();
+        if index > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            assert_eq!(req.url().path(), "/account-items-bff/graphql");
+            let value: Value =
+                serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+            assert_eq!(value["operationName"], "hasActiveCard");
+            assert_eq!(value["variables"]["accountId"], "item-3");
+            assert!(value["query"].as_str().unwrap().starts_with("query "));
+        }
+        Ok(reply)
+    });
+    let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+    assert!(connection.service_info(CardStatus { account: 0 }).is_err());
+    connection.refresh().unwrap();
+    assert!(connection.service_info(CardStatus { account: 1 }).is_err());
+    assert!(matches!(
+        connection.service_info(CardStatus { account: 0 }),
+        Ok(ServiceInfo::ActiveCard(false))
+    ));
+    assert!(matches!(
+        connection.service_info(CardStatus { account: 0 }),
+        Err(ReadError::Unavailable(_))
+    ));
+}

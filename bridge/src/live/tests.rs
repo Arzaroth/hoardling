@@ -81,7 +81,24 @@ fn only_the_current_foreground_attempt_accepts_an_answer() {
     hoardling_pause(demo, true);
     hoardling_pause(previous, false);
     assert_eq!(reply(demo, true)["error"]["kind"], "unavailable");
+    for ptr in [
+        hoardling_transfer_sources(demo),
+        hoardling_transfer_limits(demo, 1, 0, 0),
+        hoardling_card_status(demo, 0),
+    ] {
+        unsafe {
+            let value: Value = serde_json::from_slice(CStr::from_ptr(ptr).to_bytes()).unwrap();
+            crate::hoardling_free(ptr);
+            assert_eq!(value["error"]["kind"], "unavailable");
+        }
+    }
     hoardling_pause(demo, false);
+    unsafe {
+        let ptr = hoardling_transfer_sources(demo);
+        let value: Value = serde_json::from_slice(CStr::from_ptr(ptr).to_bytes()).unwrap();
+        crate::hoardling_free(ptr);
+        assert_eq!(value["error"]["message"], "Transfer accounts unavailable.");
+    }
     assert_eq!(reply(demo, true)["reading"]["currency"], "EUR");
     hoardling_close(demo);
 }
