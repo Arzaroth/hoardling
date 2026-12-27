@@ -10,6 +10,7 @@ import 'engine.dart';
 import 'services.dart';
 import 'model.dart';
 import 'operation.dart';
+import 'otp.dart';
 
 enum BankTask {
   manage('Manage virtual cards', Icons.credit_card_outlined),
@@ -221,15 +222,78 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     row['detail'],
   ].whereType<String>().any((v) => v.toLowerCase().contains(search));
 
+  Future<void> verifyDocument(int index, int challenge) async {
+    var code = '';
+    final answer = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          title: const Text('Unlock statement'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(rows[index]['title']! as String),
+              const SizedBox(height: 12),
+              const Text(
+                'Only enter a Fortuneo code for opening this document.',
+              ),
+              const SizedBox(height: 16),
+              OtpFields(
+                useSmsConsent: false,
+                onChanged: (value) => update(() => code = value),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: code.length == 6
+                  ? () => Navigator.pop(ctx, code)
+                  : null,
+              child: const Text('Verify document'),
+            ),
+          ],
+        ),
+      ),
+    );
+    code = '';
+    if (!mounted) return;
+    final reply = await run({
+      'op': 'document_code',
+      'version': version,
+      'index': index,
+      'challenge': challenge,
+      if (answer != null) 'code': answer,
+    });
+    if (mounted && reply?['verified'] == true) {
+      setState(() => result = 'Document unlocked. Tap it again to download.');
+    }
+  }
+
   Future<void> select(int index) async {
     final row = rows[index];
     if (row['edit'] == 'pdf') {
+      result = null;
       final reply = await run({
         'op': 'select',
         'version': version,
         'index': index,
       });
-      if (mounted && reply != null) await save(reply, pdf: true);
+      if (!mounted || reply == null) return;
+      if (reply['challenge'] case final int challenge) {
+        await verifyDocument(index, challenge);
+      } else {
+        await save(reply, pdf: true);
+      }
       return;
     }
     if (row['edit'] == 'read') {

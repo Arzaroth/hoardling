@@ -383,6 +383,13 @@ pub(super) fn statements(
     {
         return Ok(rows);
     }
+    let supports_code = result
+        .select(&selector("[data-ftodocuments_verifiereditiquesucurite]"))
+        .any(|n| {
+            n.value()
+                .attr("data-ftodocuments_verifiereditiquesucurite")
+                .is_some_and(|v| v.contains("fr/prive/mes-comptes/valider-securite-document.jsp'"))
+        });
     for (row, node) in rows.iter_mut().zip(entries) {
         let attr = |name| node.value().attr(name).and_then(|v| label(&json!(v)));
         if let (Some(reference), Some(title)) = (
@@ -391,6 +398,7 @@ pub(super) fn statements(
         ) {
             row["edit"] = json!("pdf");
             choices.push(Choice::Document(Document {
+                supports_code,
                 reference,
                 title,
                 account: account.to_owned(),
@@ -814,7 +822,58 @@ fn statement_fields<'a>(
     ]
 }
 
+pub(super) enum DocumentAccess {
+    Ready(Value),
+    Challenge(DocumentChallenge),
+}
+pub(super) struct DocumentChallenge(Vec<(String, Zeroizing<String>)>);
+
+fn document_challenge(answer: &str) -> Option<DocumentChallenge> {
+    let doc = Html::parse_fragment(answer);
+    let groups = selector("#div_secu_forte_otp");
+    let mut groups = doc.select(&groups);
+    let group = groups.next()?;
+    if groups.next().is_some()
+        || doc.select(&selector("input[name=otp]")).count() != 1
+        || group
+            .select(&selector("input[name=otp][type=text]:not([disabled])"))
+            .count()
+            != 1
+    {
+        return None;
+    }
+    let mut fields = Vec::new();
+    for field in doc.select(&selector("input[name]:not([disabled])")) {
+        let name = field.value().attr("name")?;
+        if name == "otp" && field.value().attr("type") == Some("text") {
+            continue;
+        }
+        if field.value().attr("type") != Some("hidden")
+            || name.is_empty()
+            || name.len() > 96
+            || !name
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+            || statement_fields("", "", "")
+                .iter()
+                .any(|(key, _)| *key == name)
+            || matches!(name, "otp" | "appelAjax")
+            || fields.len() >= 24
+            || fields.iter().any(|(n, _)| n == name)
+        {
+            return None;
+        }
+        let value = field.value().attr("value")?;
+        if value.len() > 2048 {
+            return None;
+        }
+        fields.push((name.to_owned(), Zeroizing::new(value.to_owned())));
+    }
+    Some(DocumentChallenge(fields))
+}
+
 pub(super) struct Document {
+    supports_code: bool,
     reference: String,
     title: String,
     account: String,
@@ -823,7 +882,7 @@ pub(super) struct Document {
     end: String,
 }
 impl Document {
-    pub(super) fn download(&self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
+    pub(super) fn download(&self, s: &mut Session, key: &HeaderValue) -> Result<DocumentAccess> {
         let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
         let req = s
             .client
@@ -836,12 +895,50 @@ impl Document {
         let gate = s.body(request(req, key, &self.id))?;
         let answer = std::str::from_utf8(&gate).map_err(|_| BAD)?;
         if answer.trim() != "afficher_pdf_ok" {
+            if self.supports_code
+                && let Some(challenge) = document_challenge(answer)
+            {
+                return Ok(DocumentAccess::Challenge(challenge));
+            }
             s.retain_session = true;
             return Err(
                 "Fortuneo did not clear this PDF for download. It may require separate bank verification.",
             );
         }
-        self.pdf(s, key)
+        self.pdf(s, key).map(DocumentAccess::Ready)
+    }
+
+    pub(super) fn verify(
+        &self,
+        s: &mut Session,
+        key: &HeaderValue,
+        challenge: DocumentChallenge,
+        code: &str,
+    ) -> Result<Value> {
+        if code.len() != 6 || !code.bytes().all(|v| v.is_ascii_digit()) {
+            return Err(STALE);
+        }
+        let mut fields = statement_fields(&self.start, &self.end, &self.account).to_vec();
+        fields.extend(
+            challenge
+                .0
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str())),
+        );
+        fields.extend([("otp", code), ("appelAjax", "true")]);
+        let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
+        let req = s
+            .client
+            .post(endpoint(&format!("{base}/valider-securite-document.jsp")))
+            .form(&fields);
+        let reply = s.body(request(req, key, &self.id))?;
+        s.retain_session = true;
+        if reply.trim_ascii() != b"document_deverouille_ok" {
+            return Err(
+                "Fortuneo did not confirm document access. Check the bank response before trying again.",
+            );
+        }
+        Ok(json!({"verified":true}))
     }
 
     fn pdf(&self, s: &mut Session, key: &HeaderValue) -> Result<Value> {

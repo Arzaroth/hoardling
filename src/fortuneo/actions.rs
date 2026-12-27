@@ -55,6 +55,8 @@ pub(super) struct Workspace {
     version: u64,
     choices: Vec<Choice>,
     reviewed: Option<(Instant, Change)>,
+    challenge_id: u64,
+    document_challenge: Option<(Instant, usize, forms::DocumentChallenge)>,
 }
 
 enum Choice {
@@ -78,6 +80,10 @@ enum Change {
 }
 
 impl Workspace {
+    pub(super) fn invalidate_document(&mut self) {
+        self.document_challenge = None;
+    }
+
     pub(super) fn run(
         &mut self,
         s: &mut Session,
@@ -91,7 +97,30 @@ impl Workspace {
                 .filter(|a| a.product == crate::engine::Product::Current)
                 .map(|a| a.reference.as_str())
         };
+        let pending = self.document_challenge.take();
         let result = match action {
+            Action::DocumentCode {
+                version,
+                index,
+                challenge,
+                code,
+            } => {
+                let code = code.map(Zeroizing::new);
+                match (self.choices.get(index), pending) {
+                    (Some(Choice::Document(doc)), Some((at, expected, form)))
+                        if self.version == version
+                            && challenge == self.challenge_id
+                            && index == expected
+                            && at.elapsed() < Duration::from_secs(120) =>
+                    {
+                        match code {
+                            Some(code) => doc.verify(s, key, form, &code),
+                            None => Ok(json!({"cancelled":true})),
+                        }
+                    }
+                    _ => Err(STALE),
+                }
+            }
             Action::Statements {
                 account,
                 start,
@@ -130,7 +159,16 @@ impl Workspace {
             },
             Action::Select { version, index } if self.version == version => {
                 match self.choices.get(index) {
-                    Some(Choice::Document(doc)) => doc.download(s, key),
+                    Some(Choice::Document(doc)) => {
+                        doc.download(s, key).map(|result| match result {
+                            forms::DocumentAccess::Ready(pdf) => pdf,
+                            forms::DocumentAccess::Challenge(challenge) => {
+                                self.challenge_id += 1;
+                                self.document_challenge = Some((Instant::now(), index, challenge));
+                                json!({"challenge":self.challenge_id})
+                            }
+                        })
+                    }
                     Some(Choice::Message(id, kind)) => message(s, key, *id, kind),
                     _ => Err(STALE),
                 }

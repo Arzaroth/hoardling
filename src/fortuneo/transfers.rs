@@ -54,6 +54,7 @@ impl<'a> WebReader<'a> {
 
 impl Reader for WebReader<'_> {
     fn read(&mut self, previous: Option<&Reading>) -> std::result::Result<Vec<Account>, ReadError> {
+        self.actions.invalidate_document();
         self.operations.discard();
         self.session
             .portfolio(&self.key, previous)
@@ -66,6 +67,9 @@ impl Reader for WebReader<'_> {
         reading: Option<&Reading>,
     ) -> std::result::Result<Value, ReadError> {
         use crate::engine::Action::*;
+        if !matches!(action, DocumentCode { .. }) {
+            self.actions.invalidate_document();
+        }
         if matches!(
             action,
             Purposes
@@ -111,6 +115,7 @@ impl Reader for WebReader<'_> {
         query: ServiceQuery,
         reading: Option<&Reading>,
     ) -> std::result::Result<ServiceInfo, ReadError> {
+        self.actions.invalidate_document();
         self.operations.discard();
         let request = self
             .session
