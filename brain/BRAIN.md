@@ -7,7 +7,7 @@
 - [How does the probe compare with the published Fortuneo web client?](architecture/fortuneo-web.md)
 - [How does the direct Fortuneo client work?](architecture/connectors.md)
 - [When does the Fortuneo website use app approval or a code?](architecture/fortuneo-web-actions.md)
-- [Which native banking actions can I try in the demo?](features/native-actions.md)
+- [Which Fortuneo services can I use?](features/native-actions.md)
 - [What can the probe verify today?](features/session.md)
 - [Which terms do we use?](glossary.md)
 - [Why these constraints?](decisions/README.md)

@@ -41,12 +41,6 @@ operations the bank would allow through an independent customer client.
 | Card controls | The site documents [payment and withdrawal limits][limits], [internet protection and geographic restrictions][protection]. Internet protection has merchant exceptions. | Approval per setting. The [temporary lock instructions][lock] describe the mobile app. Website support for that lock is unclear. |
 | Virtual cards | The account menu shows a separate service for active cards. The [website guide][virtual] covers amount and validity. The [FAQ][virtual-code] says a one-time code may be requested. | Code delivery channel, session continuity, and managing or revoking a previously issued number through an independent client. |
 
-The [demo](../../app/lib/src/actions/demo_bank.dart) uses a fictional
-calendar, weekly and monthly schedules and a fixed beneficiary activation
-delay. It rolls execution forward over some non-working days. A debit
-value date and execution date can differ. None of those simulated rules
-should be used to calculate Fortuneo dates or eligibility.
-
 ## Implications for Hoardling
 
 The [reader connection](../../src/fortuneo/mod.rs) exposes portfolio
@@ -77,8 +71,7 @@ approved test environment, check these cases before any live trial.
 
 The [scope decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
 separates reading from approval. See [reader tests](../../src/fortuneo/tests.rs)
-for the sign-in boundary, [demo tests](../../app/test/actions_test.dart) for
-simulated recovery and [Android app tests](../../app/test/personal_test.dart)
+for the sign-in boundary and [Android app tests](../../app/test/personal_test.dart)
 for the native service views.
 
 

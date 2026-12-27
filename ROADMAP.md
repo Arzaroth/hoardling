@@ -40,7 +40,7 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 Follow the [separate plan and acceptance tests](brain/features/native-actions.md).
 Each capability needs a supported provider contract and its own delivery scope.
 
-- [x] Exercise native actions, simulated approval, status recovery and account isolation in a separate demo.
+- [x] Restrict installed builds to actual bank readings and keep fixtures in tests.
 - [x] Read Fortuneo transfer accounts, recipients, pair limits and current account card status natively.
 - [ ] Verify the new read contracts against authorized bank responses. Confirm treatment of inactive recipients and missing limits.
 - [ ] Obtain authorized provider access and verify approval and status in a bank test environment.

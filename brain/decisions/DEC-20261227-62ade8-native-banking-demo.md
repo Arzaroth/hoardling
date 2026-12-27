@@ -2,7 +2,7 @@
 
 **Kind** ADR
 
-**Status** active
+**Status** superseded
 
 The [native service decision](DEC-20261227-c7bca6-fortuneo-action-origin.md) retires the external link. The demo remains isolated.
 

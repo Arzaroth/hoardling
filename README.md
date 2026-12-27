@@ -27,25 +27,17 @@ memory until disconnect or drop. Android can save an encrypted copy of the last 
 This separate [Flutter prototype](brain/architecture/flutter-app.md) reads
 Fortuneo EUR accounts through the website sign-in flow. Live access is read-only.
 
-After signing in, tap **Transfers & cards**. Choose **Load accounts and
-beneficiaries**, select a debit account, then search or tap a recipient.
-This reads the limits for that pair. Enter an amount to compare it locally
-with the standard, instant and scheduled limits the bank returned. This
-does not verify a payee or guarantee a transfer. For a current account,
-**Check card status** asks whether the bank reports an active card.
+Open **Beneficiaries** or **Transfers** to load the directory after sign-in.
+Select a debit account and search by recipient or bank. Some recipients
+can only be displayed. For others, tap the name to check the bank's limits
+and compare an amount locally. This does not verify a payee or guarantee
+a transfer. **Cards** checks whether the selected current account has
+an active card. The result is a yes or no, with a retry if the read fails.
 
 The [native reads](brain/features/native-actions.md) use the signed-in session.
 They have synthetic tests and still need live confirmation. Nothing opens in
 a browser. Sending or scheduling money, changing beneficiaries or card settings,
 and issuing virtual cards remain unavailable. Keep Fortuneo for those operations.
-
-Choose **Banking demo** on the bank picker or under **Demo data** in the
-offline build to try the [native actions](brain/features/native-actions.md).
-These accounts are fictional. Use **People** to manage beneficiaries,
-**Transfers** to send a demo payment and **Scheduled** to manage future
-orders. Use **Cards** for limits, online payments, temporary locks and
-single-use virtual cards. **Next day** advances the simulation. Leaving
-the workspace resets it.
 
 On a trusted ARM64 phone with a strong biometric enrolled, install the
 personal build only if your bank permits this use. The APK uses your
@@ -53,7 +45,7 @@ local debug signing key. Keep it private. After [setup](#build-and-test),
 with the Android SDK, NDK 28.2 and `ANDROID_HOME` available, run
 
 ```sh
-FLAVOR=personal mise run apk
+mise run apk
 adb install -r app/build/app/outputs/flutter-apk/app-personal-release.apk
 ```
 
@@ -100,27 +92,6 @@ the new package.
 
 Hoardling stores no customer ID, password, SMS code or session in its
 encrypted copy. Input still passes through Android, Flutter and Rust.
-
-## Offline Android demo
-
-The [demo](brain/architecture/flutter-app.md) runs on that engine
-with invented accounts. It has no internet permission and never asks for
-bank details. Tap **Demo data** to see a bank outage or an expired session.
-
-Choose **Protect with biometrics** there to encrypt the last readings on
-this device. Tap **Lock** or leave the app, then unlock to see the saved
-copy and its original time. With protection enabled, a valid bank session
-never skips the app lock. **Delete saved data** turns off protection and
-starts a fresh demo. This does not extend any bank session.
-
-Building needs the Android SDK, NDK 28.2 and `ANDROID_HOME`. After setup run
-
-```sh
-mise run apk
-adb install -r app/build/app/outputs/flutter-apk/app-demo-release.apk
-```
-
-For an x86_64 emulator use `TARGET=android-x64 mise run apk`.
 
 ## Private trial
 

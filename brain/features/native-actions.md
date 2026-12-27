@@ -1,36 +1,8 @@
 # Native banking actions
 
 The [scope decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
-allows separately authorized work on bank changes. The [demo decision](../decisions/DEC-20261227-62ade8-native-banking-demo.md)
-keeps the first working implementation entirely separate from real accounts.
-
-## What works today
-
-**Banking demo** opens a [native workspace](../../app/lib/src/actions/workspace.dart)
-with its own [in-memory provider](../../app/lib/src/actions/demo_bank.dart).
-Use only fictional details. Each action goes through a review. Go back to edit,
-approve a simulated result, choose a refusal or lose the response. In the last
-case **Check status** retrieves the original result. It never submits again.
-A review expires after two minutes or on leaving the foreground. All changes
-disappear when the workspace closes. The private app locks when backgrounded.
-
-- **People** uses a fixed directory of synthetic names and test IBANs.
-  Replacing a recipient shows both identities. New details activate on the
-  following demo day. Resolve linked orders before editing or removing.
-- **Transfers** supports two EUR accounts, zero fees and simulated immediate
-  or instant debits. Activity lists outcomes. **Scheduled** supports single,
-  weekly and monthly orders. **Next day** processes due orders and records
-  insufficient funds. Changes close at the start of the requested day.
-  The demo rolls debits past weekends, January 1 and December 25. These are
-  sample rules and do not predict Fortuneo execution dates.
-- **Cards** supports temporary lock, online payments and a payment limit.
-  One card supports simulated single-use issuance. Only an unusable placeholder
-  can be revealed. Expired and revoked cards cannot be revealed.
-
-The [forms](../../app/lib/src/actions/editor.dart) accept no real beneficiary
-identifiers. The [provider tests](../../app/test/actions_test.dart) and
-[UI tests](../../app/test/banking_demo_test.dart) run offline. No demo object
-uses the reader, passes through the Rust bridge or enters encrypted snapshots.
+allows separately authorized work on bank changes. The [real accounts decision](../decisions/DEC-20261227-8bd046-real-accounts-only.md)
+keeps synthetic providers in tests. The app has no simulated banking mode.
 
 ## Live access
 
@@ -51,8 +23,8 @@ replaces the customer site shortcut. The [native screen](../../app/lib/src/fortu
 requests the bank's transfer directory and limits for one selected pair,
 or checks for an active card. The browser does not open. Recipients
 include any internal accounts in the transfer list. Reported ranges are
-informational. A local comparison never initiates a payment. Nothing
-changes the demo or adds payees to the encrypted account snapshot.
+informational. A local comparison never initiates a payment. The app keeps
+payees out of the encrypted account snapshot.
 
 The following requirements apply before enabling each live operation.
 

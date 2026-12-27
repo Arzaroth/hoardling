@@ -12,7 +12,7 @@
 
 **Why** An account label or position cannot prove identity. Partial results could mix an old balance with another account's activity. The cursor feed can return more than the probe's 16 pages. A higher bounded limit preserves loop detection without inventing a date range.
 
-**Where** `src/engine.rs#Reading`, `src/fortuneo/mod.rs#connect`, `src/fortuneo/account.rs#portfolio`, `bridge/src/demo.rs#Demo`, `bridge/src/wire.rs#Snapshot`, `app/lib/src/model.dart#Reading`, `app/lib/src/account.dart#Account`, `app/lib/src/account_page.dart#AccountPage`
+**Where** `src/engine.rs#Reading`, `src/fortuneo/mod.rs#connect`, `src/fortuneo/account.rs#portfolio`, `bridge/src/wire.rs#Snapshot`, `app/lib/src/model.dart#Reading`, `app/lib/src/account.dart#Account`, `app/lib/src/account_page.dart#AccountPage`
 
 **Tests** `src/fortuneo/tests.rs` exercises multiple products, changed references, duplicate IDs, incomplete updates and 18 pages. `bridge/src/wire.rs` tests identifier omission. `app/test/personal_test.dart` verifies offline switching, dates, restart, labels and balance-only views.
 

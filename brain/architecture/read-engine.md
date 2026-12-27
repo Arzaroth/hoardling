@@ -23,7 +23,8 @@ The [Fortuneo session](../../src/fortuneo/transfers.rs) implements
 [service queries](../../src/engine.rs) alongside the portfolio reader.
 Unknown providers return unavailable. Reads share the existing failure
 and pause rules. Account identifiers stay in Rust. Directory reloads invalidate
-earlier selections. Card status requires a current account in the latest
+earlier selections. A directory can be partial. Each recipient indicates
+whether the engine can request limits for that pair. Card status requires a current account in the latest
 reading on this connection. The [bridge](../../bridge/src/live.rs)
 serializes requests. A service reply cannot update the reading timestamp.
 

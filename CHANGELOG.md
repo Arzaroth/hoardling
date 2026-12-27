@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Try transfers, beneficiary changes, schedules, card controls and virtual cards in a separate offline banking demo. Review and simulate approvals, refusals and lost replies.
+- Remove simulated accounts and banking actions from Android. Open Transfers, Beneficiaries or Cards directly and keep usable entries visible in partial lists.
 - Replace the browser shortcut with native Fortuneo beneficiary search, transfer limit checks and active card status. Live access remains read-only.
 
 - Keep private Fortuneo sessions in memory across biometric locks. Refresh explicitly until Fortuneo refuses the session. Sign out locally to drop it.

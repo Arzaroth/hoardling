@@ -1,19 +1,17 @@
 # Flutter app
 
-The default demo release shows fictional accounts without internet
-permission. A separate [personal build](../decisions/DEC-20261226-582d94-private-reader.md)
-uses the Fortuneo website reader. The private app uses `dev.marcdown.hoardling`
-and the demo uses `dev.marcdown.hoardling.demo`. Each has its own files
-and Keystore namespace. Neither inherits data from the earlier IDs.
+The [private reader](../decisions/DEC-20261226-582d94-private-reader.md)
+uses the Fortuneo website sign-in. Its package is `dev.marcdown.hoardling`.
+Only configured banks appear and only their saved readings are restored.
+The Keystore alias stays unchanged to preserve existing encrypted readings.
 
 ## Banking actions
 
-Both flavors can open the [banking demo](../features/native-actions.md).
-It creates its own account fixtures and never receives a reader or storage
-handle. Closing the workspace discards its state.
-
-**Transfers & cards** opens the [native Fortuneo tools](../../app/lib/src/fortuneo_services.dart)
-from the account screen after sign-in. The [reader](../../app/lib/src/engine.dart)
+**Transfers**, **Beneficiaries** and **Cards** open the
+[native Fortuneo tools](../../app/lib/src/fortuneo_services.dart).
+Each service requires a bank session. Cards checks the selected current
+account and shows the reply or a retry. The other screens load the directory,
+identify partial results and allow searching. The [reader](../../app/lib/src/engine.dart)
 runs the requested service on its current worker. Only the directory version
 and local indexes cross back for the [limit check](../../app/lib/src/services.dart).
 The amount is compared in integer cents in Flutter. A lock discards the route
@@ -54,8 +52,7 @@ Flutter shows whether it filled the fields. Consent does not establish
 the sender or purpose. Check both before allowing access and verifying.
 The six masked fields accept typing, paste and platform autofill. A late
 consent result cannot replace manual input. Verification always requires
-a tap. Missing Play services or refusal leaves manual entry available. No inbox permission is requested. The demo has no SMS
-listener or Play services dependency.
+a tap. Missing Play services or refusal leaves manual entry available. No inbox permission is requested.
 
 Run the synthetic parser tests from `app/android` with
 `mise x -- ./gradlew :app:testPersonalDebugUnitTest -Ptarget-platform=android-arm64`
@@ -96,22 +93,9 @@ the handle before each request. An in-flight request may
 finish, but its result cannot update the next visit. The live bridge
 blocks transport on non-Android hosts.
 
-## Demo operations
+## Account readings
 
-`Account` in Dart holds what one page shows. `NativeEngine` sends a JSON
-request on a background isolate, so a slow bank never freezes the screen.
-The bridge finds the account's worker thread, which owns the provider and
-its connection, and waits for the reply.
-
-| Operation | Effect |
-| --- | --- |
-| `accounts` | Lists available accounts |
-| `connect` | Starts a new connection and drops the previous one |
-| `refresh` | Reads the bank once |
-| `disconnect` | Drops the connection |
-| `demo_next` | Chooses how the next demo refresh ends |
-
-A reply is `done`, `accounts`, `reading` or `error`. Errors keep the
+Errors keep the
 [engine's four kinds](read-engine.md). The account reference stays in Rust.
 Amounts are integer minor units. A date is either the bank's ISO text or
 Unix milliseconds. For ISO text the app shows the bank's calendar day and
@@ -125,17 +109,15 @@ ignores the offset.
   to sign in again. The app never does that on its own.
 - Personal mode distinguishes a saved copy from the active session and
   **Previous sign-in** data. The app never merges readings across sessions.
-  The demo clears a current reading on reconnect.
 - The activity view marks card and cash coverage above the list, even when filtered.
 - The dragon moves only during a refresh, and stays still with reduced motion.
 
 ## Biometric access on Android
 
-From **Demo data**, choose **Protect with biometrics** once both accounts
-have loaded. Android asks for a strong biometric to enable storage. Tap
+Choose **Protect with biometrics** on first use. Tap
 **Lock** or leave the app to hide all pages and payment details. The next
 unlock restores the saved readings with their original times. It makes no
-refresh request. Only an explicit refresh starts a new demo connection.
+refresh request.
 
 The [app lock](../decisions/DEC-20261226-3ac15e-app-unlock.md) applies
 even if the bank would accept a refresh without a password. One unlock
@@ -143,14 +125,14 @@ covers the current foreground visit. After the app goes into the background,
 the next visit requires biometrics again except during the private
 sign-in grace period. The lock persists independently of
 the saved readings. On upgrade, an existing encrypted copy also activates
-the lock. Only explicit deletion resets protection in the demo.
+the lock. Only explicit deletion resets protection.
 
 The Android Keystore key requires biometric authorization for each use.
 The system prompt authorizes wrapping or unwrapping a random 256-bit data
 key. While unlocked, that key lets each successful read replace the local
 copy without another prompt. Both operations use AES-GCM. The private
 no-backup file contains the wrapping nonce, wrapped key and tag, then a
-fresh nonce, encrypted readings and tag. The demo indexes by its stable IDs.
+fresh nonce, encrypted readings and tag.
 Personal mode uses a single `fortuneo` slot for the last reading on this
 installation. That slot makes no claim about account identity. No login details or sessions enter the file.
 
@@ -168,18 +150,11 @@ The build hook compiles `bridge/` with Cargo for Android ARM64, Android
 x86_64 and Linux x86_64, which the tests use. Other targets stop with an
 error. The hook copies the library to its own output directory so a cached
 Flutter build still has its input after Cargo artifacts are cleaned.
-`mise run apk` builds the ARM64 demo. `FLAVOR=personal mise run apk`
-builds Hoardling Private with internet permission. Set
+`mise run apk` builds Hoardling Private for ARM64 with internet permission. Set
 `TARGET=android-x64` for an emulator. The release build uses the local
 debug key and is not for distribution.
 
 ## Emulator checks
-
-In the Android 16 x86_64 demo, a simulated fingerprint enabled storage. A new
-payment appeared after refresh. A process restart showed the lock screen,
-a nonmatching fingerprint kept it locked, and a match restored that payment
-with the saved time. Leaving a payment sheet locked the app. Cancelling
-the system prompt kept the copy hidden. No real accounts were involved.
 
 The personal APK ran on an x86_64 emulator without enrolled biometrics.
 It directed the user to Android Settings and kept sign-in inaccessible.
@@ -203,8 +178,7 @@ remain open.
 [message parser](../../app/android/app/src/personal/kotlin/dev/marcdown/hoardling/FortuneoCode.kt),
 [lock state](../../app/lib/src/protection.dart),
 [protection tests](../../app/test/protection_test.dart),
-[bridge](../../bridge/src/lib.rs), [worker](../../bridge/src/worker.rs),
-[messages](../../bridge/src/wire.rs), [demo](../../bridge/src/demo.rs),
+[bridge](../../bridge/src/lib.rs), [messages](../../bridge/src/wire.rs),
 [build hook](../../app/hook/build.dart), [Dart engine](../../app/lib/src/engine.dart),
 [account state](../../app/lib/src/account.dart), [bridge tests](../../bridge/tests/bridge.rs),
 [app tests](../../app/test/app_test.dart) and [design decision](../decisions/DEC-20261225-3c7291-flutter-app.md).

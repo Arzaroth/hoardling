@@ -159,7 +159,9 @@ No background process runs.
 The [service reader](../../src/fortuneo/transfers.rs) follows the published
 [transfer and account menu clients](fortuneo-web-actions.md). It reads
 the transfer account list without limits. Each source owns its target
-list. Selecting a pair requests limits for those two products and providers.
+list. Invalid labels are skipped. Missing or duplicate references disable
+limit checks for affected rows. A partial response is flagged in the app.
+Selecting a pair requests limits for those two products and providers.
 Both references must match the reply. The card query requests only the
 active-card boolean for a current account. The implementation uses synthetic
 [contract tests](../../src/fortuneo/tests.rs). Live response compatibility
