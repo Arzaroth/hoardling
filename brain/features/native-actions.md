@@ -1,8 +1,53 @@
 # Native banking actions
 
-This is a plan for a separate implementation. The current Android reader
-cannot initiate a payment or change an account. [The project decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
-allows future work on these features. The roadmap orders them by dependency.
+The [scope decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
+allows separately authorized work on bank changes. The [demo decision](../decisions/DEC-20261227-62ade8-native-banking-demo.md)
+keeps the first working implementation entirely separate from real accounts.
+
+## What works today
+
+**Banking demo** opens a [native workspace](../../app/lib/src/actions/workspace.dart)
+with its own [in-memory provider](../../app/lib/src/actions/demo_bank.dart).
+Use only fictional details. Each action goes through a review. Go back to edit,
+approve a simulated result, choose a refusal or lose the response. In the last
+case **Check status** retrieves the original result. It never submits again.
+A review expires after two minutes or on leaving the foreground. All changes
+disappear when the workspace closes. The private app locks when backgrounded.
+
+- **People** uses a fixed directory of synthetic names and test IBANs.
+  Replacing a recipient shows both identities. New details activate on the
+  following demo day. Resolve linked orders before editing or removing.
+- **Transfers** supports two EUR accounts, zero fees and simulated immediate
+  or instant debits. Activity lists outcomes. **Scheduled** supports single,
+  weekly and monthly orders. **Next day** processes due orders and records
+  insufficient funds. Changes close at the start of the requested day.
+  The demo rolls debits past weekends, January 1 and December 25. These are
+  sample rules and do not predict Fortuneo execution dates.
+- **Cards** supports temporary lock, online payments and a payment limit.
+  One card supports simulated single-use issuance. Only an unusable placeholder
+  can be revealed. Expired and revoked cards cannot be revealed.
+
+The [forms](../../app/lib/src/actions/editor.dart) accept no real beneficiary
+identifiers. The [provider tests](../../app/test/actions_test.dart) and
+[UI tests](../../app/test/banking_demo_test.dart) run offline. No demo object
+uses the reader, passes through the Rust bridge or enters encrypted snapshots.
+
+## Live access
+
+The [Arkéa capability table](https://getarkea.com/en/psd2/compliance/)
+lists beneficiary access and standard, instant and scheduled payment initiation
+for Fortuneo. It does not establish beneficiary write access or card controls.
+[Arkéa's payment service](https://getarkea.com/fr/products/8dda88ff-98e6-4cf9-91fc-63b015aa9d37/)
+requires an eligible payment provider. Hoardling has no verified entitlement
+or bank test credentials. There is no live submission adapter.
+
+On the [bank picker](../../app/lib/src/banks.dart), **Open Fortuneo website**
+asks [Android](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt)
+to open the fixed [customer area](https://mabanque.fortuneo.fr/mon-espace)
+linked by [Fortuneo](https://www.fortuneo.fr/). It passes no account
+details, session or draft. Hoardling does not interpret return as approval.
+
+The following requirements apply before enabling each live operation.
 
 ## 1. Establish the bank contract
 

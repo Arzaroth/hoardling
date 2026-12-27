@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Try transfers, beneficiary changes, schedules, card controls and virtual cards in a separate offline banking demo. Review and simulate approvals, refusals and lost replies.
+- Open the Fortuneo customer site from the bank picker for real operations. The live reader stays read-only.
+
 - Keep private Fortuneo sessions in memory across biometric locks. Refresh explicitly until Fortuneo refuses the session. Sign out locally to drop it.
 - Switch between supported EUR accounts offline. Filter activity by month and follow up to 64 pages of the card and ATM feed.
 

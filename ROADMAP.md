@@ -40,7 +40,12 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 Follow the [separate plan and acceptance tests](brain/features/native-actions.md).
 Each capability needs a supported provider contract and its own delivery scope.
 
-- [ ] Establish provider capabilities and an isolated action and approval flow.
+- [x] Exercise native actions, simulated approval, status recovery and account isolation in a separate demo.
+- [x] Provide a fixed link to the Fortuneo customer site for operations outside Hoardling.
+- [ ] Obtain authorized provider access and verify approval and status in a bank test environment.
+
+Live provider milestones follow below.
+
 - [ ] Manage beneficiaries and check when a new recipient becomes eligible.
 - [ ] Prepare, review and submit a one-time transfer.
 - [ ] Create, inspect, change and cancel future and recurring transfers.
