@@ -102,6 +102,7 @@ fn transfer(minor: i64) -> crate::engine::Action {
         target: 0,
         minor,
         reference: "Test".into(),
+        purpose: None,
         timing: Default::default(),
     }
 }
@@ -253,6 +254,7 @@ fn timed(timing: crate::engine::TransferTiming) -> crate::engine::Action {
         target: 0,
         minor: 835,
         reference: "Test".into(),
+        purpose: None,
         timing,
     }
 }

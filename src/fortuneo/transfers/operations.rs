@@ -101,16 +101,21 @@ impl WebReader<'_> {
             return Err(ReadError::Unavailable(PENDING));
         }
         let result = match action {
+            Purposes => {
+                ops.discard();
+                self.purposes().map(|options|json!({"purposes":options.into_iter().map(|(name,_)|name).collect::<Vec<_>>()}))
+            }
             PrepareTransfer {
                 version,
                 source,
                 target,
                 minor,
                 reference,
+                purpose,
                 timing,
             } => {
                 ops.discard();
-                self.prepare_transfer(version, source, target, minor, reference, timing)
+                self.prepare_transfer(version, (source, target), minor, reference, purpose, timing)
             }
             CardSources => {
                 ops.discard();
@@ -282,13 +287,32 @@ impl WebReader<'_> {
         })
     }
 
+    fn purposes(&mut self) -> Result<Vec<(String, String)>> {
+        let req = self
+            .session
+            .client
+            .get(format!("{API}/payment-request/v1/end-usages"))
+            .header("apikey", &self.key);
+        let response = self.session.json(req)?;
+        let mut options = Vec::new();
+        for entry in response.as_array().ok_or(UNAVAILABLE_ACTION)? {
+            let name = required(&entry["label"])?;
+            let code = required(&entry["value"])?;
+            if options.iter().any(|(n, c)| *n == name || *c == code) {
+                return Err(UNAVAILABLE_ACTION);
+            }
+            options.push((name, code));
+        }
+        Ok(options)
+    }
+
     fn prepare_transfer(
         &mut self,
         version: u64,
-        from: usize,
-        to: usize,
+        (from, to): (usize, usize),
         minor: i64,
         reference: String,
+        purpose: Option<String>,
         timing: TransferTiming,
     ) -> Result<Value> {
         let value = amount(minor)?;
@@ -321,7 +345,7 @@ impl WebReader<'_> {
         {
             return Err(UNAVAILABLE_ACTION);
         }
-        let summary = format!(
+        let mut summary = format!(
             "{title} · {} EUR\n\nFrom {}\nTo {}\n{}\n{}\n{}\n\nReference: {reference}",
             euros(minor),
             pair.debit,
@@ -334,6 +358,15 @@ impl WebReader<'_> {
             "sourceProduct":{"id":pair.source.id,"provider":pair.source.provider},
             "targetProduct":{"id":pair.target.id,"provider":pair.target.provider},
             "paymentValue":{"amount":value},"remittanceInformation":reference,"endUsage":""});
+        if let Some(purpose) = purpose {
+            let (_, code) = self
+                .purposes()?
+                .into_iter()
+                .find(|(name, _)| name == &purpose)
+                .ok_or(EXPIRED)?;
+            summary.push_str(&format!("\nDestination des fonds: {purpose}"));
+            body["endUsage"] = json!(code);
+        }
         if let Some(trigger) = trigger {
             body["trigger"] = trigger;
         }
@@ -418,6 +451,7 @@ impl WebReader<'_> {
                 let created = self.created(req)?;
                 let id = segment(&created["id"]).map_err(|_| OUTCOME)?;
                 if created["status"] != "CREATED"
+                    || (!created["endUsage"].is_null() && created["endUsage"] != body["endUsage"])
                     || !same_trigger(&created["trigger"], &body["trigger"])
                     || created["paymentValue"]["valueType"] != "FIX AMOUNT"
                     || created["paymentValue"]["amount"]["currency"] != "EUR"

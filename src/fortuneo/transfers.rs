@@ -68,7 +68,8 @@ impl Reader for WebReader<'_> {
         use crate::engine::Action::*;
         if matches!(
             action,
-            PrepareTransfer { .. }
+            Purposes
+                | PrepareTransfer { .. }
                 | CardSources
                 | PrepareCard { .. }
                 | Submit { .. }

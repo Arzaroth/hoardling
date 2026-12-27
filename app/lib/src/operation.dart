@@ -66,6 +66,33 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   late String timing = options.first;
   DateTime? day;
   String? repeat;
+  String? purpose;
+  Future<void> choosePurpose() => run(() async {
+    final reply = await send({'op': 'purposes'});
+    if (!foreground) return;
+    final options = (reply['purposes']! as List).cast<String>();
+    final answer = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: const Text('No purpose selected'),
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+            for (final name in options)
+              ListTile(
+                title: Text(name),
+                onTap: () => Navigator.pop(ctx, name),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (answer != null) purpose = answer.isEmpty ? null : answer;
+  });
   String get date => day!.toIso8601String().substring(0, 10);
 
   Future<void> pickDate() async {
@@ -256,6 +283,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
               ...widget.pair!,
               'minor': minor,
               'reference': reference.trim(),
+              if (purpose != null) 'purpose': purpose,
               'timing': timing == 'Scheduled'
                   ? {
                       'kind': 'calendar',
@@ -337,144 +365,163 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
         title: Text(pending ? Operation.status.title : widget.operation.title),
       ),
       body: SafeArea(
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 44),
-          children: [
-            if (busy) const Text('Checking operation…'),
-            if (error case final notice?)
-              Text(notice, style: TextStyle(color: theme.colorScheme.error)),
-            if (pending) ...[
-              Icon(
-                Icons.verified_user_outlined,
-                size: 44,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 18),
-              Text(switch (state) {
-                'pending' => 'Waiting for Fortuneo',
-                'instant_pending' => 'Delivery pending',
-                'instant_received' => 'Payment received',
-                'instant_failed' => 'Payment failed',
-                'transfer_approved' => 'Approval received',
-                'card_approved' => 'Virtual card approved',
-                _ => 'Check your last request',
-              }, style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 12),
-              Text(switch (state) {
-                'instant_pending' =>
-                  'The receiving bank has not confirmed delivery. Check status again before taking any action.',
-                'instant_received' =>
-                  'Fortuneo reports that the recipient received the instant transfer.',
-                'instant_failed' =>
-                  'Fortuneo reports a failed instant transfer. Check your account before trying again.',
-                'transfer_approved' =>
-                  'Fortuneo validated the approval. Check your account for execution and settlement before sending another transfer.',
-                'card_approved' =>
-                  'Reveal the card only in private. Details hide after 30 seconds or when you leave the app.',
-                _ =>
-                  'Check the approval in the Fortuneo app. Return here and check status. If the session ended, verify the result directly with Fortuneo. Avoid submitting twice.',
-              }),
-              const SizedBox(height: 20),
-              if (details case final data?) ...[
-                VirtualDetails(data),
-                FilledButton(onPressed: hide, child: const Text('Hide card')),
-              ] else if (state == 'card_approved')
-                FilledButton(
-                  onPressed: busy ? null : reveal,
-                  child: const Text('Reveal card'),
-                )
-              else if (!const {
-                    'instant_received',
-                    'instant_failed',
-                    'transfer_approved',
-                  }.contains(state) &&
-                  !widget.account.needsSignIn)
-                FilledButton(
-                  onPressed: busy ? null : check,
-                  child: const Text('Check status'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (busy) const Text('Checking operation…'),
+              if (error case final notice?)
+                Text(notice, style: TextStyle(color: theme.colorScheme.error)),
+              if (pending) ...[
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 44,
+                  color: theme.colorScheme.primary,
                 ),
-              if (state != 'pending')
-                TextButton(
-                  onPressed: busy ? null : resolve,
-                  child: const Text('I checked in Fortuneo'),
-                ),
-            ] else if (ready) ...[
-              if (widget.operation == Operation.status)
-                const Text('No operation awaiting verification on this device.')
-              else if (card && cards.isEmpty)
-                const Text('No eligible cards returned by Fortuneo.')
-              else ...[
-                if (card) ...[
-                  DropdownButtonFormField<int>(
-                    key: ValueKey(version),
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Source card'),
-                    items: [
-                      for (final (i, name) in cards.indexed)
-                        DropdownMenuItem(value: i, child: Text(name)),
-                    ],
-                    onChanged: busy
-                        ? null
-                        : (v) => setState(() => selected = v),
-                  ),
-                  const SizedBox(height: 18),
-                  DropdownButtonFormField<int>(
-                    initialValue: months,
-                    decoration: const InputDecoration(labelText: 'Validity'),
-                    items: [
-                      for (var n = 1; n <= 24; n++)
-                        DropdownMenuItem(
-                          value: n,
-                          child: Text(n == 1 ? '1 month' : '$n months'),
-                        ),
-                    ],
-                    onChanged: busy ? null : (v) => setState(() => months = v!),
-                  ),
-                ] else ...[
-                  Text(widget.recipient!, style: theme.textTheme.titleLarge),
-                  const Text(
-                    'Fortuneo will check the selected beneficiary’s name and transfer limits before review.',
-                  ),
-                  ...timingControls(),
-                ],
                 const SizedBox(height: 18),
-                TextFormField(
-                  initialValue: amount,
-                  enabled: !busy,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                Text(switch (state) {
+                  'pending' => 'Waiting for Fortuneo',
+                  'instant_pending' => 'Delivery pending',
+                  'instant_received' => 'Payment received',
+                  'instant_failed' => 'Payment failed',
+                  'transfer_approved' => 'Approval received',
+                  'card_approved' => 'Virtual card approved',
+                  _ => 'Check your last request',
+                }, style: theme.textTheme.headlineSmall),
+                const SizedBox(height: 12),
+                Text(switch (state) {
+                  'instant_pending' =>
+                    'The receiving bank has not confirmed delivery. Check status again before taking any action.',
+                  'instant_received' =>
+                    'Fortuneo reports that the recipient received the instant transfer.',
+                  'instant_failed' =>
+                    'Fortuneo reports a failed instant transfer. Check your account before trying again.',
+                  'transfer_approved' =>
+                    'Fortuneo validated the approval. Check your account for execution and settlement before sending another transfer.',
+                  'card_approved' =>
+                    'Reveal the card only in private. Details hide after 30 seconds or when you leave the app.',
+                  _ =>
+                    'Check the approval in the Fortuneo app. Return here and check status. If the session ended, verify the result directly with Fortuneo. Avoid submitting twice.',
+                }),
+                const SizedBox(height: 20),
+                if (details case final data?) ...[
+                  VirtualDetails(data),
+                  FilledButton(onPressed: hide, child: const Text('Hide card')),
+                ] else if (state == 'card_approved')
+                  FilledButton(
+                    onPressed: busy ? null : reveal,
+                    child: const Text('Reveal card'),
+                  )
+                else if (!const {
+                      'instant_received',
+                      'instant_failed',
+                      'transfer_approved',
+                    }.contains(state) &&
+                    !widget.account.needsSignIn)
+                  FilledButton(
+                    onPressed: busy ? null : check,
+                    child: const Text('Check status'),
                   ),
-                  decoration: InputDecoration(
-                    labelText: card ? 'Maximum amount' : 'Amount',
-                    suffixText: 'EUR',
-                    helperText: card ? '1.00 to 99,999.99 EUR' : null,
+                if (state != 'pending')
+                  TextButton(
+                    onPressed: busy ? null : resolve,
+                    child: const Text('I checked in Fortuneo'),
                   ),
-                  onChanged: (v) => setState(() => amount = v),
-                ),
-                if (!card) ...[
-                  const SizedBox(height: 18),
-                  TextField(
-                    enabled: !busy,
-                    maxLength: 140,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    enableIMEPersonalizedLearning: false,
-                    decoration: const InputDecoration(
-                      labelText: 'Reference',
-                      helperText: 'Letters A-Z, digits and simple punctuation',
+              ] else if (ready) ...[
+                if (widget.operation == Operation.status)
+                  const Text(
+                    'No operation awaiting verification on this device.',
+                  )
+                else if (card && cards.isEmpty)
+                  const Text('No eligible cards returned by Fortuneo.')
+                else ...[
+                  if (card) ...[
+                    DropdownButtonFormField<int>(
+                      key: ValueKey(version),
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Source card',
+                      ),
+                      items: [
+                        for (final (i, name) in cards.indexed)
+                          DropdownMenuItem(value: i, child: Text(name)),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => selected = v),
                     ),
-                    onChanged: (v) => setState(() => reference = v),
+                    const SizedBox(height: 18),
+                    DropdownButtonFormField<int>(
+                      initialValue: months,
+                      decoration: const InputDecoration(labelText: 'Validity'),
+                      items: [
+                        for (var n = 1; n <= 24; n++)
+                          DropdownMenuItem(
+                            value: n,
+                            child: Text(n == 1 ? '1 month' : '$n months'),
+                          ),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => months = v!),
+                    ),
+                  ] else ...[
+                    Text(widget.recipient!, style: theme.textTheme.titleLarge),
+                    const Text(
+                      'Fortuneo will check the selected beneficiary’s name and transfer limits before review.',
+                    ),
+                    ...timingControls(),
+                  ],
+                  const SizedBox(height: 18),
+                  TextFormField(
+                    initialValue: amount,
+                    enabled: !busy,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: card ? 'Maximum amount' : 'Amount',
+                      suffixText: 'EUR',
+                      helperText: card ? '1.00 to 99,999.99 EUR' : null,
+                    ),
+                    onChanged: (v) => setState(() => amount = v),
+                  ),
+                  if (!card) ...[
+                    const SizedBox(height: 18),
+                    TextField(
+                      enabled: !busy,
+                      maxLength: 140,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      enableIMEPersonalizedLearning: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Reference',
+                        helperText:
+                            'Letters A-Z, digits and simple punctuation',
+                      ),
+                      onChanged: (v) => setState(() => reference = v),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Destination des fonds'),
+                      subtitle: Text(purpose ?? 'Optional transfer purpose'),
+                      trailing: const Icon(Icons.expand_more),
+                      onTap: busy ? null : choosePurpose,
+                    ),
+                  ],
+                  const SizedBox(height: 26),
+                  FilledButton.icon(
+                    onPressed: !valid || busy ? null : review,
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: Text(
+                      card ? 'Review virtual card' : 'Review transfer',
+                    ),
                   ),
                 ],
-                const SizedBox(height: 26),
-                FilledButton.icon(
-                  onPressed: !valid || busy ? null : review,
-                  icon: const Icon(Icons.fact_check_outlined),
-                  label: Text(card ? 'Review virtual card' : 'Review transfer'),
-                ),
               ],
             ],
-          ],
+          ),
         ),
       ),
     );

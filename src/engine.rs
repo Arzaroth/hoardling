@@ -113,12 +113,14 @@ pub enum Action {
         start: String,
         end: String,
     },
+    Purposes,
     PrepareTransfer {
         version: u64,
         source: usize,
         target: usize,
         minor: i64,
         reference: String,
+        purpose: Option<String>,
         #[serde(default)]
         timing: TransferTiming,
     },
