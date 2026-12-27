@@ -244,3 +244,65 @@ fn card_info(data: &Value) -> Result<Value> {
     }
     Ok(json!({"info":lines}))
 }
+
+pub(super) fn booked(
+    s: &mut Session,
+    key: &HeaderValue,
+    id: &str,
+    detail: &crate::engine::TransactionDetail,
+) -> Result<Value> {
+    let data = get(s, key, &detail.0)?;
+    if detail.0.starts_with("card-api/") {
+        return card_info(&data);
+    }
+    let payment = &data["payment"];
+    let side = match (
+        payment["creditor"]["account"]["contractId"] == id,
+        payment["debtor"]["account"]["contractId"] == id,
+    ) {
+        (true, false) => "debtor",
+        (false, true) => "creditor",
+        _ => return Err(BAD),
+    };
+    let party = &payment[side];
+    let mut info = vec![];
+    for (name, value) in [
+        ("Status", &payment["status"]),
+        ("Transfer type", &payment["executionTransferType"]),
+        ("Channel", &payment["channel"]),
+        ("Reference", &payment["label"]["creditLabel"]),
+        (
+            if side == "creditor" {
+                "Recipient"
+            } else {
+                "Sender"
+            },
+            &party["counterPart"]["name"],
+        ),
+        ("BIC", &party["account"]["bic"]),
+    ] {
+        if let Some(text) = label(value) {
+            info.push(format!("{name} · {text}"));
+        }
+    }
+    if let Some(iban) = label(&party["account"]["iban"])
+        && iban.len() >= 4
+        && iban.is_ascii()
+    {
+        info.push(format!("IBAN ending · {}", &iban[iban.len() - 4..]));
+    }
+    if let Some(audits) = data["audits"].as_array() {
+        for audit in audits {
+            if let (Some(date), Some(event)) = (
+                label(&audit["auditDate"]),
+                label(&audit["simplifiedAuditLabel"]),
+            ) {
+                info.push(format!("{date} · {event}"));
+            }
+        }
+    }
+    if info.is_empty() {
+        return Err(BAD);
+    }
+    Ok(json!({"info":info}))
+}

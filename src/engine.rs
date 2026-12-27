@@ -34,7 +34,10 @@ pub enum TransactionDate {
     UnixMillis(i64),
 }
 
+pub struct TransactionDetail(pub(crate) String);
+
 pub struct Transaction {
+    pub detail: Option<TransactionDetail>,
     pub amount_minor: i64,
     pub label: String,
     pub pending: Option<bool>,
@@ -116,6 +119,11 @@ pub enum Action {
         version: u64,
         index: usize,
         reveal: bool,
+    },
+    TransactionDetails {
+        account: usize,
+        index: usize,
+        received_at_ms: u64,
     },
     Debits {
         account: usize,

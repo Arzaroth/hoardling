@@ -345,7 +345,7 @@ impl Session<'_> {
         base: Url,
         format: HistoryFormat,
         max_pages: usize,
-        decode: fn(&[Value]) -> Result<Vec<T>>,
+        decode: impl Fn(&[Value]) -> Result<Vec<T>>,
     ) -> Result<Vec<T>> {
         let mut url = base.clone();
         let mut seen = HashSet::new();
@@ -412,27 +412,32 @@ impl Session<'_> {
                 HistoryFormat::List => HistoryScope::ReturnedActivity,
                 HistoryFormat::Paged => HistoryScope::CardsAndAtms,
             };
-            account.transactions = self
-                .payments(key, &account.reference, format, APP_MAX_PAGES)?
-                .into_iter()
-                .map(|row| Transaction {
-                    amount_minor: row.amount,
-                    label: row
-                        .labels
+            let id = &account.reference;
+            account.transactions =
+                self.transaction_pages(key, format.url(id), format, APP_MAX_PAGES, |list| {
+                    Ok(payment_rows(list)?
                         .into_iter()
-                        .rev()
-                        .flatten()
-                        .next()
-                        .expect("validated label"),
-                    pending: row.pending,
-                    category: row.category,
-                    kind: row.kind,
-                    transaction_date: row.transaction,
-                    booking_date: row.booking,
-                    accounting_date: row.accounting,
-                    value_date: row.value,
-                })
-                .collect();
+                        .zip(list)
+                        .map(|(row, item)| Transaction {
+                            detail: detail_reference(id, item),
+                            amount_minor: row.amount,
+                            label: row
+                                .labels
+                                .into_iter()
+                                .rev()
+                                .flatten()
+                                .next()
+                                .expect("validated label"),
+                            pending: row.pending,
+                            category: row.category,
+                            kind: row.kind,
+                            transaction_date: row.transaction,
+                            booking_date: row.booking,
+                            accounting_date: row.accounting,
+                            value_date: row.value,
+                        })
+                        .collect())
+                })?;
         }
         Ok(accounts)
     }
@@ -455,4 +460,31 @@ impl Session<'_> {
             .json(&json!({"operationName":"Equipment", "variables":{}, "query":query}));
         self.read_json(request, decode)
     }
+}
+
+fn detail_reference(account: &str, item: &Value) -> Option<crate::engine::TransactionDetail> {
+    let valid = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 512
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    };
+    let id = item["originalOperationId"].as_str()?;
+    if !valid(account) || !valid(id) {
+        return None;
+    }
+    let href = item["href"].as_str()?.strip_prefix('/')?;
+    let path = match item["description"]["transactionCategory"].as_str()? {
+        "CARD" => {
+            let (_, date) = href.split_once("?date=")?;
+            if date.len() != 10 || !valid_date(date) {
+                return None;
+            }
+            format!("card-api/v1/accounts/{account}/cards-transactions/{id}?date={date}")
+        }
+        "VIRT" => format!("payment-request/v1/accounts/{account}/payments/{id}/details"),
+        _ => return None,
+    };
+    (path == href).then_some(crate::engine::TransactionDetail(path))
 }

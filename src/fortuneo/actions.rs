@@ -132,6 +132,26 @@ impl Workspace {
                     _ => Err(STALE),
                 }
             }
+            Action::TransactionDetails {
+                account,
+                index,
+                received_at_ms,
+            } => reading
+                .filter(|r| {
+                    r.received_at
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .is_ok_and(|at| at.as_millis() == u128::from(received_at_ms))
+                })
+                .and_then(|r| r.accounts().nth(account))
+                .and_then(|a| {
+                    a.transactions
+                        .get(index)?
+                        .detail
+                        .as_ref()
+                        .map(|detail| (&a.reference, detail))
+                })
+                .ok_or(STALE)
+                .and_then(|(id, detail)| activity::booked(s, key, id, detail)),
             Action::Debits {
                 account,
                 creditor,
