@@ -42,7 +42,12 @@ fn plain(raw: &Value) -> Result<String> {
     }
     Ok(text)
 }
-pub(super) fn verify(s: &mut Session, key: &HeaderValue, from: &str, to: &str) -> Result<Value> {
+pub(super) fn verify(
+    s: &mut Session,
+    key: &HeaderValue,
+    from: &str,
+    to: &str,
+) -> Result<(Value, Value)> {
     let req = post(s, key, "payment-api/v1/beneficiary-check").json(&json!({
         "debitedAccountId":from,"beneficiaryAccountId":to,"async":false,"regulatory":true
     }));
@@ -51,7 +56,10 @@ pub(super) fn verify(s: &mut Session, key: &HeaderValue, from: &str, to: &str) -
     if data["activeFeature"] != true {
         return Err("Fortuneo could not check this beneficiary.");
     }
-    Ok(json!({"title":label(&data["title"]).ok_or(BAD)?,"text":plain(&data["message"])?}))
+    Ok((
+        json!({"title":label(&data["title"]).ok_or(BAD)?,"text":plain(&data["message"])?}),
+        data,
+    ))
 }
 
 #[derive(Default)]

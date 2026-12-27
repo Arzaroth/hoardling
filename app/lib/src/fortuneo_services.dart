@@ -277,6 +277,72 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     });
   }
 
+  Future<void> replaceName(Json correction) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('Replace beneficiary name?'),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(correction['iban']! as String),
+            const SizedBox(height: 16),
+            const Text('Current name'),
+            Text(
+              correction['previous']! as String,
+              style: Theme.of(ctx).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            const Text('Name suggested by Fortuneo'),
+            Text(
+              correction['suggested']! as String,
+              style: Theme.of(ctx).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'This updates the saved beneficiary. No money will move.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Replace name'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        accepted != true ||
+        busy ||
+        verification?['correction'] != correction ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    setState(() {
+      directory = null;
+      selected = null;
+      clearSelection();
+    });
+    await read(
+      () => widget.reader.action({
+        'op': 'replace_beneficiary_name',
+        'review': correction['review'],
+      }),
+      (response) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(response['result']! as String)));
+      },
+    );
+    if (mounted && error == null) load();
+  }
+
   void choose(int target) {
     setState(() {
       clearSelection();
@@ -646,11 +712,18 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                     );
                   },
           ),
-          if (verification case final check?)
+          if (verification case final check?) ...[
             ListTile(
               title: Text(check['title']! as String),
               subtitle: Text(check['text']! as String),
             ),
+            if (check['correction'] case final Json correction)
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.person_outline),
+                label: const Text('Review suggested name'),
+                onPressed: busy ? null : () => replaceName(correction),
+              ),
+          ],
         ],
       ],
     ];

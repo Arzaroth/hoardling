@@ -219,6 +219,9 @@ pub enum Action {
     Confirm {
         version: u64,
     },
+    ReplaceBeneficiaryName {
+        review: u64,
+    },
     Verify {
         version: u64,
         source: usize,

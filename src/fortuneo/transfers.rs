@@ -1,4 +1,5 @@
 mod codes;
+mod name_check;
 mod operations;
 use super::*;
 use crate::engine::{
@@ -19,6 +20,7 @@ struct Product {
 struct Pairing {
     source: Option<Product>,
     targets: Vec<Option<Product>>,
+    beneficiaries: Vec<Option<name_check::Identity>>,
 }
 
 pub(super) struct WebReader<'a> {
@@ -26,6 +28,8 @@ pub(super) struct WebReader<'a> {
     key: HeaderValue,
     version: u64,
     directory: Vec<Pairing>,
+    correction: Option<name_check::Correction>,
+    review: u64,
     actions: actions::Workspace,
     operations: operations::Operations,
 }
@@ -36,6 +40,8 @@ impl<'a> WebReader<'a> {
             session,
             key,
             version: 0,
+            correction: None,
+            review: 0,
             directory: Vec::new(),
             actions: actions::Workspace::default(),
             operations: operations::Operations::default(),
@@ -55,6 +61,7 @@ impl<'a> WebReader<'a> {
 
 impl Reader for WebReader<'_> {
     fn read(&mut self, previous: Option<&Reading>) -> std::result::Result<Vec<Account>, ReadError> {
+        self.correction = None;
         self.actions.invalidate_document();
         self.operations.discard();
         self.session
@@ -68,6 +75,7 @@ impl Reader for WebReader<'_> {
         reading: Option<&Reading>,
     ) -> std::result::Result<Value, ReadError> {
         use crate::engine::Action::*;
+        let correction = self.correction.take();
         if !matches!(action, DocumentCode { .. }) {
             self.actions.invalidate_document();
         }
@@ -90,7 +98,14 @@ impl Reader for WebReader<'_> {
             return self.operation(action);
         }
         self.operations.discard();
-        if let crate::engine::Action::Verify {
+        if let ReplaceBeneficiaryName { review } = action {
+            let change = correction
+                .filter(|c| c.valid() && review == self.review)
+                .ok_or(STALE)?;
+            self.directory.clear();
+            return change.apply(self);
+        }
+        if let Verify {
             version,
             source,
             target,
@@ -107,8 +122,16 @@ impl Reader for WebReader<'_> {
                 .get(target)
                 .and_then(Option::as_ref)
                 .ok_or(STALE)?;
-            return actions::verify(&mut self.session, &self.key, &from.id, &to.id)
-                .map_err(|e| self.error(e));
+            let (mut view, check) = actions::verify(&mut self.session, &self.key, &from.id, &to.id)
+                .map_err(|e| self.error(e))?;
+            if let Some(identity) = &row.beneficiaries[target]
+                && let Some(change) = name_check::Correction::offer(identity, &check)
+            {
+                self.review += 1;
+                view["correction"] = change.summary(self.review);
+                self.correction = Some(change);
+            }
+            return Ok(view);
         }
         self.actions
             .run(&mut self.session, &self.key, action, reading)
@@ -121,6 +144,7 @@ impl Reader for WebReader<'_> {
         reading: Option<&Reading>,
     ) -> std::result::Result<ServiceInfo, ReadError> {
         self.actions.invalidate_document();
+        self.correction = None;
         self.operations.discard();
         let request = self
             .session
@@ -270,6 +294,7 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
         };
         let mut recipients = Vec::new();
         let mut targets = Vec::new();
+        let mut beneficiaries = Vec::new();
         for (target, dest) in unique_products(items) {
             if target.get("id").is_none()
                 && target.get("label").is_none()
@@ -302,6 +327,12 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
                 ending: reports::ending(&target["maskedIban"]),
                 can_check_limits,
             });
+            beneficiaries.push(name_check::Identity::parse(
+                source,
+                target,
+                key.as_ref(),
+                dest.as_ref(),
+            ));
             targets.push(dest);
         }
         let balance = &source["balance"];
@@ -318,6 +349,7 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
         refs.push(Pairing {
             source: key,
             targets,
+            beneficiaries,
         });
     }
     if sources.is_empty() && !rows.is_empty() {
