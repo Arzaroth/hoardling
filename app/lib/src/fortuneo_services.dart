@@ -343,6 +343,29 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     if (mounted && error == null) load();
   }
 
+  Future<void> purchases(ReportRow row) async {
+    Json? data;
+    await read(
+      () => widget.reader.action({
+        'op': 'card_purchases',
+        'selection': row.purchases,
+      }),
+      (value) => data = value,
+    );
+    if (!mounted ||
+        data == null ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final suffix = row.ending;
+    await showCardPurchases(
+      context,
+      suffix == null ? 'Card purchases' : 'Virtual card · •••• $suffix',
+      data!,
+    );
+  }
+
   void choose(int target) {
     setState(() {
       clearSelection();
@@ -551,6 +574,9 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 for (final row in rows)
                   _ReportEntry(
                     row,
+                    onPurchases: busy || row.purchases == null
+                        ? null
+                        : () => purchases(row),
                     plastic:
                         widget.section == FortuneoSection.virtual ||
                         widget.section == FortuneoSection.cardList,
@@ -812,7 +838,8 @@ class _FortuneoServicesState extends State<FortuneoServices> {
 }
 
 class _ReportEntry extends StatelessWidget {
-  const _ReportEntry(this.row, {required this.plastic});
+  const _ReportEntry(this.row, {required this.plastic, this.onPurchases});
+  final VoidCallback? onPurchases;
   final ReportRow row;
   final bool plastic;
   @override
@@ -897,6 +924,12 @@ class _ReportEntry extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          if (row.purchases != null)
+            OutlinedButton.icon(
+              onPressed: onPurchases,
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('Card purchases'),
             ),
           const Divider(height: 14),
         ],

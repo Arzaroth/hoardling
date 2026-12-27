@@ -46,6 +46,7 @@ class ReportRow {
   ReportRow.fromJson(Json json)
     : title = json['title']! as String,
       ending = json['ending'] as String?,
+      purchases = json['purchases'] as int?,
       fields = [
         for (final row in json['fields']! as List)
           ((row as List)[0] as String, row[1] as String),
@@ -56,6 +57,7 @@ class ReportRow {
       ];
   final String title;
   final String? ending;
+  final int? purchases;
   final List<(String, String)> fields;
   final List<(String, int)> amounts;
 }

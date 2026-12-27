@@ -1586,6 +1586,30 @@ Future<void> showCardPurchases(
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (reply['totals'] case final Json totals) ...[
+            for (final (label, field) in const [
+              ('Initial amount', 'initial'),
+              ('Purchases', 'purchases'),
+              ('Remaining after purchases', 'remaining'),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label)),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        money(totals[field]! as int, 'EUR', 2),
+                        style: Theme.of(ctx).textTheme.titleMedium,
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const Divider(),
+          ],
           if (purchases.isEmpty) const Text('No purchases returned.'),
           for (final item in purchases)
             ListTile(
