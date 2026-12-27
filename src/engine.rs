@@ -82,6 +82,10 @@ impl Reading {
 #[derive(serde::Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
+    Mailbox {
+        page: u32,
+        unread: bool,
+    },
     History {
         account: usize,
         start: String,

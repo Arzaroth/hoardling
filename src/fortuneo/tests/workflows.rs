@@ -50,7 +50,7 @@ fn review(version: u64, input: &str) -> crate::engine::Action {
 
 #[test]
 fn correspondence_and_name_check() {
-    let inbox = r#"{"data":{"cockpit":{"messages":{"list":{"content":[{"id":7,"messageType":"INFO","subject":"Update","isRead":false}]}}}}}"#;
+    let inbox = r#"{"data":{"cockpit":{"messages":{"list":{"currentPage":1,"numberOfPages":1,"content":[{"id":7,"messageType":"INFO","subject":"Update","isRead":false}]}}}}}"#;
     let mail = r#"{"data":{"cockpit":{"message":{"id":7,"messageType":"INFO","subject":"Update","body":"<p>New <b>message</b></p>","attachments":[{"name":"Letter"}]}}}}"#;
     let choices = r#"{"needs":[{"id":1,"label":"A","themes":[{"id":2,"label":"B","queries":[{"requiredAttachment":true},{"id":3,"label":"C","requiredAttachment":false,"blockedMessageInput":false,"procedure":""}]}]}]}"#;
     exercise(
@@ -67,7 +67,12 @@ fn correspondence_and_name_check() {
             body("{}"),
         ],
         |c| {
-            let list = c.action(open("inbox")).unwrap();
+            let list = c
+                .action(Mailbox {
+                    page: 1,
+                    unread: false,
+                })
+                .unwrap();
             assert_eq!(list["rows"][0]["unread"], true);
             assert!(
                 c.action(Select {

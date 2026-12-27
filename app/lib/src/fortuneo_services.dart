@@ -309,7 +309,10 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 ],
                 FortuneoSection.transfers => [BankTask.orders],
                 FortuneoSection.beneficiaries => [BankTask.external],
-                FortuneoSection.alerts => [BankTask.thresholds],
+                FortuneoSection.alerts => [
+                  BankTask.thresholds,
+                  BankTask.subscriptions,
+                ],
                 FortuneoSection.messages => [BankTask.inbox, BankTask.contact],
                 _ => <BankTask>[],
               })

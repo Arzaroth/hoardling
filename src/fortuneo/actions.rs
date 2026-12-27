@@ -57,6 +57,7 @@ pub(super) struct Workspace {
 }
 
 enum Choice {
+    Ambiguous,
     Message(i64, String),
     Alert(Value),
     Contact([i64; 3], String),
@@ -91,10 +92,12 @@ impl Workspace {
             } => current(account)
                 .ok_or(STALE)
                 .and_then(|id| forms::history(s, key, id, &start, &end, &format)),
+            Action::Mailbox { page, unread } => {
+                self.reset();
+                self.mailbox(s, key, page, unread)
+            }
             Action::Open { page, account } => {
-                self.version += 1;
-                self.choices.clear();
-                self.reviewed = None;
+                self.reset();
                 self.open(s, key, &page, current(account))
                     .map(|rows| json!({"version":self.version,"rows":rows}))
             }
@@ -130,6 +133,45 @@ impl Workspace {
         result
     }
 
+    fn reset(&mut self) {
+        self.version += 1;
+        self.choices.clear();
+        self.reviewed = None;
+    }
+
+    fn mailbox(
+        &mut self,
+        s: &mut Session,
+        key: &HeaderValue,
+        page: u32,
+        unread: bool,
+    ) -> Result<Value> {
+        if page == 0 || page > i32::MAX as u32 {
+            return Err(BAD);
+        }
+        let body = s.json(post(s,key,"cockpit-bff/graphql").json(&json!({
+            "operationName":"Messages",
+            "variables":{"pageNumber":page,"pageSize":10,"onlyUnread":unread},
+            "query": "query Messages($pageNumber:Int,$pageSize:Int,$onlyUnread:Boolean=false) { cockpit { messages { list(pageNumber:$pageNumber,pageSize:$pageSize,onlyUnread:$onlyUnread) { currentPage numberOfPages content { id messageType subject startDate isRead } } } } }"
+        })))?;
+        let data = &body["data"]["cockpit"]["messages"]["list"];
+        if data["currentPage"] != page || !body["errors"].is_null() {
+            return Err(BAD);
+        }
+        let pages = data["numberOfPages"].as_u64().ok_or(BAD)?;
+        let mut rows = Vec::new();
+        let mut choices = Vec::new();
+        for item in data["content"].as_array().ok_or(BAD)? {
+            rows.push(json!({"title":label(&item["subject"]).ok_or(BAD)?,"detail":label(&item["startDate"]),"unread":item["isRead"]==false,"edit":"read"}));
+            choices.push(Choice::Message(
+                item["id"].as_i64().ok_or(BAD)?,
+                label(&item["messageType"]).ok_or(BAD)?,
+            ));
+        }
+        self.choices = choices;
+        Ok(json!({"version":self.version,"rows":rows,"more":u64::from(page)<pages}))
+    }
+
     fn open(
         &mut self,
         s: &mut Session,
@@ -139,22 +181,6 @@ impl Workspace {
     ) -> Result<Vec<Value>> {
         let mut rows = Vec::new();
         match page {
-            "inbox" => {
-                let body=s.json(post(s,key,"cockpit-bff/graphql").json(&json!({
-                    "operationName":"Messages",
-                    "query":r#"query Messages { cockpit { messages { list(pageNumber:1, pageSize:100, publicationType:"SYNTHESE_TC", order:"mention") { content { id messageType subject startDate isRead } } } } }"#
-                })))?;
-                for item in body["data"]["cockpit"]["messages"]["list"]["content"]
-                    .as_array()
-                    .ok_or(BAD)?
-                {
-                    rows.push(json!({"title":label(&item["subject"]).ok_or(BAD)?,"detail":label(&item["startDate"]),"unread":item["isRead"]==false,"edit":"read"}));
-                    self.choices.push(Choice::Message(
-                        item["id"].as_i64().ok_or(BAD)?,
-                        label(&item["messageType"]).ok_or(BAD)?,
-                    ));
-                }
-            }
             "thresholds" => {
                 let list = get(s, key, ALERTS)?;
                 for item in list.as_array().ok_or(BAD)? {
@@ -174,6 +200,20 @@ impl Workspace {
                         .join(", ");
                     rows.push(json!({"title":title,"detail":format!("{status} · {channels} · {}",euros(value)),"edit":"amount"}));
                     self.choices.push(Choice::Alert(item.clone()));
+                }
+                let mut seen = std::collections::HashMap::new();
+                for i in 0..rows.len() {
+                    let key = (rows[i]["title"].clone(), rows[i]["detail"].clone());
+                    if let Some(first) = seen.insert(key, i) {
+                        for index in [first, i] {
+                            self.choices[index] = Choice::Ambiguous;
+                            rows[index]["edit"] = Value::Null;
+                            rows[index]["detail"] = json!(format!(
+                                "{} · Multiple matching alerts",
+                                rows[index]["detail"].as_str().ok_or(BAD)?
+                            ));
+                        }
+                    }
                 }
             }
             "contact" => {
@@ -345,6 +385,7 @@ impl Change {
                     .json(&body);
                 let reply = s.json(req).map_err(|_| UNKNOWN)?;
                 if reply["id"] != id
+                    || reply["cardContractId"] != old["cardContractId"]
                     || reply["threshold"]["ccy"] != "EUR"
                     || cents(reply["threshold"]["value"].as_str().ok_or(UNKNOWN)?) != Ok(amount)
                 {

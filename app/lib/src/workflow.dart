@@ -13,6 +13,7 @@ enum BankTask {
   inbox('Inbox', Icons.mail_outline_rounded),
   contact('Write to Fortuneo', Icons.edit_note_rounded),
   thresholds('Alert thresholds', Icons.notifications_active_outlined),
+  subscriptions('Account alerts', Icons.notifications_none_rounded, true),
   region('Geographic protection', Icons.public_rounded, true),
   contactless('Contactless status', Icons.contactless_outlined, true),
   online('Internet payments', Icons.shield_outlined, true),
@@ -55,6 +56,10 @@ class WorkflowPage extends StatefulWidget {
 class _WorkflowState extends State<WorkflowPage> {
   List<Json> rows = [];
   int version = 0;
+  int page = 1;
+  bool unread = false;
+  bool more = false;
+  String search = '';
   bool busy = false;
   String? error;
   String? result;
@@ -136,18 +141,30 @@ class _WorkflowState extends State<WorkflowPage> {
       rows = [];
       message = null;
       result = null;
+      more = false;
+      search = '';
     });
-    final response = await run({
-      'op': 'open',
-      'page': widget.task.name,
-      'account': widget.account.selected,
-    });
+    final response = await run(
+      widget.task == BankTask.inbox
+          ? {'op': 'mailbox', 'page': page, 'unread': unread}
+          : {
+              'op': 'open',
+              'page': widget.task.name,
+              'account': widget.account.selected,
+            },
+    );
     if (response == null) return;
     setState(() {
       version = response['version']! as int;
+      more = response['more'] == true;
       rows = (response['rows']! as List).cast<Json>();
     });
   }
+
+  bool matches(Json row) => [
+    row['title'],
+    row['detail'],
+  ].whereType<String>().any((v) => v.toLowerCase().contains(search));
 
   Future<void> select(int index) async {
     final row = rows[index];
@@ -270,17 +287,40 @@ class _WorkflowState extends State<WorkflowPage> {
               ),
             ] else ...[
               if (task == BankTask.inbox && message == null)
-                TextButton.icon(
-                  onPressed: busy
-                      ? null
-                      : () => openTask(
-                          context,
-                          widget.account,
-                          widget.reader,
-                          BankTask.contact,
-                        ),
-                  icon: const Icon(Icons.edit_note_rounded),
-                  label: const Text('Write to Fortuneo'),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    FilterChip(
+                      label: const Text('Unread only'),
+                      selected: unread,
+                      onSelected: busy
+                          ? null
+                          : (value) {
+                              unread = value;
+                              page = 1;
+                              load();
+                            },
+                    ),
+                    TextButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              await Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => WorkflowPage(
+                                    widget.account,
+                                    widget.reader,
+                                    BankTask.contact,
+                                  ),
+                                ),
+                              );
+                              if (mounted) await load();
+                            },
+                      icon: const Icon(Icons.edit_note_rounded),
+                      label: const Text('Write to Fortuneo'),
+                    ),
+                  ],
                 ),
               if (message case final data?) ...[
                 Text(
@@ -315,26 +355,67 @@ class _WorkflowState extends State<WorkflowPage> {
                     style: theme.textTheme.bodyMedium,
                   ),
                 const SizedBox(height: 12),
-                for (final (i, row) in rows.indexed) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(row['title']! as String),
-                    subtitle: row['detail'] == null
-                        ? null
-                        : Text(row['detail']! as String),
-                    leading: row['unread'] == true
-                        ? Icon(
-                            Icons.mark_email_unread_outlined,
-                            color: theme.colorScheme.primary,
-                          )
-                        : null,
-                    trailing: row['edit'] == null
-                        ? null
-                        : const Icon(Icons.chevron_right),
-                    onTap: busy || row['edit'] == null ? null : () => select(i),
+                if (rows.length > 1 && task != BankTask.inbox)
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Filter entries',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (v) =>
+                        setState(() => search = v.trim().toLowerCase()),
                   ),
-                  const Divider(),
-                ],
+                for (final (i, row) in rows.indexed)
+                  if (matches(row)) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(row['title']! as String),
+                      subtitle: row['detail'] == null
+                          ? null
+                          : Text(row['detail']! as String),
+                      leading: row['unread'] == true
+                          ? Icon(
+                              Icons.mark_email_unread_outlined,
+                              color: theme.colorScheme.primary,
+                            )
+                          : null,
+                      trailing: row['edit'] == null
+                          ? null
+                          : const Icon(Icons.chevron_right),
+                      onTap: busy || row['edit'] == null
+                          ? null
+                          : () => select(i),
+                    ),
+                    const Divider(),
+                  ],
+                if (search.isNotEmpty && !rows.any(matches))
+                  const Text('No matching entries.'),
+                if (task == BankTask.inbox && (more || page > 1))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous page',
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: busy || page == 1
+                            ? null
+                            : () {
+                                page--;
+                                load();
+                              },
+                      ),
+                      Text('Page $page'),
+                      IconButton(
+                        tooltip: 'Next page',
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: busy || !more
+                            ? null
+                            : () {
+                                page++;
+                                load();
+                              },
+                      ),
+                    ],
+                  ),
                 if (!busy)
                   OutlinedButton.icon(
                     onPressed: load,

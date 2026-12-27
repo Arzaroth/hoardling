@@ -142,6 +142,10 @@ impl Region {
 
 pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> Result<Vec<Value>> {
     let (path, css) = match page {
+        "subscriptions" => (
+            "compte-especes/alertes-sur-comptes/consultation-alerte.jsp",
+            "#tabAlertes",
+        ),
         "orders" => (
             "realiser-operations/operations-en-cours/initialiser-operations-en-cours.jsp",
             "#tablePonctuelle, #ope_per",
@@ -176,7 +180,16 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
         ),
         _ => return Err(BAD),
     };
-    let mut doc = fetch(s, key, id, path)?;
+    let mut doc = if page == "subscriptions" {
+        let root = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
+        parse(s.body(request(
+            s.client.get(endpoint(&format!("{root}/{path}"))),
+            key,
+            id,
+        ))?)?
+    } else {
+        fetch(s, key, id, path)?
+    };
     if page == "debits" {
         if doc
             .select(&selector(
