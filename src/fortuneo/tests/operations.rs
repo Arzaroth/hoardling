@@ -222,7 +222,9 @@ fn changed_or_failed_transfer_never_replays() {
             c.service_info(ServiceQuery::Directory).unwrap();
             assert!(c.action(transfer(0)).is_err());
             assert!(c.action(transfer(1001)).is_err());
-            assert!(c.action(transfer(835)).is_err());
+            assert!(
+                matches!(c.action(transfer(835)),Err(ReadError::Unavailable(message)) if message.contains("Check beneficiary name"))
+            );
             assert!(c.action(Submit { review: 1 }).is_err());
             c.action(transfer(835)).unwrap();
             assert!(c.action(Submit { review: 1 }).is_err());
@@ -1016,4 +1018,65 @@ fn challenge_selection_honors_the_bank_and_refuses_ambiguous_destinations() {
         assert!(c.action(request_code(3)).is_err());
         assert!(c.action(approve_code(3, "012345")).is_err());
     });
+}
+
+#[test]
+fn transfer_validation_notices_are_local_single_use_and_never_advance_approval() {
+    fn rejected(data: Value, challenge: bool) -> Response {
+        http::Response::builder()
+            .status(400)
+            .header("x-arkea-sca", if challenge { "1" } else { "0" })
+            .body(data.to_string().into_bytes())
+            .unwrap()
+            .into()
+    }
+    let inputs = |response| {
+        vec![
+            body(SOURCE),
+            body(SOURCE),
+            body(CHECK),
+            body(SOURCE),
+            response,
+        ]
+    };
+    for (code, phrase) in [
+        ("DUPLICATE_FORCING_REQUIRED", "possible duplicate"),
+        ("END_USAGE_MANDATORY", "Destination des fonds"),
+        ("AVAILABLE_BALANCE_CARD_LIMIT", "insufficient"),
+        ("LEGAL_CAPACITY_UNAUTHORIZED", "profile"),
+        ("IP_PROCESSING_NOT_ALLOWED", "instant transfer"),
+    ] {
+        let reply = rejected(
+            json!({"errors":[{"code":code,"message":"untrusted text"}]}),
+            false,
+        );
+        exercise(inputs(reply), |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            let review = c.action(transfer(835)).unwrap();
+            let notice = c.action(Submit { review: 1 }).unwrap();
+            assert_eq!(notice["state"], "transfer_notice");
+            assert!(notice["notice"].as_str().unwrap().contains(phrase));
+            assert_eq!(notice["summary"], review["summary"]);
+            assert!(!notice.to_string().contains("untrusted text"));
+            assert!(c.action(Submit { review: 1 }).is_err());
+            assert!(c.action(Approval).is_err());
+        });
+    }
+    let known = json!({"code":"END_USAGE_MANDATORY"});
+    for reply in [
+        rejected(json!({"errors":[known]}), true),
+        rejected(json!({"errors":[known,known]}), false),
+        rejected(json!({"errors":[known],"id":"test-order"}), false),
+        rejected(json!({"errors":[{"code":"unknown"}]}), false),
+        rejected(json!({"errors":[]}), false),
+    ] {
+        exercise(inputs(reply), |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            c.action(transfer(835)).unwrap();
+            assert!(
+                matches!(c.action(Submit{review:1}),Err(ReadError::Unavailable(message)) if message.contains("Outcome unknown"))
+            );
+            assert!(c.action(Submit { review: 1 }).is_err());
+        });
+    }
 }

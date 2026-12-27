@@ -817,6 +817,62 @@ void main() {
       },
     );
   }
+  testWidgets('a duplicate warning keeps reconciliation and cannot resubmit', (
+    tester,
+  ) async {
+    journal();
+    await services(tester);
+    client.events.addAll([
+      service({
+        'directory': {
+          'version': 8,
+          'sources': [
+            {
+              'label': 'Debit',
+              'recipients': [
+                {
+                  'label': 'Recipient',
+                  'active': true,
+                  'can_check_limits': true,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+      service({
+        'limits': [
+          {'kind': 'standard', 'maximum': 1200, 'inactive': false},
+        ],
+      }),
+      workflow({'review': 1, 'summary': 'Check amount'}),
+      workflow({
+        'state': 'transfer_notice',
+        'notice': 'Fortuneo flagged a possible duplicate.',
+        'summary': 'Check amount',
+      }),
+      workflow({}),
+    ]);
+    await tap(tester, 'Transfers');
+    await tap(tester, 'Recipient');
+    await tap(tester, 'New transfer');
+    await tester.enterText(find.byType(TextField).first, '10.20');
+    await tester.enterText(find.byType(TextField).last, 'Test');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Review transfer');
+    await tap(tester, 'Submit transfer');
+    expect(find.textContaining('possible duplicate'), findsOneWidget);
+    expect(find.text('Check status'), findsNothing);
+    expect(find.text('Submit transfer'), findsNothing);
+    await tap(tester, 'Reviewed transfer');
+    expect(find.text('Check amount'), findsOneWidget);
+    expect(pending, isTrue);
+    expect((client.queries.last as ActionQuery).request['op'], 'submit');
+    await tap(tester, 'I checked in Fortuneo');
+    await tap(tester, 'I verified the outcome');
+    expect(pending, isFalse);
+    expect((client.queries.last as ActionQuery).request['op'], 'reconciled');
+  });
   testWidgets(
     'review, cancel and confirm a standard transfer before checking status',
     (tester) async {
