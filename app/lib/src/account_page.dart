@@ -325,26 +325,27 @@ class _HistoryState extends State<_History> {
               ),
             ),
           ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+            child: Text(
+              [
+                if (reading.cardsAndAtmsOnly)
+                  'Card payments and cash withdrawals only.',
+                if (rows.isEmpty)
+                  'The bank returned no payments for this account.'
+                else if (month != null)
+                  'Showing ${rows.length} of ${reading.transactions.length} entries.'
+                else if (!reading.cardsAndAtmsOnly)
+                  'Older payments may exist.',
+              ].join(' '),
+              style: text.bodyMedium?.copyWith(color: quiet),
+            ),
+          ),
+        ),
         SliverList.builder(
-          itemCount: rows.length + 1,
+          itemCount: rows.length,
           itemBuilder: (context, index) {
-            if (index == rows.length) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                child: Text(
-                  month != null
-                      ? 'Showing ${rows.length} of ${reading.transactions.length} entries.'
-                      : rows.isEmpty
-                      ? 'The bank returned no payments for this account.'
-                      : reading.cardsAndAtmsOnly
-                      ? 'Card payments and cash withdrawals only. '
-                            'The bank left out everything else.'
-                      : 'That is everything the bank returned. '
-                            'Older payments may exist.',
-                  style: text.bodyMedium?.copyWith(color: quiet),
-                ),
-              );
-            }
             final row = rows[index];
             final entry = _Row(row: row, reading: reading);
             if (index > 0 && rows[index - 1].day == row.day) return entry;
