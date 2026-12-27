@@ -8,6 +8,7 @@ use std::time::Instant;
 mod archive;
 mod cards;
 mod forms;
+mod mail;
 const BAD: Failure = "Fortuneo did not return the expected information. Reload this service.";
 const STALE: Failure = "This selection has expired. Reload the service.";
 const UNKNOWN: Failure = "The result is unknown. Check Fortuneo before trying again.";
@@ -187,7 +188,7 @@ impl Workspace {
                             }
                         })
                     }
-                    Some(Choice::Message(id, kind)) => message(s, key, *id, kind),
+                    Some(Choice::Message(id, kind)) => mail::message(s, key, *id, kind),
                     _ => Err(STALE),
                 }
             }
@@ -442,48 +443,11 @@ fn euros(minor: i64) -> String {
     format!("{}.{:02} EUR", minor / 100, minor % 100)
 }
 
-fn message(s: &mut Session, key: &HeaderValue, id: i64, kind: &str) -> Result<Value> {
-    let data=s.json(post(s,key,"cockpit-bff/graphql").json(&json!({
-        "operationName":"Message","variables":{"id":id,"messageType":kind},
-        "query":"query Message($id:Int, $messageType:String) { cockpit { message(id:$id,messageType:$messageType) { id subject messageType body attachments { name expired } } } }"
-    })))?;
-    let msg = &data["data"]["cockpit"]["message"];
-    if msg["id"] != id || msg["messageType"] != kind {
-        return Err(BAD);
-    }
-    let mut text = plain(&msg["body"])?;
-    if let Some(files) = msg["attachments"].as_array() {
-        for file in files {
-            text.push_str(&format!(
-                "\n\nAttachment · {}",
-                label(&file["name"]).ok_or(BAD)?
-            ));
-        }
-    }
-    Ok(json!({"title":label(&msg["subject"]).ok_or(BAD)?,"text":text}))
-}
-
 impl Change {
     fn submit(self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
         let result = match self {
             Self::Contact([need, theme, query], message) => {
-                let mut bytes = [0u8; 16];
-                getrandom::fill(&mut bytes).map_err(|_| BAD)?;
-                bytes[6] = bytes[6] & 15 | 64;
-                bytes[8] = bytes[8] & 63 | 128;
-                let id = format!("{:032x}", u128::from_be_bytes(bytes));
-                let session = format!(
-                    "{}-{}-{}-{}-{}",
-                    &id[..8],
-                    &id[8..12],
-                    &id[12..16],
-                    &id[16..20],
-                    &id[20..]
-                );
-                let req=post(s,key,&format!("{CONTACT}/send")).json(&json!({"needId":need,"themeId":theme,"queryId":query,"message":message,"attachmentsSessionId":session}));
-                if s.send(req).map_err(|_| UNKNOWN)?.status() != 202 {
-                    return Err(UNKNOWN);
-                }
+                mail::send(s, key, [need, theme, query], message)?;
                 "Fortuneo accepted your message."
             }
             Self::Alert(old, amount) => {
