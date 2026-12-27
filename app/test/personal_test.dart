@@ -209,6 +209,76 @@ void main() {
     expect(client.answers, ['yes']);
   }
 
+  for (final split in [false, true]) {
+    testWidgets(
+      'Android fills ${split ? "six digits" : "one code"} without requesting SMS access',
+      (tester) async {
+        await request(tester, shareSms: false);
+        final fields = tester
+            .widgetList<TextField>(find.byType(TextField))
+            .toList();
+        final ids = tester
+            .stateList<EditableTextState>(find.byType(EditableText))
+            .map((f) => f.autofillId)
+            .toList();
+        expect(tester.testTextInput.setClientArgs!['fields'], hasLength(6));
+        const code = '012345';
+        for (var i = 0; i < 6; i++) {
+          expect(fields[i].autofillHints, contains('smsOTPCode${i + 1}'));
+        }
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/textinput',
+          const JSONMethodCodec().encodeMethodCall(
+            MethodCall('TextInputClient.updateEditingStateWithTag', [
+              0,
+              {
+                if (split)
+                  for (var i = 0; i < 6; i++)
+                    ids[i]: TextEditingValue(text: code[i]).toJSON()
+                else
+                  ids.first: const TextEditingValue(text: code).toJSON(),
+              },
+            ]),
+          ),
+          (_) {},
+        );
+        await tester.pump();
+        expect(fields.map((f) => f.controller!.text), code.split(''));
+        expect(client.answers, ['yes']);
+        await tap(tester, 'Verify sign-in');
+        expect(client.answers, ['yes', code]);
+        expect(calls, isEmpty);
+      },
+    );
+  }
+
+  testWidgets('choosing the SMS prompt affects one request only', (
+    tester,
+  ) async {
+    await open(tester);
+    client.events.addAll([
+      {'prompt': 'confirm'},
+      {'prompt': 'code'},
+      {'prompt': 'confirm'},
+      {'prompt': 'code'},
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Fill from SMS');
+    await action(tester, 'Request one SMS');
+    await tap(tester, 'Cancel');
+    expect(calls, ['start', 'read', 'stop']);
+    calls.clear();
+    await action(tester, 'Sign in to Fortuneo');
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    await action(tester, 'Request one SMS');
+    await tap(tester, 'Cancel');
+    expect(calls, isEmpty);
+    expect(client.answers, ['yes', 'yes']);
+  });
+
   testWidgets(
     'consented SMS fills six digits behind the lock and waits for verification',
     (tester) async {
