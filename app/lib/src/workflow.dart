@@ -17,6 +17,7 @@ import 'otp.dart';
 enum BankTask {
   manage('Manage virtual cards', Icons.credit_card_outlined),
   devices('Approval devices', Icons.phonelink_lock_rounded),
+  requests('Pending requests', Icons.mark_email_unread_outlined),
   inbox('Inbox', Icons.mail_outline_rounded),
   contact('Write to Fortuneo', Icons.edit_note_rounded),
   thresholds('Alert thresholds', Icons.notifications_active_outlined),
@@ -93,6 +94,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
   String? error;
   String? result;
   Json? message;
+  int opened = 0;
 
   bool get current =>
       widget.account.displayed?.product == 'current' &&
@@ -292,13 +294,16 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     await save(reply);
   }
 
-  Future<void> save(Json reply, {bool pdf = false}) async {
+  Future<void> save(Json reply, {bool pdf = false, String? attachment}) async {
     try {
       final data = base64Decode(reply['archive']! as String);
       try {
-        await const MethodChannel(
-          'hoardling/export',
-        ).invokeMethod<void>(pdf ? 'pdf' : 'save', data);
+        await const MethodChannel('hoardling/export').invokeMethod<void>(
+          attachment == null
+              ? (pdf ? 'pdf' : 'save')
+              : 'attachment_$attachment',
+          data,
+        );
       } finally {
         data.fillRange(0, data.length, 0);
       }
@@ -423,6 +428,17 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> downloadFile(int file) async {
+    final reply = await run({
+      'op': 'attachment',
+      'version': version,
+      'index': opened,
+      'file': file,
+    });
+    if (!mounted || reply == null) return;
+    await save(reply, attachment: reply['extension']! as String);
+  }
+
   Future<void> select(int index) async {
     final row = rows[index];
     if (row['edit'] == 'pdf') {
@@ -446,7 +462,12 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
         'version': version,
         'index': index,
       });
-      if (mounted && reply != null) setState(() => message = reply);
+      if (mounted && reply != null) {
+        setState(() {
+          opened = index;
+          message = reply;
+        });
+      }
       return;
     }
     String? input;
@@ -530,16 +551,42 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
         return;
       }
     } else {
-      input = await showModalBottomSheet<String>(
+      return edit(index, row);
+    }
+    await reviewChange(index, row, input);
+  }
+
+  Future<void> edit(int index, Json row) async {
+    final files = <_Picked>[];
+    try {
+      final input = await showModalBottomSheet<String>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
-        builder: (_) => _Editor(row),
+        builder: (_) => _Editor(row, files),
       );
+      if (!mounted || input == null) return;
+      await reviewChange(index, row, input, files);
+    } finally {
+      for (final file in files) {
+        file.bytes.fillRange(0, file.bytes.length, 0);
+      }
     }
-    if (!mounted || input == null) return;
+  }
+
+  Future<void> reviewChange(
+    int index,
+    Json row,
+    String input, [
+    List<_Picked> files = const [],
+  ]) async {
+    final deleting = row['edit'] == 'remove';
     final preview = await run({
-      'op': 'review',
+      'op': files.isEmpty ? 'review' : 'compose',
+      if (files.isNotEmpty)
+        'files': [
+          for (final file in files) [file.name, base64Encode(file.bytes)],
+        ],
       'version': version,
       'index': index,
       'input': input,
@@ -550,7 +597,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: Text(
-          row['edit'] == 'virtual'
+          deleting
+              ? 'Delete this message?'
+              : row['edit'] == 'virtual'
               ? 'Delete virtual card?'
               : row['edit'] == 'message'
               ? 'Review message'
@@ -565,7 +614,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
-              row['edit'] == 'virtual'
+              deleting
+                  ? 'Delete message'
+                  : row['edit'] == 'virtual'
                   ? 'Permanently delete'
                   : row['edit'] == 'message'
                   ? 'Send message'
@@ -580,7 +631,10 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       await load();
       return;
     }
-    setState(() => rows = []);
+    setState(() {
+      rows = [];
+      message = null;
+    });
     final response = await run({
       'op': 'confirm',
       'version': preview['version'],
@@ -695,13 +749,64 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                   data['title']! as String,
                   style: theme.textTheme.headlineSmall,
                 ),
+                if (data['date'] case final String date)
+                  Text(date, style: theme.textTheme.bodySmall),
                 const SizedBox(height: 18),
                 Text(data['text']! as String, style: theme.textTheme.bodyLarge),
                 const SizedBox(height: 20),
+                if (busy) const LinearProgressIndicator(),
+                if (error case final notice?)
+                  Text(
+                    notice,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                if (data['files'] case final List files
+                    when files.isNotEmpty) ...[
+                  const Text(
+                    'Save attachments outside the app lock. Choose a private location.',
+                  ),
+                  for (final (i, name) in files.cast<String>().indexed)
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () => downloadFile(i),
+                      icon: const Icon(Icons.download_rounded),
+                      label: Text(name),
+                    ),
+                ],
+                if (data['reply'] == true)
+                  FilledButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => edit(opened, {
+                            'title': data['title'],
+                            'detail': 'Respond to Fortuneo',
+                            'edit': 'message',
+                            'reply': true,
+                            'uploads': data['uploads'],
+                          }),
+                    icon: const Icon(Icons.reply),
+                    label: const Text('Reply to request'),
+                  ),
                 OutlinedButton(
-                  onPressed: load,
-                  child: const Text('Back to inbox'),
+                  onPressed: busy ? null : load,
+                  child: Text(
+                    task == BankTask.requests
+                        ? 'Back to requests'
+                        : 'Back to inbox',
+                  ),
                 ),
+                if (data['deletable'] == true)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () => reviewChange(opened, {
+                            'edit': 'remove',
+                          }, 'delete'),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Delete from inbox'),
+                  ),
               ] else ...[
                 if (busy) const LinearProgressIndicator(),
                 if (error case final notice?)
@@ -714,9 +819,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                 if (!busy && rows.isEmpty && error == null && result == null)
                   const Text('No entries to display.'),
                 if (task == BankTask.contact && rows.isNotEmpty)
-                  const Text(
-                    'Select a topic. Only messages that need no attachments are supported.',
-                  ),
+                  const Text('Choose a topic to see Fortuneo’s instructions.'),
                 if (task.current)
                   Text(
                     'For the current account selected on the balance screen.',
@@ -829,14 +932,52 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
   }
 }
 
+typedef _Picked = ({String name, Uint8List bytes});
+
 class _Editor extends StatefulWidget {
-  const _Editor(this.row);
+  const _Editor(this.row, this.files);
+  final List<_Picked> files;
   final Json row;
   @override
   State<_Editor> createState() => _EditorState();
 }
 
 class _EditorState extends State<_Editor> {
+  bool picking = false;
+  String? fileError;
+  int get remaining =>
+      10 * 1024 * 1024 -
+      widget.files.fold<int>(0, (n, f) => n + f.bytes.length);
+  Future<void> pick() async {
+    setState(() {
+      picking = true;
+      fileError = null;
+    });
+    try {
+      final file = await const MethodChannel(
+        'hoardling/export',
+      ).invokeMapMethod<String, Object?>('pick', remaining);
+      if (file == null) return;
+      final data = file['bytes']! as Uint8List;
+      final name = file['name']! as String;
+      if (!mounted ||
+          data.isEmpty ||
+          data.length > remaining ||
+          widget.files.any((f) => f.name == name)) {
+        data.fillRange(0, data.length, 0);
+        if (mounted) {
+          fileError = 'Choose a different file within the 10 MiB limit.';
+        }
+        return;
+      }
+      widget.files.add((name: name, bytes: data));
+    } catch (_) {
+      fileError = 'Could not read the file. Check its size and location.';
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   String input = '';
   late String owner = widget.row['owner'] as String? ?? '';
   late String nickname = widget.row['nickname'] as String? ?? '';
@@ -864,7 +1005,10 @@ class _EditorState extends State<_Editor> {
         ? (block != row['block'] || notify != row['notify'])
         : amount
         ? euroCents(input) != null
-        : input.trim().isNotEmpty;
+        : !picking &&
+              (input.trim().isNotEmpty ||
+                  (row['reply'] == true && widget.files.isNotEmpty)) &&
+              (row['required'] != true || widget.files.isNotEmpty);
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -881,6 +1025,11 @@ class _EditorState extends State<_Editor> {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             if (!region) Text(row['detail']! as String),
+            if (row['procedure'] case final String procedure)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(procedure),
+              ),
             const SizedBox(height: 18),
             if (control)
               SwitchListTile(
@@ -945,9 +1094,46 @@ class _EditorState extends State<_Editor> {
                     ? const TextInputType.numberWithOptions(decimal: true)
                     : TextInputType.multiline,
                 maxLines: amount ? 1 : 6,
-                maxLength: amount ? 13 : 2000,
+                maxLength: amount ? 13 : 4000,
                 onChanged: (value) => setState(() => input = value),
               ),
+            if (row['uploads'] == true) ...[
+              Text(
+                row['required'] == true
+                    ? 'Attachment required'
+                    : 'Attachments (optional)',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const Text(
+                'PDF, JPEG, PNG, BMP or TIFF · 10 MiB total. Files are sent only after confirmation.',
+              ),
+              for (final (i, file) in widget.files.indexed)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(file.name),
+                  subtitle: Text('${file.bytes.length} bytes'),
+                  trailing: IconButton(
+                    tooltip: 'Remove attachment',
+                    onPressed: picking
+                        ? null
+                        : () => setState(() {
+                            widget.files.removeAt(i);
+                            file.bytes.fillRange(0, file.bytes.length, 0);
+                          }),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+              if (fileError case final error?)
+                Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              OutlinedButton.icon(
+                onPressed: picking || remaining <= 0 ? null : pick,
+                icon: const Icon(Icons.attach_file),
+                label: const Text('Attach file'),
+              ),
+            ],
             const SizedBox(height: 16),
             FilledButton(
               onPressed: !valid

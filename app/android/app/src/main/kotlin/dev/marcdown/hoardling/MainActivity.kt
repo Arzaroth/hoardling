@@ -14,6 +14,7 @@ internal interface SmsHandler {
 
 class MainActivity : FlutterActivity() {
     private var archive: ByteArray? = null
+    private val attachments = AttachmentPicker(this)
     private var sms: SmsHandler? = null
     private val snapshots by lazy { SnapshotStore(this) }
 
@@ -35,15 +36,25 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/export")
             .setMethodCallHandler { call, result ->
+                if (call.method == "pick") {
+                    attachments.pick(call.arguments as? Int ?: 0, result)
+                    return@setMethodCallHandler
+                }
                 val data = call.arguments as? ByteArray
                 val pdf = call.method == "pdf"
-                if ((!pdf && call.method != "save") || data == null || archive != null || !hasWindowFocus()) {
+                val extension = call.method.substringAfter("attachment_", "")
+                val mime = if (call.method.startsWith("attachment_")) attachmentTypes[extension] else null
+                if ((!pdf && call.method != "save" && mime == null) || data == null || archive != null || !hasWindowFocus()) {
                     result.error("unavailable", null, null)
                 } else {
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType(if (pdf) "application/pdf" else "application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, if (pdf) "Hoardling-statement.pdf" else "Hoardling-history.zip")
+                        .setType(mime ?: if (pdf) "application/pdf" else "application/zip")
+                        .putExtra(Intent.EXTRA_TITLE, when {
+                            mime != null -> "Hoardling-attachment.$extension"
+                            pdf -> "Hoardling-statement.pdf"
+                            else -> "Hoardling-history.zip"
+                        })
                     archive = data
                     try {
                         startActivityForResult(intent, 29047)
@@ -61,6 +72,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (attachments.onResult(requestCode, resultCode, data)) return
         if (requestCode == 29047) {
             val bytes = archive ?: return
             archive = null
@@ -91,6 +103,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         archive?.fill(0)
         archive = null
+        attachments.close()
         sms?.stop()
         snapshots.lock()
         super.onDestroy()

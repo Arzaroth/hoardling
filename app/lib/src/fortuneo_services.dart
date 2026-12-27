@@ -355,6 +355,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   BankTask.subscriptions,
                 ],
                 FortuneoSection.messages => [BankTask.inbox, BankTask.contact],
+                FortuneoSection.requests => [BankTask.requests],
                 _ => <BankTask>[],
               })
                 TextButton.icon(
@@ -367,7 +368,9 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                     );
                     if (mounted &&
                         !widget.account.needsSignIn &&
-                        (task == BankTask.payees || task == BankTask.manage)) {
+                        (task == BankTask.payees ||
+                            task == BankTask.manage ||
+                            task == BankTask.requests)) {
                       load();
                     }
                   },
