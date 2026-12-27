@@ -734,27 +734,55 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                   ),
                 for (final (i, row) in rows.indexed)
                   if (matches(row)) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(row['title']! as String),
-                      subtitle: row['detail'] == null
-                          ? null
-                          : Text(row['detail']! as String),
-                      leading: row['unread'] == true
-                          ? Icon(
-                              Icons.mark_email_unread_outlined,
-                              color: theme.colorScheme.primary,
-                            )
-                          : null,
-                      trailing: row['edit'] == 'pdf'
-                          ? const Icon(Icons.picture_as_pdf_outlined)
-                          : row['edit'] == null
-                          ? null
-                          : const Icon(Icons.chevron_right),
-                      onTap: busy || row['edit'] == null
-                          ? null
-                          : () => select(i),
-                    ),
+                    if (row['options'] case final List amounts)
+                      ExpansionTile(
+                        key: ValueKey((version, i)),
+                        tilePadding: EdgeInsets.zero,
+                        title: Text(row['title']! as String),
+                        subtitle: Text(
+                          '${amounts.length} options from Fortuneo',
+                        ),
+                        childrenPadding: const EdgeInsets.only(bottom: 16),
+                        children: [
+                          const Text(
+                            'These amounts require a request in Fortuneo. Your limits stay unchanged.',
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 10,
+                            children: [
+                              for (final value in amounts.cast<int>())
+                                Text(
+                                  money(value, 'EUR', 2),
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                            ],
+                          ),
+                        ],
+                      )
+                    else
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(row['title']! as String),
+                        subtitle: row['detail'] == null
+                            ? null
+                            : Text(row['detail']! as String),
+                        leading: row['unread'] == true
+                            ? Icon(
+                                Icons.mark_email_unread_outlined,
+                                color: theme.colorScheme.primary,
+                              )
+                            : null,
+                        trailing: row['edit'] == 'pdf'
+                            ? const Icon(Icons.picture_as_pdf_outlined)
+                            : row['edit'] == null
+                            ? null
+                            : const Icon(Icons.chevron_right),
+                        onTap: busy || row['edit'] == null
+                            ? null
+                            : () => select(i),
+                      ),
                     const Divider(),
                   ],
                 if (search.isNotEmpty && !rows.any(matches))

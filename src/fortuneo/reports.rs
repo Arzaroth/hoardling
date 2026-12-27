@@ -44,17 +44,43 @@ impl ReportRow {
     }
 }
 
-fn card(value: &Value) -> Result<ReportRow> {
+fn card(value: &Value, reading: Option<&Reading>) -> Result<ReportRow> {
     let desc = &value["description"];
     let mut row = ReportRow::new(&desc["name"], &value["cardNumber"])?;
+    if let (Some(reading), Some(products)) = (reading, value["associatedProducts"].as_array()) {
+        let accounts = reading
+            .accounts()
+            .filter(|a| a.product == Product::Current)
+            .collect::<Vec<_>>();
+        for (index, account) in accounts.iter().enumerate() {
+            if products
+                .iter()
+                .any(|product| product["id"] == account.reference)
+            {
+                let title = if accounts.len() == 1 {
+                    "Current account".to_owned()
+                } else {
+                    format!("Current account {}", index + 1)
+                };
+                row.fields.push(("Linked account".into(), title));
+            }
+        }
+    }
     row.field("Network", &desc["network"]);
     row.field("Debit", &desc["paymentMode"]);
     row.field("Status", &value["state"]);
     row.field("Detail", &value["cardDetailedStatus"]);
+    row.field("Issued", &value["creationDate"]);
     if let Some(services) = value["services"].as_array() {
         for service in services {
             if let Some(name) = label(&service["paymentServiceId"]) {
                 row.field(&name, &service["state"]);
+                if let Some(eligible) = service["eligible"].as_bool() {
+                    row.fields.push((
+                        format!("{name} eligibility"),
+                        if eligible { "Eligible" } else { "Ineligible" }.into(),
+                    ));
+                }
             }
         }
     }
@@ -191,9 +217,8 @@ impl Session<'_> {
             )
         };
         let result = match query {
-            ServiceQuery::Cards => {
-                get(self, "card-api/v1/cards").and_then(|v| list(&v)?.iter().map(card).collect())
-            }
+            ServiceQuery::Cards => get(self, "card-api/v1/cards")
+                .and_then(|v| list(&v)?.iter().map(|value| card(value, reading)).collect()),
             ServiceQuery::Alerts => get(self, "customer-alert/v1/customer-alert/bank")
                 .and_then(|v| list(&v)?.iter().map(alert).collect()),
             ServiceQuery::AccountDetails => get(self, "account-api/v2/accounts").and_then(|v| {

@@ -205,7 +205,68 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
             ]);
         doc = parse(s.body(request(req, key, id))?)?;
     }
-    table_rows(&doc, page, css)
+    let mut rows = table_rows(&doc, page, css)?;
+    if page == "limits" {
+        extend_card_limits(&doc, &mut rows);
+    }
+    Ok(rows)
+}
+
+fn extend_card_limits(doc: &Html, rows: &mut Vec<Value>) {
+    let forms = selector("form[name=AugmentationPlafondsCarteForm]");
+    let mut forms = doc.select(&forms);
+    let Some(form) = forms.next() else { return };
+    if forms.next().is_some() || form.select(&selector("#tabPlafondsActuels")).count() != 1 {
+        return;
+    }
+    for (mode, control, suffix, description) in [
+        ("TEMPORAIRE", "deplafonnementInf", "Slider", "Temporary"),
+        ("PERMANENT", "deplafonnementSup", "LongueDuree", "Permanent"),
+    ] {
+        let css = selector(&format!(
+            "input#{control}[name=modeDeplafonnement][type=radio][value={mode}]:not([disabled])"
+        ));
+        if form.select(&css).count() != 1 {
+            continue;
+        }
+        for (field, kind) in [("Paiement", "payments"), ("Retrait", "withdrawals")] {
+            let css = selector(&format!(
+                "select[name=plafond{field}{suffix}]:not([disabled])"
+            ));
+            let mut fields = form.select(&css);
+            let Some(select) = fields.next() else {
+                continue;
+            };
+            if fields.next().is_some() {
+                continue;
+            }
+            if let Some(options) = limit_choices(select, mode == "TEMPORAIRE") {
+                rows.push(
+                    json!({"title":format!("{description} · Weekly {kind}"),"options":options}),
+                );
+            }
+        }
+    }
+}
+
+fn limit_choices(select: scraper::ElementRef<'_>, temporary: bool) -> Option<Vec<i64>> {
+    let mut choices = Vec::new();
+    let mut previous = None;
+    for (index, option) in select.select(&selector(":scope > option")).enumerate() {
+        let v = option.value().attr("value")?;
+        if v.len() > 9 || !v.bytes().all(|c| c.is_ascii_digit()) || index >= 100 {
+            return None;
+        }
+        let minor = v.parse::<i64>().ok()? * 100;
+        match previous {
+            None if temporary != (minor > 0) => return None,
+            Some(last) if last >= minor => return None,
+            Some(_) if option.value().attr("disabled").is_none() => choices.push(minor),
+            _ => {}
+        }
+        previous = Some(minor);
+    }
+    (!choices.is_empty()).then_some(choices)
 }
 
 fn table_rows(doc: &Html, page: &str, css: &str) -> Result<Vec<Value>> {
