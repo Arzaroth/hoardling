@@ -149,6 +149,17 @@ pub enum Action {
     Reveal,
     Reconciled,
 
+    Attachment {
+        version: u64,
+        index: usize,
+        file: usize,
+    },
+    Compose {
+        version: u64,
+        index: usize,
+        input: String,
+        files: Vec<(String, String)>,
+    },
     Mailbox {
         page: u32,
         unread: bool,

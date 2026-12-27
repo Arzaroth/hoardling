@@ -13,7 +13,14 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
         if i > FIRST_HISTORY {
             let req = builder.build().unwrap();
             assert_eq!(req.url().host_str(), Some("api.fortuneo.fr"));
-            assert_eq!(req.headers()["apikey"], "fixture");
+            if matches!(
+                req.url().path(),
+                "/flag-bff/flags/UPLOAD_FCA" | "/forms-contact-api/v1/attachements"
+            ) {
+                assert!(!req.headers().contains_key("apikey"));
+            } else {
+                assert_eq!(req.headers()["apikey"], "fixture");
+            }
             if req.url().path().contains("/mabanque-bff/") {
                 assert_eq!(req.headers()["selected-account-id"], "item-3");
                 assert_eq!(req.headers()["selected-account-type"], "courant");
@@ -87,8 +94,10 @@ fn correspondence_and_name_check() {
             body(mail.replace(":7", ":8")),
             body(mail),
             body(choices),
+            body(r#"{"enabled":false}"#),
             status(202),
             body(choices),
+            body(r#"{"enabled":false}"#),
             status(500),
             body(PRODUCTS),
             body(r#"{"title":"Name check","message":"<p>Response</p>","activeFeature":true}"#),

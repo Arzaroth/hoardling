@@ -226,9 +226,10 @@ pub extern "C" fn hoardling_report(id: u64, kind: u8, account: usize) -> *mut c_
 #[cfg_attr(not(test), unsafe(no_mangle))]
 pub unsafe extern "C" fn hoardling_action(id: u64, input: *const u8, len: usize) -> *mut c_char {
     if !input.is_null()
-        && (1..=16384).contains(&len)
+        && (1..=14 * 1024 * 1024).contains(&len)
         && let Ok(action) =
             serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
+        && (len <= 16384 || matches!(action, hoardling::engine::Action::Compose { .. }))
     {
         return receive(id, Some(Command::Action(action)));
     }

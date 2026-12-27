@@ -57,6 +57,8 @@ pub(super) struct Workspace {
     version: u64,
     choices: Vec<Choice>,
     reviewed: Option<(Instant, Change)>,
+    opened: Option<(usize, mail::Message)>,
+    reply: Option<(usize, mail::Topic)>,
     challenge_id: u64,
     document_challenge: Option<(Instant, usize, forms::DocumentChallenge)>,
 }
@@ -69,7 +71,8 @@ enum Choice {
     Ambiguous,
     Message(i64, String),
     Alert(Value),
-    Contact([i64; 3], String),
+    Contact(mail::Topic),
+    Request(mail::Request),
     Region(forms::Region),
 }
 enum Change {
@@ -77,7 +80,8 @@ enum Change {
     Payee(forms::Payee, String, String),
     Delete(cards::Existing),
     Alert(Value, i64),
-    Contact([i64; 3], String),
+    Letter(mail::Letter),
+    RemoveMessage(mail::Message),
     Region(forms::Region, bool, bool),
 }
 
@@ -177,6 +181,8 @@ impl Workspace {
                 _ => Err(STALE),
             },
             Action::Select { version, index } if self.version == version => {
+                self.opened = None;
+                self.reply = None;
                 match self.choices.get(index) {
                     Some(Choice::Document(doc)) => {
                         doc.download(s, key).map(|result| match result {
@@ -188,9 +194,43 @@ impl Workspace {
                             }
                         })
                     }
-                    Some(Choice::Message(id, kind)) => mail::message(s, key, *id, kind),
+                    Some(Choice::Message(id, kind)) => {
+                        mail::Message::read(s, key, *id, kind).map(|msg| {
+                            let data = msg.view();
+                            self.opened = Some((index, msg));
+                            data
+                        })
+                    }
+                    Some(Choice::Request(request)) => request.open(s, key).map(|(data, reply)| {
+                        self.reply = reply.map(|topic| (index, topic));
+                        data
+                    }),
                     _ => Err(STALE),
                 }
+            }
+            Action::Attachment {
+                version,
+                index,
+                file,
+            } if version == self.version => self
+                .opened
+                .as_ref()
+                .filter(|(i, _)| *i == index)
+                .ok_or(STALE)
+                .and_then(|(_, msg)| msg.download(s, key, file)),
+            Action::Compose {
+                version,
+                index,
+                input,
+                files,
+            } if version == self.version
+                && matches!(
+                    self.choices.get(index),
+                    Some(Choice::Contact(_) | Choice::Request(_))
+                ) =>
+            {
+                self.reviewed = None;
+                self.review(index, &input, files)
             }
             Action::Review {
                 version,
@@ -198,11 +238,13 @@ impl Workspace {
                 input,
             } if self.version == version => {
                 self.reviewed = None;
-                self.review(index, &input)
+                self.review(index, &input, Vec::new())
             }
             Action::Confirm { version } if self.version == version => {
                 self.version += 1;
                 self.choices.clear();
+                self.opened = None;
+                self.reply = None;
                 match self.reviewed.take() {
                     Some((at, change)) if at.elapsed() < Duration::from_secs(120) => {
                         change.submit(s, key)
@@ -212,7 +254,7 @@ impl Workspace {
             }
             _ => Err(STALE),
         };
-        if matches!(result, Err(BAD | STALE | UNKNOWN)) {
+        if matches!(result, Err(BAD | STALE | UNKNOWN | mail::INVALID_FILE)) {
             s.retain_session = true;
         }
         result
@@ -221,6 +263,8 @@ impl Workspace {
     fn reset(&mut self) {
         self.version += 1;
         self.choices.clear();
+        self.opened = None;
+        self.reply = None;
         self.reviewed = None;
     }
 
@@ -326,37 +370,8 @@ impl Workspace {
                     }
                 }
             }
-            "contact" => {
-                let form = get(s, key, &format!("{CONTACT}/choices"))?;
-                for need in form["needs"].as_array().ok_or(BAD)? {
-                    for theme in need["themes"].as_array().ok_or(BAD)? {
-                        for q in theme["queries"].as_array().ok_or(BAD)? {
-                            if q["requiredAttachment"] != false
-                                || q["blockedMessageInput"] != false
-                                || q["procedure"] != ""
-                                || !q["releaseKey"].is_null()
-                            {
-                                continue;
-                            }
-                            let title = label(&q["label"]).ok_or(BAD)?;
-                            let path = format!(
-                                "{} / {}",
-                                label(&need["label"]).ok_or(BAD)?,
-                                label(&theme["label"]).ok_or(BAD)?
-                            );
-                            rows.push(json!({"title":title,"detail":path,"edit":"message"}));
-                            self.choices.push(Choice::Contact(
-                                [
-                                    need["id"].as_i64().ok_or(BAD)?,
-                                    theme["id"].as_i64().ok_or(BAD)?,
-                                    q["id"].as_i64().ok_or(BAD)?,
-                                ],
-                                format!("{path} / {title}"),
-                            ));
-                        }
-                    }
-                }
-            }
+            "contact" => return mail::topics(s, key, &mut self.choices),
+            "requests" => return mail::requests(s, key, &mut self.choices),
             "iban" => {
                 let accounts = get(s, key, "account-api/v2/accounts")?;
                 let selected = current.ok_or(STALE)?;
@@ -401,7 +416,7 @@ impl Workspace {
         Ok(rows)
     }
 
-    fn review(&mut self, index: usize, input: &str) -> Result<Value> {
+    fn review(&mut self, index: usize, input: &str, files: Vec<(String, String)>) -> Result<Value> {
         let (change, summary) = match self.choices.get(index).ok_or(STALE)? {
             Choice::Alert(old) => {
                 let amount = cents(input).map_err(|_| STALE)?;
@@ -419,14 +434,21 @@ impl Workspace {
                     ),
                 )
             }
-            Choice::Contact(ids, subject)
-                if !input.trim().is_empty() && input.chars().count() <= 2000 =>
-            {
-                (
-                    Change::Contact(*ids, input.trim().to_owned()),
-                    format!("{subject}\n\n{}", input.trim()),
-                )
-            }
+            Choice::Contact(topic) => topic.review(input, files)?,
+            Choice::Message(_, _) if input == "delete" && files.is_empty() => self
+                .opened
+                .as_ref()
+                .filter(|(i, _)| *i == index)
+                .ok_or(STALE)?
+                .1
+                .deletion(),
+            Choice::Request(_) => self
+                .reply
+                .as_ref()
+                .filter(|(i, _)| *i == index)
+                .ok_or(STALE)?
+                .1
+                .review(input, files)?,
             Choice::Virtual(card) if input == "delete" => card.review(),
             Choice::Control(old) => old.review(input)?,
             Choice::Payee(payee) => payee.review(input)?,
@@ -434,6 +456,9 @@ impl Workspace {
             _ => return Err(STALE),
         };
         self.version += 1;
+        self.choices.clear();
+        self.opened = None;
+        self.reply = None;
         self.reviewed = Some((Instant::now(), change));
         Ok(json!({"version":self.version,"summary":summary}))
     }
@@ -446,10 +471,8 @@ fn euros(minor: i64) -> String {
 impl Change {
     fn submit(self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
         let result = match self {
-            Self::Contact([need, theme, query], message) => {
-                mail::send(s, key, [need, theme, query], message)?;
-                "Fortuneo accepted your message."
-            }
+            Self::RemoveMessage(message) => message.delete(s, key)?,
+            Self::Letter(letter) => letter.send(s, key)?,
             Self::Alert(old, amount) => {
                 let id = old["id"]
                     .as_str()
