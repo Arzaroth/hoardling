@@ -115,6 +115,9 @@ pub enum Action {
         challenge: u64,
         code: Option<String>,
     },
+    CardPurchases {
+        selection: u64,
+    },
     VirtualCard {
         version: u64,
         index: usize,
@@ -276,6 +279,8 @@ pub struct ReportRow {
     pub ending: Option<String>,
     pub fields: Vec<(String, String)>,
     pub amounts: Vec<(String, i64)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub purchases: Option<u64>,
 }
 
 #[derive(PartialEq, serde::Serialize)]

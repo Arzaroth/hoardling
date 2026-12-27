@@ -65,6 +65,7 @@ pub(super) fn verify(
 
 #[derive(Default)]
 pub(super) struct Workspace {
+    pub(super) purchases: reports::PurchaseIndex,
     version: u64,
     choices: Vec<Choice>,
     reviewed: Option<(Instant, Change)>,
@@ -233,6 +234,11 @@ impl Workspace {
                 self.open(s, key, &page, current(account))
                     .map(|rows| json!({"version":self.version,"rows":rows}))
             }
+            Action::CardPurchases { selection } => self
+                .purchases
+                .lookup(selection)
+                .ok_or(STALE)
+                .and_then(|id| cards::purchases(s, id)),
             Action::VirtualCard {
                 version,
                 index,

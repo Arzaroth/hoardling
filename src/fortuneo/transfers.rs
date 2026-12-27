@@ -61,6 +61,7 @@ impl<'a> WebReader<'a> {
 
 impl Reader for WebReader<'_> {
     fn read(&mut self, previous: Option<&Reading>) -> std::result::Result<Vec<Account>, ReadError> {
+        self.actions.purchases.clear();
         self.correction = None;
         self.actions.invalidate_document();
         self.operations.discard();
@@ -146,6 +147,7 @@ impl Reader for WebReader<'_> {
         query: ServiceQuery,
         reading: Option<&Reading>,
     ) -> std::result::Result<ServiceInfo, ReadError> {
+        self.actions.purchases.clear();
         self.actions.invalidate_document();
         self.correction = None;
         self.operations.discard();
@@ -234,7 +236,8 @@ impl Reader for WebReader<'_> {
             }
             query => self
                 .session
-                .report(query, reading, &self.key)
+                .report(query, reading, &self.key, &mut self.actions.purchases)
+                .inspect_err(|_| self.actions.purchases.clear())
                 .map(ServiceInfo::Report)
                 .map_err(|e| self.error(e)),
         }

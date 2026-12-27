@@ -33,10 +33,13 @@ pub(super) struct Existing {
 }
 
 fn list(s: &mut Session, contract: &str) -> Result<Vec<Existing>> {
-    let data = s.json(
+    let Some(data) = s.virtual_list(
         s.client
             .get(format!("{}/{contract}/virtual-cards", reports::VIRTUAL)),
-    )?;
+    )?
+    else {
+        return Ok(Vec::new());
+    };
     let items = data["activeCardsList"].as_array().ok_or(BAD)?;
     if data["activeCardsCount"] != items.len() {
         return Err(BAD);
@@ -167,21 +170,34 @@ impl Existing {
 }
 
 pub(super) fn purchases(s: &mut Session, id: &str) -> Result<Value> {
-    let request = s.client.get(format!("{VIRTUAL}/{}/transactions", id));
-    let body = s.body(request)?;
-    let data: Value = if body.is_empty() {
-        json!([])
-    } else {
-        serde_json::from_slice(&body).map_err(|_| BAD)?
+    let request = s.client.get(format!("{VIRTUAL}/{id}/transactions"));
+    let Some(data) = s.virtual_list(request)? else {
+        return Ok(json!({"rows":[]}));
     };
     let mut rows = Vec::new();
+    let mut total = 0_i64;
+    let mut initial = None;
     for row in data.as_array().ok_or(BAD)? {
-        if !row["card"]["contractId"].is_null() && row["card"]["contractId"] != id {
+        if row["card"]["contractId"] != id {
             return Err(BAD);
         }
         let minor = amount(&row["transaction"]["amount"])?;
+        total = total.checked_add(minor).ok_or(BAD)?;
+        let limit = &row["card"]["maxAvailableAmount"];
+        if !limit.is_null() {
+            let value = amount(limit)?;
+            if value < 0 || initial.is_some_and(|v| v != value) {
+                return Err(BAD);
+            }
+            initial = Some(value);
+        }
         let sign = if minor < 0 { "-" } else { "" };
         rows.push(json!({"title":label(&row["merchant"]["name"]).ok_or(BAD)?,"detail":format!("{} · {sign}{}",label(&row["transaction"]["date"]).ok_or(BAD)?,euros(minor.abs()))}));
     }
-    Ok(json!({"rows":rows}))
+    let mut result = json!({"rows":rows});
+    if let Some(limit) = initial {
+        let remaining = limit.checked_sub(total).ok_or(BAD)?.max(0);
+        result["totals"] = json!({"initial":limit,"purchases":total,"remaining":remaining});
+    }
+    Ok(result)
 }

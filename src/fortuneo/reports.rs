@@ -25,6 +25,7 @@ impl ReportRow {
             ending: ending(number),
             fields: vec![],
             amounts: vec![],
+            purchases: None,
         })
     }
     fn field(&mut self, name: &str, value: &Value) {
@@ -156,7 +157,50 @@ fn forecast(v: &Value) -> Result<Vec<ReportRow>> {
     Ok(vec![row])
 }
 
+#[derive(Default)]
+pub(super) struct PurchaseIndex {
+    next: u64,
+    cards: std::collections::HashMap<u64, String>,
+}
+
+impl PurchaseIndex {
+    pub(super) fn clear(&mut self) {
+        self.cards.clear();
+    }
+
+    fn remember(&mut self, value: &Value) -> Option<u64> {
+        let id = value["card"]["contractId"].as_str()?;
+        if id.is_empty()
+            || id.len() > 512
+            || !id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            return None;
+        }
+        self.next += 1;
+        self.cards.insert(self.next, id.to_owned());
+        Some(self.next)
+    }
+
+    pub(super) fn lookup(&self, selection: u64) -> Option<&str> {
+        self.cards.get(&selection).map(String::as_str)
+    }
+}
+
 impl Session<'_> {
+    pub(super) fn virtual_list(&mut self, request: RequestBuilder) -> Result<Option<Value>> {
+        let response = self.send(request)?;
+        if response.status() == 204 {
+            return Ok(None);
+        }
+        if response.status() != 200 {
+            return Err(BAD);
+        }
+        let bytes = read_limited(response, MAX_BODY)?;
+        Self::decode_json(&bytes).map(Some)
+    }
+
     fn correspondence(&mut self, messages: bool, key: &HeaderValue) -> Result<Vec<ReportRow>> {
         let (op, query) = if messages {
             (
@@ -207,6 +251,7 @@ impl Session<'_> {
         query: ServiceQuery,
         reading: Option<&Reading>,
         key: &HeaderValue,
+        purchases: &mut PurchaseIndex,
     ) -> Result<Vec<ReportRow>> {
         let get = |session: &mut Self, path: &str| {
             session.json(
@@ -246,7 +291,7 @@ impl Session<'_> {
                 self.correspondence(matches!(query, ServiceQuery::Messages), key)
             }
             ServiceQuery::VirtualCards | ServiceQuery::VirtualActivity => {
-                self.virtual_report(matches!(query, ServiceQuery::VirtualActivity))
+                self.virtual_report(matches!(query, ServiceQuery::VirtualActivity), purchases)
             }
             _ => unreachable!(),
         };
@@ -256,7 +301,11 @@ impl Session<'_> {
         result
     }
 
-    fn virtual_report(&mut self, transactions: bool) -> Result<Vec<ReportRow>> {
+    fn virtual_report(
+        &mut self,
+        transactions: bool,
+        purchases: &mut PurchaseIndex,
+    ) -> Result<Vec<ReportRow>> {
         let reply = self.json(self.client.get(VIRTUAL))?;
         let cards = list(&reply)?;
         if cards.len() > 32 {
@@ -270,13 +319,18 @@ impl Session<'_> {
                 continue;
             }
             let suffix = if transactions { "/transactions" } else { "" };
-            let data = self.json(
+            let Some(data) = self.virtual_list(
                 self.client
                     .get(format!("{VIRTUAL}/{contract}/virtual-cards{suffix}")),
-            )?;
+            )?
+            else {
+                continue;
+            };
             if transactions {
                 for item in list(&data)? {
-                    rows.push(activity(item)?);
+                    let mut row = activity(item)?;
+                    row.purchases = purchases.remember(item);
+                    rows.push(row);
                 }
             } else {
                 for item in list(&data["activeCardsList"])? {
