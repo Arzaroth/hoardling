@@ -1,0 +1,229 @@
+use super::*;
+use crate::engine::{Action::*, Connection, ServiceQuery};
+use serde_json::json;
+
+fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
+    let mut replies = replies()
+        .into_iter()
+        .take(FIRST_HISTORY + 1)
+        .chain(responses)
+        .enumerate();
+    let mut bank = Fortuneo(|builder: RequestBuilder| {
+        let (i, reply) = replies.next().unwrap();
+        if i > FIRST_HISTORY {
+            let req = builder.build().unwrap();
+            let url = req.url();
+            let path = url.path();
+            let is_card = path.starts_with("/carte-virtuelle/");
+            assert_eq!(
+                url.host_str(),
+                Some(if is_card {
+                    "mabanque.fortuneo.fr"
+                } else {
+                    "api.fortuneo.fr"
+                })
+            );
+            assert_eq!(req.headers().contains_key("apikey"), !is_card);
+            if path.ends_with("/status") {
+                assert!(path.ends_with("/pending-operations/test-op/status"));
+            }
+            if req.method() == reqwest::Method::POST {
+                let b: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                match path {
+                    "/payment-api/v1/beneficiary-check" => {
+                        assert_eq!(b["beneficiaryAccountId"], "to")
+                    }
+                    "/payment-request/v1/payment-requests" => {
+                        assert_eq!(b["duplicateForcing"], false);
+                        assert_eq!(b["fastExecution"], false);
+                        assert_eq!(
+                            b["paymentValue"]["amount"],
+                            json!({"value":8.35,"currency":"EUR"})
+                        );
+                        assert_eq!(b["remittanceInformation"], "Test");
+                    }
+                    "/payment-request/v1/payment-requests/sensitive-operation/test-order/state" => {
+                        assert_eq!(b, json!({"type":"SUBMITTED"}))
+                    }
+                    "/carte-virtuelle/api/virtual-card-api/v1/cards/demo/virtual-cards/init" => {
+                        assert_eq!(
+                            b,
+                            json!({"maxAmount":{"value":8.35,"currency":"EUR"},"validitySpan":2})
+                        )
+                    }
+                    _ => panic!(),
+                }
+            }
+        }
+        Ok(reply)
+    });
+    let mut c = bank.connect(&mut synthetic_answer).unwrap();
+    c.refresh().unwrap();
+    run(&mut c);
+    drop(c);
+    assert!(replies.next().is_none());
+}
+const SOURCE: &str = r#"[{"id":"from","provider":"ACC","type":"current-account","label":"Primary","balance":{"value":50,"currency":"EUR"},"targetProductLimits":[{"id":"to","type":"external-account","provider":"BEN","active":true,"label":"Contact","ownerName":"Test Person","maskedIban":"XX****9876","limits":[{"type":"UNITARY","maxAmount":{"currency":"EUR","value":10}}],"alertMessages":[]}]}]"#;
+const CHECK: &str = r#"{"testedName":"Test Person","activeFeature":true,"title":"Match","nameOrIdentificationMatch":{"matchType":"NAME","partyNameMatch":"MTCH"}}"#;
+const CREATED: &str = r#"{"status":"CREATED","id":"test-order","paymentValue":{"valueType":"FIX AMOUNT","amount":{"value":8.35,"currency":"EUR"}},"paymentMean":"CREDIT_ACCOUNT","sourceProduct":{"id":"from","provider":"ACC"},"targetProduct":{"id":"to","provider":"BEN"},"remittanceInformation":"Test","fastExecution":false,"duplicateForcing":false}"#;
+const CHALLENGE: &str = r#"{"operationId":"test-op","allowedAuthentication":["ENR_EB"]}"#;
+const VALID: &str = r#"{"status":"VALIDATED"}"#;
+const CARD: &str = r#"[{},{"contractId":"demo","cardNumber":"****0001","state":"ACTIVATED","cardDetailedStatus":"ACTIVE","description":{"name":"Test debit"}}]"#;
+const DETAILS: &str = r#"{"virtual":true,"active":false,"mainCardId":"demo","maxAmount":{"value":"8.35","currency":"EUR"},"securedDetails":{"cardNumber":"0000000000000000000","CVV":"000","validityEndDate":"2030-01-31"}}"#;
+fn created(data: impl Into<Vec<u8>>) -> Response {
+    http::Response::builder()
+        .status(201)
+        .body(data.into())
+        .unwrap()
+        .into()
+}
+fn transfer(minor: i64) -> crate::engine::Action {
+    PrepareTransfer {
+        version: 1,
+        source: 0,
+        target: 0,
+        minor,
+        reference: "Test".into(),
+    }
+}
+fn card(months: u8) -> crate::engine::Action {
+    PrepareCard {
+        version: 1,
+        index: 0,
+        minor: 835,
+        months,
+    }
+}
+
+#[test]
+fn transfer_approval_and_single_submission() {
+    exercise(
+        vec![
+            body(SOURCE),
+            body(SOURCE),
+            body(CHECK),
+            body(SOURCE),
+            created(CREATED),
+            body(CHALLENGE),
+            body(r#"{"status":"PENDING"}"#),
+            body(VALID),
+        ],
+        |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            let review = c.action(transfer(835)).unwrap();
+            assert!(review["summary"].as_str().unwrap().contains("8.35 EUR"));
+            assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
+            assert!(c.action(Submit { review: 1 }).is_err());
+            assert_eq!(c.action(Approval).unwrap()["state"], "pending");
+            assert_eq!(c.action(Approval).unwrap()["state"], "transfer_approved");
+            assert!(c.action(Reveal).is_err());
+            c.action(Reconciled).unwrap();
+            assert!(c.action(Approval).is_err());
+        },
+    )
+}
+
+#[test]
+fn changed_or_failed_transfer_never_replays() {
+    for result in [
+        created(CREATED.replace("8.35", "8.36")),
+        status(503),
+        created(CREATED.replace("test-order", "../bad")),
+    ] {
+        exercise(
+            vec![
+                body(SOURCE),
+                body(SOURCE),
+                body(CHECK),
+                body(SOURCE),
+                result,
+            ],
+            |c| {
+                c.service_info(ServiceQuery::Directory).unwrap();
+                c.action(transfer(835)).unwrap();
+                assert!(c.action(Submit { review: 1 }).is_err());
+                assert!(c.action(Submit { review: 1 }).is_err());
+            },
+        )
+    }
+    exercise(
+        vec![
+            body(SOURCE),
+            body(SOURCE),
+            body(SOURCE),
+            body(CHECK.replace("MTCH", "CMTC")),
+            body(SOURCE),
+            body(CHECK),
+            body(SOURCE.replace("Test Person", "Different")),
+        ],
+        |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            assert!(c.action(transfer(0)).is_err());
+            assert!(c.action(transfer(1001)).is_err());
+            assert!(c.action(transfer(835)).is_err());
+            assert!(c.action(Submit { review: 1 }).is_err());
+            c.action(transfer(835)).unwrap();
+            assert!(c.action(Submit { review: 1 }).is_err());
+        },
+    );
+}
+
+#[test]
+fn virtual_card_requires_approval_and_matches_contract() {
+    exercise(
+        vec![
+            body(CARD),
+            body(CARD),
+            created(CHALLENGE),
+            body(r#"{"status":"REFUSED"}"#),
+            body(r#"{"operationId":"other","status":"VALIDATED"}"#),
+            body(VALID),
+            body(DETAILS.replace("demo", "other")),
+            body(DETAILS),
+        ],
+        |c| {
+            assert_eq!(
+                c.action(CardSources).unwrap()["cards"][0],
+                "Test debit · •••• 0001"
+            );
+            assert!(c.action(card(25)).is_err());
+            c.action(card(2)).unwrap();
+            assert_eq!(c.action(Submit { review: 2 }).unwrap()["state"], "pending");
+            assert!(c.action(Approval).is_err());
+            assert!(c.action(Approval).is_err());
+            assert!(c.action(Reveal).is_err());
+            assert_eq!(c.action(Approval).unwrap()["state"], "card_approved");
+            assert!(c.action(Reveal).is_err());
+            let details = c.action(Reveal).unwrap();
+            assert_eq!(details["number"], "0000000000000000");
+            assert_eq!(details["code"], "000");
+        },
+    );
+}
+
+#[test]
+fn cancelled_and_stale_reviews_cannot_submit() {
+    exercise(
+        vec![body(CARD), body(CARD), body(CARD), body(CARD), body("[]")],
+        |c| {
+            c.action(CardSources).unwrap();
+            c.action(card(2)).unwrap();
+            c.action(Discard).unwrap();
+            assert!(c.action(Submit { review: 2 }).is_err());
+            c.action(CardSources).unwrap();
+            let choose = |version| PrepareCard {
+                version,
+                index: 0,
+                minor: 835,
+                months: 2,
+            };
+            c.action(choose(3)).unwrap();
+            c.action(CardSources).unwrap();
+            assert!(c.action(Submit { review: 4 }).is_err());
+            c.action(CardSources).unwrap();
+            c.action(choose(6)).unwrap();
+            assert!(c.action(Submit { review: 7 }).is_err());
+        },
+    );
+}
