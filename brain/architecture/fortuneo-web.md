@@ -11,6 +11,9 @@ parser. After the parser update, the expected balance matched and two
 history reads agreed. A separate process resumed the session and also
 completed two reads. This private verification preceded provider extraction.
 
+The [web action review](fortuneo-web-actions.md) covers the separate
+question of approval after sign-in, including transfers and card controls.
+
 ## What the public client does
 
 | Stage | Static observation | Hoardling and remaining uncertainty |

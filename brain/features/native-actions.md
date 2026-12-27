@@ -34,6 +34,11 @@ uses the reader, passes through the Rust bridge or enters encrypted snapshots.
 
 ## Live access
 
+The [customer website review](../architecture/fortuneo-web-actions.md)
+covers a separate route from the provider API below. The transfer screen
+prefers app approval when offered. A successful SMS login does not guarantee
+SMS approval. No independent client submission was tested.
+
 The [Arkéa capability table](https://getarkea.com/en/psd2/compliance/)
 lists beneficiary access and standard, instant and scheduled payment initiation
 for Fortuneo. It does not establish beneficiary write access or card controls.

@@ -1,0 +1,106 @@
+# Fortuneo website actions and approval
+
+Reviewed on 27 December 2026 using public material only. This supplements
+the [account reader review](fortuneo-web.md).
+
+**The website supports transfers. An SMS-only replacement for the official
+app remains unproven.** Arkéa's [payment provider requirements](https://getarkea.com/fr/products/8dda88ff-98e6-4cf9-91fc-63b015aa9d37/)
+apply to its separate payment initiation service. They do not answer which
+operations the bank would allow through an independent customer client.
+
+## How transfer approval works
+
+1. The [account menu][menu] takes the customer to a transfer screen.
+   The [transfer client][transfer] has separate steps for choosing accounts,
+   checking the beneficiary, reviewing the instruction and authorizing it.
+   It can warn about a similar payment in the last 24 hours. Treat the
+   bank's recipient check and any proposed name change as part of review.
+2. The transfer UI chooses among methods returned for that operation.
+   It prefers approval in the Fortuneo app when available, including when
+   a code option is present. If a notification is missing, its help directs
+   the customer to **Profil** then **Opérations à valider** in the app.
+   I found no general switch to SMS on that screen.
+3. The code flow supports SMS or a voice call, and a variant asks a
+   security question as well. The UI also handles a refusal or a decision
+   requiring no additional challenge. The server decides what is offered.
+   A login SMS does not predict which branch an account or payment will get.
+   Fortuneo's [strong authentication guide][sca] describes both channels.
+4. Approval, registration and receipt of funds are distinct. The UI has
+   separate outcomes for a registered order, receipt by the beneficiary,
+   failure and a missing response from the receiving bank. In the last case
+   it directs the customer to check the account. A missing response cannot
+   authorize another submission.
+
+## Coverage by operation
+
+| Operation | Evidence for website use | Still unverified |
+| --- | --- | --- |
+| [One-time SEPA transfer][sepa] | The form supports amount, accounts, reference, execution date and an instant option. The transfer UI can report that instant execution is unavailable. | Eligibility, the offered approval method and the result for a specific account. |
+| [Scheduled or recurring transfer][standing] | The UI offers monthly, quarterly, twice-yearly and annual recurrence. The [timing guide][timing] limits one-off scheduling to three months ahead and describes earlier debit value dates on non-working days. | Changing, cancelling or skipping an existing order, including cutoffs and approval methods. |
+| Beneficiaries | The [addition guide][add] describes app, SMS or voice approval and a delay before first use. The [removal guide][remove] confirms deletion in the customer area. | Whether the customer can choose a channel, the removal challenge and arbitrary in-place edits. A suggested name correction during transfer review does not prove IBAN editing. |
+| Card controls | The site documents [payment and withdrawal limits][limits], [internet protection and geographic restrictions][protection]. Internet protection has merchant exceptions. | Approval per setting. The [temporary lock instructions][lock] describe the mobile app. Website support for that lock is unclear. |
+| Virtual cards | The account menu shows a separate service for active cards. The [website guide][virtual] covers amount and validity. The [FAQ][virtual-code] says a one-time code may be requested. | Code delivery channel, session continuity, and managing or revoking a previously issued number through an independent client. |
+
+The [demo](../../app/lib/src/actions/demo_bank.dart) uses a fictional
+calendar, weekly and monthly schedules and a fixed beneficiary activation
+delay. It rolls execution forward over some non-working days. A debit
+value date and execution date can differ. None of those simulated rules
+should be used to calculate Fortuneo dates or eligibility.
+
+## Implications for Hoardling
+
+The [reader connection](../../src/fortuneo/mod.rs) only exposes portfolio
+reads. Its [sign-in code](../../src/fortuneo/auth.rs) verifies a login
+challenge. It has no operation approval or reconciliation capability.
+The paged activity view covers only cards and withdrawals, so a missing
+transfer there cannot establish failure.
+
+The main unknown is whether an independent client can use the customer
+workflow with bank authorization and retrieve a definitive result for
+the same instruction. Until that is established, keep the [customer
+site handoff](../features/native-actions.md) for live changes. For an
+approved test environment, check these cases before any live trial.
+
+- Both methods offered, app only, code only, extra question, refusal,
+  expired challenge and an unsupported method. Preserve the bank's choice.
+- Changed recipient, amount or date after review, including a proposed
+  name correction. Require a new review.
+- Missing result after approval, delayed execution, restart and duplicate
+  warning. Recover status for the original instruction without replay.
+
+## Sources
+
+The [scope decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
+separates reading from approval. See [reader tests](../../src/fortuneo/tests.rs)
+for the sign-in boundary, [demo tests](../../app/test/actions_test.dart) for
+simulated recovery and [Android app tests](../../app/test/personal_test.dart)
+for the argument-free handoff.
+
+
+The public [customer area](https://mabanque.fortuneo.fr/mon-espace)
+loads the [shell](https://mabanque.assets.fortuneo.fr/front-shell/assets/index-DC1ueRDq.js)
+and [module manifest](https://mabanque.fortuneo.fr/manifest.json).
+Static review followed published UI imports. No bank code was executed.
+No account, authenticated page, action request or live challenge was used.
+Static UI branches do not establish which features a customer receives,
+whether a separate client is permitted, or whether the bank would accept
+a particular session.
+
+| Published asset | SHA-256 of decoded JavaScript |
+| --- | --- |
+| [Transfer client][transfer] | `09bf35d387f9e1ed017bf8e882adab2045c5a08945cc7bab97b54058ba243455` |
+| [Account menu][menu] | `06e618d450ccaf68aff1eb64d897cd87cd3699eca877a6f1d863a3f63e72d8f8` |
+
+[transfer]: https://mabanque.assets.fortuneo.fr/front-payment-request/c2cc1e88/assets/BBu3Y2QZ.js
+[menu]: https://mabanque.assets.fortuneo.fr/front-account-items-actions/dbc49589/assets/ChPcNAuM.js
+[sca]: https://www.fortuneo.fr/securite/proteger-operations-et-donnees/double-securite
+[sepa]: https://www.fortuneo.fr/faq/comment-faire-un-virement-de-mon-compte-fortuneo-vers-un-compte-externe
+[standing]: https://www.fortuneo.fr/faq/comment-mettre-en-place-un-virement-permanent
+[timing]: https://www.fortuneo.fr/faq/quels-sont-les-delais-de-prise-en-compte-et-dates-de-valeur-des-virements
+[add]: https://www.fortuneo.fr/faq/comment-enregistrer-un-nouveau-rib-ou-compte-externe
+[remove]: https://www.fortuneo.fr/faq/comment-supprimer-un-compte-externe-un-iban
+[limits]: https://www.fortuneo.fr/faq/comment-modifier-le-plafond-de-retrait-ou-de-paiement-de-ma-carte-bancaire
+[protection]: https://www.fortuneo.fr/compte-bancaire/protection-carte-bancaire
+[lock]: https://www.fortuneo.fr/compte-bancaire/notifications-paiement-carte
+[virtual]: https://www.fortuneo.fr/compte-bancaire/carte-bancaire-virtuelle
+[virtual-code]: https://www.fortuneo.fr/faq/comment-utiliser-le-paiement-securise-internet-pour-obtenir-un-numero-de-carte-bancaire-virtuelle
