@@ -1,0 +1,59 @@
+# Native banking actions
+
+This is a plan for a separate implementation. The current Android reader
+cannot initiate a payment or change an account. [The project decision](../decisions/DEC-20261227-0e9101-native-payment-scope.md)
+allows future work on these features. The roadmap orders them by dependency.
+
+## 1. Establish the bank contract
+
+For each operation, record the supported interface, required bank authorization,
+account and card eligibility, available test environment, validation rules,
+approval steps and status lookup. Confirm that Hoardling can use the interface.
+A feature in the bank's own app does not establish access for an independent app.
+Start with a synthetic provider that records test calls in memory. Keep unavailable
+actions out of the production UI. Do not reuse the reader's session to authorize a write.
+
+Expose capabilities per provider and per eligible account or card. Keep virtual
+cards specific to Fortuneo until another provider has a verified contract.
+Create a separate action interface with draft, bank validation, review,
+approval, submission and status. An account refresh can never call it.
+Local biometric unlock protects the app. It cannot replace bank authorization.
+A sign-in SMS must never be accepted as a payment approval.
+
+## 2. Deliver one capability at a time
+
+| Delivery | User flow | Acceptance checks with synthetic data |
+| --- | --- | --- |
+| Beneficiaries | List eligible recipients, add, edit or remove, review the name and IBAN, confirm with the bank, then reload the list. Show a pending activation date when supplied. | Reject invalid or duplicate details. Require a new review after any change. Never simulate editing by silently deleting and recreating. Test an inactive beneficiary and a cancelled approval. |
+| One-time transfers | Select debit account, beneficiary, currency, amount, reference and requested execution type. Present bank-confirmed recipient, fees, execution date and total before explicit confirmation. Show the resulting bank status. | Test wrong account, name mismatch, amount precision, changed quote, insufficient funds, cancellation, duplicate taps, timeout after submission and rejection. |
+| Scheduled transfers | List upcoming orders. Choose a future date or recurrence, start and optional end. Show the next execution and bank cutoff. Review and approve creation, changes and cancellation separately. | Test holidays, month ends, cutoffs, an order executing during cancellation and a change to an already approved schedule. Distinguish cancelling one occurrence from ending the series. |
+| Cards and settings | List masked cards, linked accounts and bank-reported status. Show only supported controls such as limits, temporary lock or online use. Review old and new values and any duration, then re-read the card after approval. | Test two cards on one account, unavailable controls, bank refusal, stale limits, cancellation and expired changes. Keep permanent opposition distinct from a temporary lock. |
+| Fortuneo virtual cards | Select an eligible source card and review the bank-supported amount, validity and use rules. Confirm issuance, reveal details only on demand and offer management or cancellation when supported. | Test ineligible cards, expired authorization, uncertain issuance and revocation. Never persist or log the full number, security code or approval material. Hide details immediately on background. |
+
+## 3. Handle uncertain outcomes
+
+Bind approval to the reviewed account, exact operation and immutable details.
+An edit, account switch or expired challenge invalidates approval. Leaving
+the app hides sensitive information and cannot submit an action. A return from
+bank approval must match the pending operation and retrieve its status.
+Prevent duplicate submission. Use a bank-provided idempotency mechanism
+where supported. If the result is unknown, show that state and reconcile
+with the bank before allowing another attempt. Never automatically replay
+a write on connectivity loss, sign-in or restart.
+
+Require a supported test environment and independent validation of approval
+binding and recovery for each live capability. No automated test may touch a
+real account. A live trial requires separate authorization and the account
+holder's own final approval. Release only capabilities that pass their checks.
+
+## Sources
+
+The [reader boundary](../architecture/read-engine.md) and
+[provider guide](../architecture/providers.md) cover the existing read path.
+Fortuneo describes [transfers](https://www.fortuneo.fr/compte-bancaire/virements),
+[standing orders](https://www.fortuneo.fr/faq/comment-mettre-en-place-un-virement-permanent),
+[beneficiary registration](https://www.fortuneo.fr/faq/comment-enregistrer-un-nouveau-rib-ou-compte-externe),
+[card limits](https://www.fortuneo.fr/faq/comment-modifier-le-plafond-de-retrait-ou-de-paiement-de-ma-carte-bancaire)
+and [virtual cards](https://www.fortuneo.fr/compte-bancaire/carte-bancaire-virtuelle)
+for its customers. These pages describe user workflows. They do not specify
+a third-party write API.

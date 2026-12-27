@@ -3,7 +3,12 @@
 Read [the brain](brain/BRAIN.md). Record rules and architecture choices in
 [the decision register](brain/decisions/README.md). Run `mise run setup`, then
 `mise run check` and `.repo/test` on Linux. Only use synthetic inputs in automation.
-Never ask for banking secrets, record personal accounts or enable a payment action.
+Never ask for banking secrets or record personal accounts.
+The reader and refresh paths stay read-only. Plan and implement bank changes
+in separate, explicitly scoped work following [the native actions plan](brain/features/native-actions.md).
+Use synthetic fixtures in development. Live transfers, beneficiary changes,
+card changes and virtual card issuance require separate authorization and
+explicit confirmation by the account holder for each action.
 
 Use the new-repo skill to check for shared template updates. Run `mise run audit`
 on committed history. For a branch based on local master, run

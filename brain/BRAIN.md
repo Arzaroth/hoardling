@@ -6,6 +6,7 @@
 - [What is known about Fortuneo mobile authentication?](architecture/fortuneo-mobile.md)
 - [How does the probe compare with the published Fortuneo web client?](architecture/fortuneo-web.md)
 - [How does the direct Fortuneo client work?](architecture/connectors.md)
+- [How will native transfers, beneficiaries and cards work?](features/native-actions.md)
 - [What can the probe verify today?](features/session.md)
 - [Which terms do we use?](glossary.md)
 - [Why these constraints?](decisions/README.md)

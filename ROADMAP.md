@@ -32,9 +32,21 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [ ] Prove the direct read path on Android and iOS before choosing the permanent engine.
 - [ ] Test safe cancellation, expiry and device-local protection of any retained snapshot.
 
+## M3 - Native banking actions
+
+Follow the [separate plan and acceptance tests](brain/features/native-actions.md).
+Each capability needs a supported provider contract and its own delivery scope.
+
+- [ ] Establish provider capabilities and an isolated action and approval flow.
+- [ ] Manage beneficiaries and check when a new recipient becomes eligible.
+- [ ] Prepare, review and submit a one-time transfer.
+- [ ] Create, inspect, change and cancel future and recurring transfers.
+- [ ] List cards and manage supported settings.
+- [ ] Issue and manage Fortuneo virtual cards on eligible cards.
+
 ## Later
 
-- [ ] Evaluate bank-hosted virtual card access and Wise support separately.
+- [ ] Evaluate Wise support separately.
 
 ## Not planned
 
