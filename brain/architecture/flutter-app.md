@@ -113,7 +113,7 @@ ignores the offset.
 - Personal mode distinguishes a saved copy from the active session and
   **Previous sign-in** data. The app never merges readings across sessions.
   The demo clears a current reading on reconnect.
-- The end of the list says whether the bank returned cards and cash only.
+- The activity view marks card and cash coverage above the list, even when filtered.
 - The dragon moves only during a refresh, and stays still with reduced motion.
 
 ## Biometric access on Android
