@@ -41,7 +41,7 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val data = call.arguments as? ByteArray
-                val pdf = call.method == "pdf"
+                val pdf = call.method == "pdf" || call.method == "receipt"
                 val extension = call.method.substringAfter("attachment_", "")
                 val mime = if (call.method.startsWith("attachment_")) attachmentTypes[extension] else null
                 if ((!pdf && call.method != "save" && mime == null) || data == null || archive != null || !hasWindowFocus()) {
@@ -52,6 +52,7 @@ class MainActivity : FlutterActivity() {
                         .setType(mime ?: if (pdf) "application/pdf" else "application/zip")
                         .putExtra(Intent.EXTRA_TITLE, when {
                             mime != null -> "Hoardling-attachment.$extension"
+                            call.method == "receipt" -> "Hoardling-transfer-receipt.pdf"
                             pdf -> "Hoardling-statement.pdf"
                             else -> "Hoardling-history.zip"
                         })

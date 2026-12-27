@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import 'account.dart';
@@ -673,7 +676,118 @@ class _BankDetails extends StatefulWidget {
   State<_BankDetails> createState() => _BankDetailsState();
 }
 
-class _BankDetailsState extends State<_BankDetails> {
+class _BankDetailsState extends State<_BankDetails>
+    with WidgetsBindingObserver {
+  int? receiptReview;
+  int lifecycle = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) lifecycle++;
+  }
+
+  bool active(int epoch) =>
+      mounted &&
+      lifecycle == epoch &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      widget.account.displayed == widget.reading &&
+      widget.bank.lastReadAt == widget.reading.receivedAt &&
+      !widget.account.needsSignIn;
+
+  Future<void> receipt(int review) async {
+    final epoch = lifecycle;
+    if (loading || !active(epoch)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Request transfer receipt?'),
+        scrollable: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.row.label),
+            _Amount(
+              row: widget.row,
+              reading: widget.reading,
+              style: Theme.of(ctx).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Fortuneo will generate a PDF. Choose a private location. The saved copy stays outside the app lock.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Request PDF'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !active(epoch) || review != receiptReview) return;
+    setState(() {
+      receiptReview = null;
+      error = null;
+      loading = true;
+    });
+    try {
+      final result = await widget.account.service(() async {
+        var reply = await widget.bank.action({
+          'op': 'generate_receipt',
+          'review': review,
+        });
+        for (var attempt = 0; attempt < 10; attempt++) {
+          if (attempt > 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 1500));
+          }
+          if (!active(epoch)) return null;
+          reply = await widget.bank.action({
+            'op': 'check_receipt',
+            'ticket': reply['ticket']! as int,
+          });
+          if (reply['archive'] case final String pdf) return pdf;
+        }
+        return null;
+      });
+      if (result == null || !active(epoch)) {
+        error = 'Receipt interrupted. Reopen the payment details.';
+        return;
+      }
+      final bytes = base64Decode(result);
+      try {
+        await const MethodChannel(
+          'hoardling/export',
+        ).invokeMethod<void>('receipt', bytes);
+      } finally {
+        bytes.fillRange(0, bytes.length, 0);
+      }
+    } catch (e) {
+      error = e is Problem
+          ? e.message
+          : 'Could not save this receipt. Reopen the payment details.';
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
   bool loading = false;
   List<String>? info;
   String? error;
@@ -702,6 +816,7 @@ class _BankDetailsState extends State<_BankDetails> {
       );
       if (!mounted || account.displayed != reading) return;
       info = (response['info']! as List).cast<String>();
+      receiptReview = response['receiptReview'] as int?;
     } catch (e) {
       error = e is Problem ? e.message : 'Could not load payment details.';
     } finally {
@@ -722,15 +837,23 @@ class _BankDetailsState extends State<_BankDetails> {
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Text(line),
             ),
-          const Divider(),
-        ] else if (loading)
-          const LinearProgressIndicator()
-        else ...[
-          if (error case final notice?)
-            Text(
-              notice,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (receiptReview case final review?)
+            OutlinedButton.icon(
+              onPressed: () => receipt(review),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Download transfer receipt'),
             ),
+          if (loading) const Text('Preparing receipt…'),
+          const Divider(),
+        ],
+        if (error case final notice?)
+          Text(
+            notice,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (loading)
+          const LinearProgressIndicator()
+        else if (info == null) ...[
           OutlinedButton.icon(
             onPressed: load,
             icon: const Icon(Icons.receipt_long_outlined),
