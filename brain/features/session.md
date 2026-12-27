@@ -168,6 +168,9 @@ option only on a trusted machine.
 
 ## Private Android services
 
+A fresh approval check can offer withdrawal for two minutes in the current
+session. A lost session requires verification directly with Fortuneo.
+
 Card alert settings, document types and creditor lists require an active
 session. The terminal reader never edits delivery settings. A new search
 invalidates the previous service selection and pending PDF challenge.

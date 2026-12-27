@@ -118,6 +118,9 @@ The private Android build can protect one complete reading on disk.
 Its foreground handle gates each outbound request, including sign-in.
 See [the app boundary](flutter-app.md) for cancellation and offline access.
 
+The approval withdrawal action accepts a single-use review number. The
+session owns the operation reference and verifies its status before sending.
+
 ## Account searches
 
 The [statement filter](../decisions/DEC-20261227-a3980c-fortuneo-statement-filters.md)

@@ -75,6 +75,10 @@ beneficiary, amount and reference in both apps.
   selected EUR current account and adds nothing to the saved balance.
 - When Fortuneo asks to unlock a statement, check that the six-digit code is
   for document access. After verification, tap the statement again to save it.
+- In **Approval status**, tap **Check status**. If the approval is still
+  pending, **Withdraw pending approval** opens a separate confirmation.
+  Check the result in Fortuneo before clearing the warning. Withdrawal
+  cannot reverse a payment or cancel a scheduled order.
 - After approval, open **More** then **Approval status** and check the
   original request. **Reviewed transfer** shows your instructions. For an
   approved standard or scheduled order, **Check order status** requests its

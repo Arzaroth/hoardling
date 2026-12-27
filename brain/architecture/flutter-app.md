@@ -210,6 +210,10 @@ Synthetic tests cover success, failure and cancellation. A live phone
 trial, iOS and the [monthly login requirement](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
 remain open.
 
+A pending approval offers withdrawal only after a status check. Confirmation
+shows the reviewed instructions. The local warning survives cancellation
+or expiry until the owner checks the operation and acknowledges the result.
+
 ## Notification and search controls
 
 The card alert sheet offers one change at a time. Review shows the old and

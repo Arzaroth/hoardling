@@ -44,6 +44,10 @@ authority. The prototype can issue real requests when the owner confirms.
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
 
+The [withdrawal decision](../decisions/DEC-20261227-aa80f8-fortuneo-approval-withdrawal.md)
+covers a pending transfer or virtual card approval in the current session.
+Completed payments and scheduled orders have separate lifecycles.
+
 The [card alert decision](../decisions/DEC-20261227-5028df-fortuneo-alerts.md)
 covers the web client's five notification categories. Removing the last
 channel turns delivery off. The subscription remains. The captured account

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Withdraw a pending approval after a fresh check and distinguish cancelled and expired approval requests.
+
 - Set up card notifications and change thresholds, push, email or SMS with a separate confirmation.
 - Search up to 100 statements by document type and filter direct debits by creditor, mandate or amount.
 

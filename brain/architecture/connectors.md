@@ -208,6 +208,11 @@ signature. Statement search rejects a different returned account. Only a selecte
 and submits the separate code only to the document verification route.
 A successful response returns to the list. Unknown challenges stop the export.
 
+The [approval client](../../src/fortuneo/transfers/operations.rs) uses
+the original operation's origin for withdrawal. It sends at most one
+DELETE per operation after a new pending status. An HTTP success alone
+cannot establish cancellation. The status reader must return CANCELED.
+
 The [card alert client](../../src/fortuneo/actions/alerts.rs) compares
 the active all-card subscription against a fresh directory. It submits a
 single reviewed change and checks the returned ID, type, scope, status,
