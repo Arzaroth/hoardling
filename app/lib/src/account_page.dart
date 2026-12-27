@@ -49,7 +49,7 @@ class _AccountPageState extends State<AccountPage>
                 ),
                 sliver: SliverPadding(
                   padding: const EdgeInsets.only(top: 12),
-                  sliver: _History(account.displayed),
+                  sliver: _History(account.displayed, account),
                 ),
               ),
             if (account.displayed != null)
@@ -320,7 +320,8 @@ class _Accounts extends StatelessWidget {
 }
 
 class _History extends StatefulWidget {
-  const _History(this.reading);
+  const _History(this.reading, this.account);
+  final Account account;
   final Reading? reading;
 
   @override
@@ -452,7 +453,11 @@ class _HistoryState extends State<_History> {
           itemCount: rows.length,
           itemBuilder: (context, index) {
             final row = rows[index];
-            final entry = _Row(row: row, reading: reading);
+            final entry = _Row(
+              row: row,
+              reading: reading,
+              account: widget.account,
+            );
             if (index > 0 && rows[index - 1].day == row.day) return entry;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -478,7 +483,8 @@ class _HistoryState extends State<_History> {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.row, required this.reading});
+  const _Row({required this.row, required this.reading, required this.account});
+  final Account account;
 
   final Transaction row;
   final Reading reading;
@@ -492,7 +498,8 @@ class _Row extends StatelessWidget {
         onTap: () => showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
-          builder: (context) => _Details(row: row, reading: reading),
+          builder: (context) =>
+              _Details(row: row, reading: reading, account: account),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -577,7 +584,12 @@ class _Amount extends StatelessWidget {
 }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.row, required this.reading});
+  const _Details({
+    required this.row,
+    required this.reading,
+    required this.account,
+  });
+  final Account account;
 
   final Transaction row;
   final Reading reading;
@@ -615,6 +627,11 @@ class _Details extends StatelessWidget {
             if (row.category case final category?)
               Text(category, style: text.titleMedium),
             if (row.kind case final kind?) Text(kind, style: text.bodyMedium),
+            if (account.bank case final FortuneoReader bank
+                when row.hasDetails &&
+                    bank.lastReadAt == reading.receivedAt &&
+                    !account.needsSignIn)
+              _BankDetails(account, bank, reading, row),
             for (final (name, day) in [
               (row.pending == true ? 'Transaction date' : 'Paid', row.paid),
               ('Booked by the bank', row.booked),
@@ -643,4 +660,84 @@ class _Details extends StatelessWidget {
       ),
     );
   }
+}
+
+class _BankDetails extends StatefulWidget {
+  const _BankDetails(this.account, this.bank, this.reading, this.row);
+  final Account account;
+  final FortuneoReader bank;
+  final Reading reading;
+  final Transaction row;
+
+  @override
+  State<_BankDetails> createState() => _BankDetailsState();
+}
+
+class _BankDetailsState extends State<_BankDetails> {
+  bool loading = false;
+  List<String>? info;
+  String? error;
+
+  Future<void> load() async {
+    final account = widget.account;
+    final reading = widget.reading;
+    if (loading) return;
+    if (account.displayed != reading ||
+        widget.bank.lastReadAt != reading.receivedAt) {
+      setState(() => error = 'Open the latest activity to check this payment.');
+      return;
+    }
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final response = await account.service(
+        () => widget.bank.action({
+          'op': 'transaction_details',
+          'account': account.selected,
+          'index': reading.transactions.indexOf(widget.row),
+          'received_at_ms': reading.receivedAt.millisecondsSinceEpoch,
+        }),
+      );
+      if (!mounted || account.displayed != reading) return;
+      info = (response['info']! as List).cast<String>();
+    } catch (e) {
+      error = e is Problem ? e.message : 'Could not load payment details.';
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (info case final details?) ...[
+          const Divider(),
+          for (final line in details)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Text(line),
+            ),
+          const Divider(),
+        ] else if (loading)
+          const LinearProgressIndicator()
+        else ...[
+          if (error case final notice?)
+            Text(
+              notice,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          OutlinedButton.icon(
+            onPressed: load,
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: const Text('Get payment details'),
+          ),
+        ],
+      ],
+    ),
+  );
 }

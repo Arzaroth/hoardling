@@ -101,6 +101,7 @@ class Transaction {
   const Transaction({
     required this.amountMinor,
     required this.label,
+    this.hasDetails = false,
     this.pending,
     this.category,
     this.kind,
@@ -113,6 +114,7 @@ class Transaction {
   Transaction.fromJson(Map<String, Object?> json)
     : amountMinor = json['amount_minor']! as int,
       label = json['label']! as String,
+      hasDetails = json['has_details'] == true,
       pending = json['pending'] as bool?,
       category = json['category'] as String?,
       kind = json['kind'] as String?,
@@ -123,6 +125,7 @@ class Transaction {
 
   final int amountMinor;
   final String label;
+  final bool hasDetails;
   final bool? pending;
   final String? category;
   final String? kind;
