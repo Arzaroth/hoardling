@@ -161,6 +161,14 @@ pub enum Action {
     },
     Discard,
     Approval,
+    RequestOperationCode {
+        review: u64,
+        index: usize,
+    },
+    ConfirmOperationCode {
+        review: u64,
+        code: String,
+    },
     WithdrawApproval {
         review: u64,
     },

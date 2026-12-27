@@ -1,3 +1,4 @@
+mod codes;
 mod operations;
 use super::*;
 use crate::engine::{
@@ -79,6 +80,8 @@ impl Reader for WebReader<'_> {
                 | Submit { .. }
                 | Discard
                 | Approval
+                | RequestOperationCode { .. }
+                | ConfirmOperationCode { .. }
                 | WithdrawApproval { .. }
                 | OrderStatus
                 | Reveal

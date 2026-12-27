@@ -98,7 +98,7 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
 const SOURCE: &str = r#"[{"id":"from","provider":"ACC","type":"current-account","label":"Primary","balance":{"value":50,"currency":"EUR"},"targetProductLimits":[{"id":"to","type":"external-account","provider":"BEN","active":true,"label":"Contact","ownerName":"Test Person","maskedIban":"XX****9876","limits":[{"type":"UNITARY","maxAmount":{"currency":"EUR","value":10}}],"alertMessages":[]}]}]"#;
 const CHECK: &str = r#"{"testedName":"Test Person","activeFeature":true,"title":"Match","nameOrIdentificationMatch":{"matchType":"NAME","partyNameMatch":"MTCH"}}"#;
 const CREATED: &str = r#"{"status":"CREATED","id":"test-order","paymentValue":{"valueType":"FIX AMOUNT","amount":{"value":8.35,"currency":"EUR"}},"paymentMean":"CREDIT_ACCOUNT","sourceProduct":{"id":"from","provider":"ACC"},"targetProduct":{"id":"to","provider":"BEN"},"remittanceInformation":"Test","fastExecution":false,"duplicateForcing":false}"#;
-const CHALLENGE: &str = r#"{"operationId":"test-op","allowedAuthentication":["ENR_EB"]}"#;
+const CHALLENGE: &str = r#"{"operationId":"test-op","allowedAuthentication":["XCANAL"]}"#;
 const VALID: &str = r#"{"status":"VALIDATED"}"#;
 const CARD: &str = r#"[{},{"contractId":"demo","cardNumber":"****0001","state":"ACTIVATED","cardDetailedStatus":"ACTIVE","description":{"name":"Test debit"}}]"#;
 const DETAILS: &str = r#"{"virtual":true,"active":false,"mainCardId":"demo","maxAmount":{"value":"8.35","currency":"EUR"},"securedDetails":{"cardNumber":"0000000000000000000","CVV":"000","validityEndDate":"2030-01-31"}}"#;
@@ -629,7 +629,7 @@ fn reject_ambiguous_cards_and_changed_bank_contracts() {
     }
     for response in [
         body(CHALLENGE),
-        created(CHALLENGE.replace("ENR_EB", "unsupported")),
+        created(CHALLENGE.replace("XCANAL", "unsupported")),
     ] {
         exercise(vec![body(CARD), body(CARD), response], |c| {
             c.action(CardSources).unwrap();

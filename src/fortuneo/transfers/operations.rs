@@ -10,7 +10,7 @@ const BAD_DATE: Failure =
 const PAY: &str = "payment-request/v1/payment-requests";
 const UNAVAILABLE_ACTION: Failure =
     "Fortuneo could not verify these details. Reload and check the selection.";
-const OUTCOME: Failure =
+pub(super) const OUTCOME: Failure =
     "Outcome unknown. Check the original operation in Fortuneo before starting another.";
 const PENDING: Failure = "Check your last operation in Approval status first.";
 const EXPIRED: Failure = "Review expired. Check the details again.";
@@ -36,7 +36,9 @@ enum Draft {
 
 struct Pending {
     id: String,
-    issued: Option<(String, i64)>,
+    issued: Option<(String, i64, u8)>,
+    issued_id: Option<String>,
+    code: Option<codes::Challenge>,
     validated: bool,
     order: Option<Order>,
     summary: String,
@@ -148,7 +150,14 @@ impl WebReader<'_> {
         if ops.pending.is_some()
             && !matches!(
                 action,
-                Approval | WithdrawApproval { .. } | OrderStatus | Reveal | Reconciled | Discard
+                Approval
+                    | RequestOperationCode { .. }
+                    | ConfirmOperationCode { .. }
+                    | WithdrawApproval { .. }
+                    | OrderStatus
+                    | Reveal
+                    | Reconciled
+                    | Discard
             )
         {
             return Err(ReadError::Unavailable(PENDING));
@@ -227,6 +236,10 @@ impl WebReader<'_> {
                 self.submit(draft, summary)
             }
             Approval => self.approval(None),
+            RequestOperationCode { review, index } => self.request_code(review, index),
+            ConfirmOperationCode { review, code } => {
+                self.confirm_code(review, Zeroizing::new(code))
+            }
             WithdrawApproval { review } => self.approval(Some(review)),
             OrderStatus => self.order_status(),
             Reveal => self.reveal(),
@@ -558,13 +571,15 @@ impl WebReader<'_> {
                     ))
                     .header(ORIGIN, SITE)
                     .json(&json!({"maxAmount":amount(minor)?,"validitySpan":months}));
-                (self.created(req)?, Some((card.contract, minor)))
+                (self.created(req)?, Some((card.contract, minor, months)))
             }
         };
         let id = segment(&challenge["operationId"]).map_err(|_| OUTCOME)?;
         let pending = self.operations.pending.insert(Pending {
             id,
             issued,
+            issued_id: None,
+            code: None,
             validated: false,
             order,
             summary,
@@ -572,13 +587,88 @@ impl WebReader<'_> {
             withdrawal_sent: false,
             ended: None,
         });
-        if !challenge["allowedAuthentication"]
+        let methods = challenge["allowedAuthentication"]
             .as_array()
-            .is_some_and(|methods| methods.iter().any(|v| v == "ENR_EB"))
-        {
-            return Err(OUTCOME);
+            .ok_or(OUTCOME)?;
+        if methods.iter().any(|v| v == "XCANAL") {
+            return Ok(pending.waiting());
         }
-        Ok(pending.waiting())
+        if methods.iter().any(|v| v == "SMS") {
+            self.operations.version += 1;
+            let challenge = codes::Challenge::load(
+                &mut self.session,
+                &self.key,
+                pending.issued.is_some(),
+                self.operations.version,
+            )?;
+            let view = challenge.view(&pending.summary).ok_or(OUTCOME)?;
+            pending.code = Some(challenge);
+            return Ok(view);
+        }
+        Err(OUTCOME)
+    }
+
+    fn request_code(&mut self, review: u64, index: usize) -> Result<Value> {
+        let pending = self.operations.pending.as_mut().ok_or(OUTCOME)?;
+        let code = pending.code.as_mut().ok_or(OUTCOME)?;
+        code.send(
+            &mut self.session,
+            &self.key,
+            pending.issued.is_some(),
+            &pending.id,
+            review,
+            index,
+        )?;
+        code.view(&pending.summary).ok_or(OUTCOME)
+    }
+
+    fn confirm_code(&mut self, review: u64, code: Zeroizing<String>) -> Result<Value> {
+        let pending = self.operations.pending.as_mut().ok_or(OUTCOME)?;
+        let challenge = pending.code.as_mut().ok_or(OUTCOME)?;
+        let req = match &pending.issued {
+            Some((contract, minor, months)) => self
+                .session
+                .client
+                .post(format!("{}/{contract}/virtual-cards", reports::VIRTUAL))
+                .json(&json!({"maxAmount":amount(*minor)?,"validitySpan":months})),
+            None => self
+                .session
+                .client
+                .post(format!("{API}/security/pending-operations/validate"))
+                .header("apikey", &self.key)
+                .json(&json!({"type":"SUBMITTED"})),
+        };
+        let request = challenge.authorize(review, &pending.id, &code, req)?;
+        drop(code);
+        let response = self.session.send(request).map_err(|_| OUTCOME)?;
+        if let Some((contract, minor, _)) = &pending.issued {
+            if !matches!(response.status().as_u16(), 200 | 201) {
+                return Err(OUTCOME);
+            }
+            let data = read_limited(response, MAX_BODY).map_err(|_| OUTCOME)?;
+            let value: Value = serde_json::from_slice(&data).map_err(|_| OUTCOME)?;
+            check_result(&value).map_err(|_| OUTCOME)?;
+            virtual_details(&value, contract, *minor)?;
+            pending.issued_id = Some(segment(&value["id"]).map_err(|_| OUTCOME)?);
+            pending.validated = true;
+        } else {
+            if !matches!(response.status().as_u16(), 200 | 204) {
+                return Err(OUTCOME);
+            }
+            let data = read_limited(response, MAX_BODY).map_err(|_| OUTCOME)?;
+            if !data.is_empty() {
+                let reply: Value = serde_json::from_slice(&data).map_err(|_| OUTCOME)?;
+                check_result(&reply).map_err(|_| OUTCOME)?;
+                if reply
+                    .get("operationId")
+                    .is_some_and(|id| id != pending.id.as_str())
+                    || reply == false
+                {
+                    return Err(OUTCOME);
+                }
+            }
+        }
+        self.approval(None)
     }
 
     fn order_status(&mut self) -> Result<Value> {
@@ -629,6 +719,14 @@ impl WebReader<'_> {
 
     fn approval(&mut self, withdraw: Option<u64>) -> Result<Value> {
         let pending = self.operations.pending.as_mut().ok_or(OUTCOME)?;
+        if withdraw.is_none()
+            && let Some(view) = pending
+                .code
+                .as_ref()
+                .and_then(|code| code.view(&pending.summary))
+        {
+            return Ok(view);
+        }
         let offer = pending.withdrawal.take();
         if let Some(review) = withdraw
             && !offer.is_some_and(|(version, at)| {
@@ -692,12 +790,22 @@ impl WebReader<'_> {
             .as_ref()
             .filter(|p| p.validated)
             .ok_or(OUTCOME)?;
-        let (contract, minor) = pending.issued.as_ref().ok_or(OUTCOME)?;
-        let req =
-            self.session
-                .client
-                .get(format!("{}/operations/{}", reports::VIRTUAL, pending.id));
-        let data = self.session.json(req).map_err(|_| OUTCOME)?;
+        let (contract, minor, _) = pending.issued.as_ref().ok_or(OUTCOME)?;
+        let url = match &pending.issued_id {
+            Some(id) => {
+                format!("{SITE}/carte-virtuelle/api/virtual-card-api/v1/virtual-cards/{id}")
+            }
+            None => format!("{}/operations/{}", reports::VIRTUAL, pending.id),
+        };
+        let data = self
+            .session
+            .json(self.session.client.get(url))
+            .map_err(|_| OUTCOME)?;
+        if let Some(id) = &pending.issued_id
+            && (data["id"] != *id || data["active"] != true)
+        {
+            return Err(OUTCOME);
+        }
         virtual_details(&data, contract, *minor)
     }
 }
