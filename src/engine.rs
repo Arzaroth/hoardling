@@ -145,6 +145,7 @@ pub enum Action {
     },
     Discard,
     Approval,
+    OrderStatus,
     Reveal,
     Reconciled,
 

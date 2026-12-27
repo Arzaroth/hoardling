@@ -79,6 +79,7 @@ impl Reader for WebReader<'_> {
                 | Submit { .. }
                 | Discard
                 | Approval
+                | OrderStatus
                 | Reveal
                 | Reconciled
         ) {

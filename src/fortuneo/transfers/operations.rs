@@ -19,7 +19,7 @@ const EXPIRED: Failure = "Review expired. Check the details again.";
 pub(super) struct Operations {
     version: u64,
     sources: Vec<Card>,
-    draft: Option<(Instant, Draft)>,
+    draft: Option<(Instant, Draft, String)>,
     pending: Option<Pending>,
 }
 
@@ -38,7 +38,19 @@ struct Pending {
     id: String,
     issued: Option<(String, i64)>,
     validated: bool,
-    instant_order: Option<String>,
+    order: Option<Order>,
+}
+
+impl Pending {
+    fn waiting(&self) -> Value {
+        json!({"state":"pending","summary":self.order.as_ref().map(|o|o.summary.as_str())})
+    }
+}
+
+struct Order {
+    id: String,
+    expected: Value,
+    summary: String,
 }
 
 #[derive(PartialEq)]
@@ -60,7 +72,7 @@ impl Operations {
     }
     fn review(&mut self, draft: Draft, summary: String) -> Value {
         self.version += 1;
-        self.draft = Some((Instant::now(), draft));
+        self.draft = Some((Instant::now(), draft, summary.clone()));
         json!({"summary":summary,"review":self.version})
     }
 }
@@ -98,7 +110,12 @@ impl WebReader<'_> {
     pub(super) fn operation(&mut self, action: Action) -> std::result::Result<Value, ReadError> {
         use Action::*;
         let ops = &mut self.operations;
-        if ops.pending.is_some() && !matches!(action, Approval | Reveal | Reconciled | Discard) {
+        if ops.pending.is_some()
+            && !matches!(
+                action,
+                Approval | OrderStatus | Reveal | Reconciled | Discard
+            )
+        {
             return Err(ReadError::Unavailable(PENDING));
         }
         let result = match action {
@@ -164,18 +181,18 @@ impl WebReader<'_> {
                 ))
             }
             Submit { review } => {
-                let draft = ops
+                let (_, draft, summary) = ops
                     .draft
                     .take()
-                    .filter(|(at, _)| {
+                    .filter(|(at, _, _)| {
                         ops.version == review && at.elapsed() < Duration::from_secs(120)
                     })
-                    .ok_or(ReadError::Unavailable(EXPIRED))?
-                    .1;
+                    .ok_or(ReadError::Unavailable(EXPIRED))?;
                 ops.discard();
-                self.submit(draft)
+                self.submit(draft, summary)
             }
             Approval => self.approval(),
+            OrderStatus => self.order_status(),
             Reveal => self.reveal(),
             Reconciled | Discard => {
                 ops.discard();
@@ -429,8 +446,8 @@ impl WebReader<'_> {
         Ok(value)
     }
 
-    fn submit(&mut self, draft: Draft) -> Result<Value> {
-        let mut instant_order = None;
+    fn submit(&mut self, draft: Draft, summary: String) -> Result<Value> {
+        let mut order = None;
         let (challenge, issued) = match draft {
             Draft::Transfer { body, pair } => {
                 let minor = bound(&body["paymentValue"]["amount"])
@@ -484,9 +501,11 @@ impl WebReader<'_> {
                     .header("apikey", &self.key)
                     .header(ORIGIN, SITE)
                     .json(&json!({"type":"SUBMITTED"}));
-                if pair.timing == "instant" {
-                    instant_order = Some(id);
-                }
+                order = Some(Order {
+                    id,
+                    expected: body,
+                    summary,
+                });
                 (self.session.json(req).map_err(|_| OUTCOME)?, None)
             }
             Draft::Virtual {
@@ -511,11 +530,11 @@ impl WebReader<'_> {
             }
         };
         let id = segment(&challenge["operationId"]).map_err(|_| OUTCOME)?;
-        self.operations.pending = Some(Pending {
+        let pending = self.operations.pending.insert(Pending {
             id,
             issued,
             validated: false,
-            instant_order,
+            order,
         });
         if !challenge["allowedAuthentication"]
             .as_array()
@@ -523,7 +542,53 @@ impl WebReader<'_> {
         {
             return Err(OUTCOME);
         }
-        Ok(json!({"state":"pending"}))
+        Ok(pending.waiting())
+    }
+
+    fn order_status(&mut self) -> Result<Value> {
+        let order = self
+            .operations
+            .pending
+            .as_ref()
+            .filter(|p| p.validated)
+            .and_then(|p| p.order.as_ref())
+            .filter(|o| o.expected["fastExecution"] == false)
+            .ok_or(EXPIRED)?;
+        let result = order_state(&mut self.session, &self.key, &order.id)?;
+        if result["id"] != order.id
+            || ["paymentMean", "fastExecution", "remittanceInformation"]
+                .iter()
+                .any(|k| result.get(*k).is_some_and(|v| *v != order.expected[*k]))
+            || ["sourceProduct", "targetProduct"].iter().any(|k| {
+                result
+                    .get(*k)
+                    .is_some_and(|v| product(v) != product(&order.expected[*k]))
+            })
+            || result.get("paymentValue").is_some_and(|v| {
+                v["amount"]["currency"] != "EUR"
+                    || bound(&v["amount"]) != bound(&order.expected["paymentValue"]["amount"])
+            })
+            || result
+                .get("trigger")
+                .is_some_and(|t| !same_trigger(t, &order.expected["trigger"]))
+        {
+            return Err(OUTCOME);
+        }
+        let status = result["status"].as_str().ok_or(OUTCOME)?;
+        if !matches!(
+            status,
+            "EXECUTED"
+                | "CANCELLED"
+                | "PENDING"
+                | "ERROR"
+                | "CONFIRMED"
+                | "PENDING_EXECUTION"
+                | "PENDING_CONFIRMATION"
+                | "CONFIRMATION_KO"
+        ) {
+            return Err(OUTCOME);
+        }
+        Ok(json!({"status":status}))
     }
 
     fn approval(&mut self) -> Result<Value> {
@@ -547,14 +612,20 @@ impl WebReader<'_> {
             }
             match status["status"].as_str() {
                 Some("VALIDATED") => pending.validated = true,
-                Some("PENDING") => return Ok(json!({"state":"pending"})),
+                Some("PENDING") => return Ok(pending.waiting()),
                 _ => return Err(OUTCOME),
             }
         }
-        if let Some(id) = &pending.instant_order {
-            return instant_status(&mut self.session, &self.key, id);
+        if let Some(order) = &pending.order {
+            let mut reply = if order.expected["fastExecution"] == true {
+                instant_status(&mut self.session, &self.key, &order.id)?
+            } else {
+                json!({"state":"transfer_approved"})
+            };
+            reply["summary"] = json!(order.summary);
+            return Ok(reply);
         }
-        Ok(json!({"state":if card{"card_approved"}else{"transfer_approved"}}))
+        Ok(json!({"state":"card_approved"}))
     }
 
     fn reveal(&mut self) -> Result<Value> {
@@ -684,6 +755,9 @@ fn order_state(session: &mut Session, key: &HeaderValue, id: &str) -> Result<Val
 
 fn instant_status(session: &mut Session, key: &HeaderValue, id: &str) -> Result<Value> {
     let status = order_state(session, key, id)?;
+    if status.get("id").is_some_and(|v| v != id) {
+        return Err(OUTCOME);
+    }
     let mut payments = status["generatedPayments"]
         .as_array()
         .ok_or(OUTCOME)?

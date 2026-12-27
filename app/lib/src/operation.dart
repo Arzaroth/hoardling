@@ -46,6 +46,8 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
   bool ready = false;
   String? error;
   String? state;
+  String? summary;
+  String? orderStatus;
   Json? details;
   Timer? conceal;
   List<String> cards = [];
@@ -315,14 +317,25 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
     pending = true;
     if (reserved != true || !foreground) return;
     final response = await send({'op': 'submit', 'review': draft['review']});
+    updateApproval(response);
+  });
+
+  void updateApproval(Json response) {
     state = response['state']! as String;
+    summary = response['summary'] as String?;
+  }
+
+  Future<void> checkOrder() => run(() async {
+    orderStatus = null;
+    final response = await send({'op': 'order_status'});
+    orderStatus = response['status']! as String;
   });
 
   Future<void> check() => run(() async {
     hide();
     state = null;
     final response = await send({'op': 'approval'});
-    state = response['state']! as String;
+    updateApproval(response);
   });
 
   Future<void> reveal() => run(() async {
@@ -405,6 +418,29 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                     'Check the approval in the Fortuneo app. Return here and check status. If the session ended, verify the result directly with Fortuneo. Avoid submitting twice.',
                 }),
                 const SizedBox(height: 20),
+                if (summary case final text?)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Reviewed transfer'),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [Text(text), const SizedBox(height: 12)],
+                  ),
+                if (state == 'transfer_approved') ...[
+                  if (orderStatus case final status?) ...[
+                    Text(
+                      'Fortuneo order · $status',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const Text(
+                      'This status applies to the order. It does not confirm receipt by the beneficiary.',
+                    ),
+                  ],
+                  if (!widget.account.needsSignIn)
+                    FilledButton(
+                      onPressed: busy ? null : checkOrder,
+                      child: const Text('Check order status'),
+                    ),
+                ],
                 if (details case final data?) ...[
                   VirtualDetails(data),
                   FilledButton(onPressed: hide, child: const Text('Hide card')),
