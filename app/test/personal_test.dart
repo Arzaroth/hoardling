@@ -581,7 +581,14 @@ void main() {
     (tester) async {
       final primary = reading(
         balance: 105,
+        cardsOnly: true,
         rows: [
+          for (var i = 0; i < 50; i++)
+            Transaction(
+              amountMinor: -101,
+              label: 'Card $i',
+              paid: DateTime(2026, 12, 14),
+            ),
           Transaction(
             amountMinor: -102,
             label: 'Newer',
@@ -609,13 +616,15 @@ void main() {
         jsonDecode(jsonEncode({'reading': primary})) as Object,
       ]);
       await tap(tester, 'Sign in to Fortuneo');
+      expect(find.textContaining('cash withdrawals only'), findsOneWidget);
       await tap(tester, 'All months');
       await tap(tester, 'March 2026');
-      expect(find.text('Newer'), findsNothing);
+      expect(find.textContaining('cash withdrawals only'), findsOneWidget);
+      expect(find.text('Card 0'), findsNothing);
       expect(find.text('Earlier'), findsOneWidget);
       await tap(tester, 'March 2026');
       await tap(tester, 'All months');
-      expect(find.text('Newer'), findsOneWidget);
+      expect(find.text('Card 0'), findsOneWidget);
       await tap(tester, 'Current account · 1/4');
       await tap(tester, 'Savings account 2');
       expect(find.text('€1.80'), findsOneWidget);
