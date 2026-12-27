@@ -169,47 +169,171 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> services(WidgetTester tester) async {
+    await open(tester);
+    expect(find.text('Transfers & cards'), findsNothing);
+    client.events.addAll(['done', result(500)]);
+    await tap(tester, 'Sign in to Fortuneo');
+    await tap(tester, 'Transfers & cards');
+    expect(client.queries, isEmpty);
+  }
+
+  Object service(Json body) => {'service': body};
+
+  Object choices({bool multiple = false}) => service({
+    'directory': {
+      'version': 8,
+      'sources': [
+        if (multiple) {'label': 'Joint', 'recipients': []},
+        {
+          'label': 'Everyday',
+          'recipients': [
+            {'label': 'Other account', 'bank': null},
+            {'label': 'River', 'bank': 'Test bank'},
+          ],
+        },
+      ],
+    },
+  });
+
+  const load = 'Load accounts and beneficiaries';
+  const reload = 'Reload accounts and beneficiaries';
+
   testWidgets(
-    'customer site gets no arguments and demo never starts the reader',
+    'native beneficiary and limit reads have no payment, browser or snapshot side effects',
     (tester) async {
-      const site = MethodChannel('hoardling/fortuneo');
-      final launches = <MethodCall>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(site, (call) async {
-            launches.add(call);
-            if (launches.length > 1) {
-              throw PlatformException(code: 'unavailable');
-            }
-            return null;
-          });
-      await open(tester);
-      await tester.tap(find.byTooltip('Choose your bank'));
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await services(tester);
+      final original = stored;
+      client.events.addAll([
+        service({'active_card': true}),
+        choices(multiple: true),
+        service({
+          'limits': [
+            {
+              'kind': 'standard',
+              'maximum': 1200,
+              'minimum': 100,
+              'inactive': false,
+            },
+            {'kind': 'instant', 'maximum': 0, 'inactive': false},
+            {'kind': 'scheduled', 'maximum': 0, 'inactive': true},
+          ],
+        }),
+        service({'limits': []}),
+        choices(),
+        service({
+          'directory': {'version': 9, 'sources': []},
+        }),
+      ]);
+      await tap(tester, 'Check card status');
+      expect(find.text('Active card on file'), findsOneWidget);
+      expect((client.queries.single as CardQuery).account, 0);
+      await tap(tester, load);
+      await tap(tester, 'Debit account');
+      await tap(tester, 'Joint');
+      expect(find.text('No recipients for this account.'), findsOneWidget);
+      await tap(tester, 'Joint');
+      await tester.tap(find.text('Everyday').last);
       await tester.pumpAndSettle();
-      await tap(tester, 'Open Fortuneo website');
-      expect(launches.single.method, 'openCustomerSite');
-      expect(launches.single.arguments, isNull);
-      await tap(tester, 'Open Fortuneo website');
-      expect(find.textContaining('Could not open'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5));
+      await tester.enterText(find.byType(TextField), 'nobody');
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Banking demo'));
-      await tap(tester, 'Banking demo');
-      await tap(tester, 'People');
-      await tester.tap(find.text('Remove').first);
+      expect(find.text('No matching recipient.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'rIv');
       await tester.pumpAndSettle();
-      await tap(tester, 'Approve demo');
-      expect(find.textContaining('Confirmed'), findsOneWidget);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pumpAndSettle();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(find.text('Unlock with biometrics'), findsOneWidget);
-      expect(find.text('Banking demo'), findsNothing);
-      expect(client.starts, 0);
+      await tap(tester, 'River · Test bank');
+      final q = client.queries.last as LimitQuery;
+      expect((q.version, q.source, q.target), (8, 1, 1));
+      expect(find.text('Beneficiary not active'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+      for (final (input, message) in [
+        ('0.001', 'Enter a positive amount with up to two decimals.'),
+        ('0,50', 'Below minimum'),
+        ('12.00', 'Within reported limits'),
+        ('13', 'Above maximum'),
+      ]) {
+        await tester.enterText(find.byType(TextField), input);
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsOneWidget);
+      }
+      expect(client.queries, hasLength(3));
+      await tap(tester, 'Change');
+      await tap(tester, 'Other account');
+      expect(find.textContaining('no supported limits'), findsOneWidget);
+      await tap(tester, reload);
+      expect(find.text('Find a recipient'), findsOneWidget);
+      await tap(tester, reload);
+      expect(find.textContaining('no transfer accounts'), findsOneWidget);
+      expect(stored, same(original));
+      expect(client.requests, [false, true]);
       expect(calls, isEmpty);
-      expect(storageCalls, isNot(contains('save')));
+      await leave(tester);
+      expect(find.text('Unlock with biometrics'), findsOneWidget);
+      await tap(tester, 'Unlock with biometrics');
+      await tap(tester, 'Fortuneo');
+      await tap(tester, 'Transfers & cards');
+      expect(find.text(load), findsOneWidget);
+      expect(find.text('Active card on file'), findsNothing);
     },
   );
+
+  testWidgets(
+    'native services stop on bank refusal and keep the last balance',
+    (tester) async {
+      await services(tester);
+      client.events.addAll([error('unavailable'), error('sign_in_required')]);
+      await tap(tester, load);
+      expect(find.text('Synthetic failure.'), findsOneWidget);
+      await tap(tester, load);
+      expect(find.textContaining('Return to the account'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to Fortuneo'), findsOneWidget);
+      expect(find.text('€5.00'), findsOneWidget);
+      expect(client.closed, [1]);
+    },
+  );
+
+  testWidgets('lock discards a late directory response', (tester) async {
+    await services(tester);
+    final response = Completer<Object>();
+    client.events.add(response.future);
+    await tester.tap(find.text(load));
+    await tester.pump();
+    await leave(tester);
+    response.complete(choices());
+    await tester.pumpAndSettle();
+    expect(find.text('Everyday'), findsNothing);
+    expect(client.pauses.last, (1, true));
+  });
+
+  testWidgets('bank picker stays native and the demo never starts the reader', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Choose your bank'));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Fortuneo website'), findsNothing);
+    await tester.ensureVisible(find.text('Banking demo'));
+    await tap(tester, 'Banking demo');
+    await tap(tester, 'People');
+    await tester.tap(find.text('Remove').first);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Approve demo');
+    expect(find.textContaining('Confirmed'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Unlock with biometrics'), findsOneWidget);
+    expect(find.text('Banking demo'), findsNothing);
+    expect(client.starts, 0);
+    expect(calls, isEmpty);
+    expect(storageCalls, isNot(contains('save')));
+  });
 
   testWidgets(
     'choosing a bank scopes the saved reading and pauses the previous session',
@@ -1048,6 +1172,13 @@ void main() {
       const native = LiveClient();
       expect(native.answer(0, 'invented-é'), isFalse);
       expect(await native.next(0, false), contains('error'));
+      for (final query in const [
+        DirectoryQuery(),
+        LimitQuery(1, 0, 0),
+        CardQuery(0),
+      ]) {
+        expect(await native.service(0, query), contains('error'));
+      }
       native.pause(0, true);
       native.close(0);
     },
