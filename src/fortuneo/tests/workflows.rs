@@ -14,6 +14,37 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
         if i > FIRST_HISTORY {
             let mut req = builder.build().unwrap();
             let path = req.url().path().to_owned();
+            if path.contains("/accounts/item%2D3/") {
+                assert_eq!(req.method(), reqwest::Method::GET);
+                let args = req
+                    .url()
+                    .query_pairs()
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                if path.ends_with("/upcoming-transactions") {
+                    if args["family"] == "CARTE" {
+                        assert_eq!(args["dateFrom"], "2027-01-31T00:00:00.000Z");
+                        assert_eq!(args["dateTo"], args["dateFrom"]);
+                    } else {
+                        assert_eq!(args["family"], "OPPROG,PRLV,CREDI,TARIF,PROVI");
+                    }
+                } else if path.contains("/v2/") && path.ends_with("/transactions") {
+                    assert_eq!(args["upcomingBookingDate"], "2027-01-31");
+                    assert_eq!(args["family"], "CARD_REFUND_DIFF,CARD_PAYMENT_DIFF");
+                    assert_eq!(args["state"], "CAPTURED,INITIATED,PENDING");
+                    if let Some(value) = args.get("nextCursor") {
+                        assert_eq!(value, "next&part");
+                    }
+                } else if path.ends_with("/transactions") {
+                    assert!(
+                        req.url().query() == Some("transactionType=CARD")
+                            || req.url().query() == Some("onlyResChq=true")
+                    );
+                }
+            }
+            if path.starts_with("/card-api/v1/cards/") {
+                assert_eq!(req.method(), reqwest::Method::GET);
+                assert_eq!(path, "/card-api/v1/cards/card%2Fone/transactions/t%3F1");
+            }
             if path.ends_with("/rechercher-prelevement.jsp") {
                 assert_eq!(req.method(), reqwest::Method::POST);
                 let data = req.body().unwrap().as_bytes().unwrap();
@@ -66,7 +97,9 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
             assert_eq!(req.url().host_str(), Some("api.fortuneo.fr"));
             if matches!(
                 req.url().path(),
-                "/flag-bff/flags/UPLOAD_FCA" | "/forms-contact-api/v1/attachements"
+                "/flag-bff/flags/UPLOAD_FCA"
+                    | "/forms-contact-api/v1/attachements"
+                    | "/flag-bff/flags/RESTIT_SOLDE_DISTRI"
             ) {
                 assert!(!req.headers().contains_key("apikey"));
             } else {
@@ -1297,6 +1330,134 @@ fn debit_ranges_and_mandates_are_checked_against_the_current_directory() {
             let reply = c.action(query(Some("alpha"), 100)).unwrap();
             assert_eq!(reply["creditors"][0]["mandates"], json!(["M+1"]));
             assert_eq!(reply["rows"][0]["title"], "Monthly");
+        },
+    );
+}
+
+#[test]
+fn upcoming_activity_rejects_bad_dates_currencies_and_unknown_families() {
+    let list = ["OPPROG", "PRLV", "CREDI", "TARIF", "PROVI"].map(|family| {
+        json!({
+            "family":family,"label":"Direct debit","expectedDate":"2027-01-15T00:00:00Z",
+            "amount":{"value":-4.25,"currency":"EUR"}
+        })
+    });
+    let data = json!(list).to_string();
+    let holds = r#"[{"label":{"originalLabel":"Cheque"},"transactionDate":"2027-01-12","amount":{"value":"3.50","currency":"EUR"}}]"#;
+    exercise(
+        vec![
+            body(data.replace("01-15", "02-30")),
+            body(data.replace("EUR", "GBP")),
+            body(data.replace("PRLV", "OTHER")),
+            body(data),
+            body(holds),
+        ],
+        |c| {
+            for _ in 0..3 {
+                assert!(c.action(open("upcoming")).is_err());
+            }
+            let result = c.action(open("upcoming")).unwrap();
+            assert_eq!(result["rows"][1]["detail"], "2027-01-15 · Prélèvement");
+            assert_eq!(result["rows"][0]["minor"], -425);
+            let rows = c.action(open("holds")).unwrap();
+            assert_eq!(rows["rows"][0]["title"], "Cheque");
+            assert_eq!(rows["rows"][0]["minor"], 350);
+        },
+    );
+}
+
+#[test]
+fn pending_card_details_keep_references_private_and_preserve_the_original_index() {
+    let payment = json!({"merchant":{"name":"Market"},"transactionDate":"2027-01-22","amount":{"value":-8,"currency":"EUR"}});
+    let mut second = payment.clone();
+    second["card"] = json!({"contractId":"card/one"});
+    second["id"] = json!("t?1");
+    let details = json!({"card":{"maskedPan":"1234567890123456","digitalData":{"maskedDigitalPan":"xxxx7788"}},"merchant":{"city":"Paris"},"transaction":{"currencyMerchant":"GBP","amountMerchant":7.5,"context":{"technicalEnvironment":{"labelToDisplay":"Online"}}}});
+    exercise(
+        vec![
+            body(json!([payment, second]).to_string()),
+            body("{}"),
+            body(details.to_string()),
+        ],
+        |c| {
+            let result = c.action(open("authorizations")).unwrap();
+            assert!(result["rows"][0]["edit"].is_null());
+            assert_eq!(result["rows"][1]["edit"], "forecastDetail");
+            assert!(!result.to_string().contains("card/one"));
+            assert!(
+                c.action(Select {
+                    version: 0,
+                    index: 1
+                })
+                .is_err()
+            );
+            assert!(
+                c.action(Select {
+                    version: 1,
+                    index: 0
+                })
+                .is_err()
+            );
+            assert!(
+                c.action(Select {
+                    version: 1,
+                    index: 1
+                })
+                .is_err()
+            );
+            let reply = c
+                .action(Select {
+                    version: 1,
+                    index: 1,
+                })
+                .unwrap();
+            assert_eq!(
+                reply["info"],
+                json!([
+                    "Paris",
+                    "Online",
+                    "Card · •••• 3456",
+                    "Digital card · •••• 7788",
+                    "Merchant amount · 7.5 GBP"
+                ])
+            );
+        },
+    );
+}
+
+#[test]
+fn deferred_dates_follow_the_bank_format_and_preserve_duplicate_purchases() {
+    let calendar=json!({"familyBreakdown":[{"family":"OTHER"},{"family":"FORECASTED_ACCOUNTING_TRANSACTION","typeBreakdown":[{"type":"PRLV"},{"type":"CARTE_DD","calendarBreakdown":[{"accountingDate":"2027-01-31","amount":{"value":-14,"currency":"EUR"}}]}]}]}).to_string();
+    let item = json!({"label":{"label":"Purchase"},"description":{"originProductTypeLabel":"Card"},"transactionDate":"2027-01-02","amount":{"value":-7,"currency":"EUR"}});
+    let first = json!({"transactions":[item],"nextCursor":"next&part"}).to_string();
+    let legacy = json!([{"label":"Shop","amount":{"value":-14,"currency":"EUR"},"expectedDate":"2027-01-31"}]);
+    let format = || body(r#"{"enabled":true}"#);
+    exercise(
+        vec![
+            body(calendar.replace("01-31", "02-31")),
+            body(calendar),
+            body(r#"{"enabled":false}"#),
+            body(legacy.to_string()),
+            format(),
+            body(first.clone()),
+            body(first.clone()),
+            format(),
+            body(first),
+            body(json!({"transactions":[item]}).to_string()),
+        ],
+        |c| {
+            assert!(c.action(open("deferred")).is_err());
+            let dates = c.action(open("deferred")).unwrap();
+            assert_eq!(dates["rows"][0]["minor"], -1400);
+            let read = || Select {
+                version: 2,
+                index: 0,
+            };
+            assert_eq!(c.action(read()).unwrap()["rows"][0]["title"], "Shop");
+            assert!(c.action(read()).is_err());
+            let list = c.action(read()).unwrap();
+            assert_eq!(list["rows"].as_array().unwrap().len(), 2);
+            assert_eq!(list["rows"][1]["detail"], "2027-01-02 · Card");
         },
     );
 }

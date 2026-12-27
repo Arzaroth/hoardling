@@ -928,6 +928,72 @@ void main() {
     },
   );
 
+  testWidgets(
+    'forecast opens the chosen payment or deferred date without changing stored activity',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      await tap(tester, 'More');
+      client.events.add(service({'report': []}));
+      await tap(tester, 'Forecast');
+      for (final (name, kind) in [
+        ('Upcoming transfers and debits', 'upcoming'),
+        ('Cheque holds', 'holds'),
+        ('Pending card payments', 'authorizations'),
+        ('Deferred card payments', 'deferred'),
+      ]) {
+        final detail = kind == 'authorizations' || kind == 'deferred';
+        client.events.add(
+          workflow({
+            'version': 2,
+            'rows': [
+              {'title': 'Old', 'detail': '2026-01-03', 'minor': -300},
+              {
+                'title': 'Selected',
+                'detail': '2026-01-04',
+                'minor': 400,
+                if (detail) 'edit': 'forecastDetail',
+              },
+            ],
+          }),
+        );
+        await tap(tester, name);
+        expect((client.queries.last as ActionQuery).request['page'], kind);
+        if (detail) {
+          client.events.add(
+            workflow(
+              kind == 'authorizations'
+                  ? {
+                      'info': ['Paris', 'Card · •••• 1234'],
+                    }
+                  : {
+                      'rows': [
+                        {'title': 'Shop', 'detail': '2026-01-02', 'minor': 400},
+                      ],
+                    },
+            ),
+          );
+          await tester.enterText(find.byType(TextField), 'selected');
+          await tester.pumpAndSettle();
+          await tap(tester, 'Selected');
+          expect((client.queries.last as ActionQuery).request, {
+            'op': 'select',
+            'version': 2,
+            'index': 1,
+          });
+          expect(
+            find.text(kind == 'authorizations' ? 'Paris' : 'Shop'),
+            findsOneWidget,
+          );
+          await tap(tester, 'Close');
+        }
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      expect(stored, same(original));
+    },
+  );
+
   testWidgets('pending approval withdrawal is separate from reconciliation', (
     tester,
   ) async {
