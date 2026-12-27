@@ -619,3 +619,89 @@ fn protected_document_challenges_are_single_use_and_bound_to_selection() {
         },
     );
 }
+
+fn compressed(names: &[&str], data: &[u8]) -> Vec<u8> {
+    use std::io::{Cursor, Write};
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for name in names {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+fn archived(bytes: Vec<u8>, valid: bool) -> Value {
+    let mut result = Value::Null;
+    exercise(
+        vec![
+            body("<input name=formatSelectionner value=txt>"),
+            body("HistoriqueOperations_123.zip"),
+            body(bytes),
+        ],
+        |c| {
+            let action = |account| Archive {
+                account,
+                start: "01/03/2026".into(),
+                end: "30/04/2026".into(),
+            };
+            assert!(c.action(action(99)).is_err());
+            let reply = c.action(action(0));
+            assert_eq!(reply.is_ok(), valid);
+            if let Ok(rows) = reply {
+                result = rows;
+            }
+        },
+    );
+    result
+}
+
+#[test]
+fn searchable_archive_preserves_dates_duplicates_and_minor_units() {
+    let header = "Date opération\tDate valeur\tlibellé\tDébit\tCrédit\t\r\n";
+    let debit = "05/03/2026\t06/03/2026\tCafé\t-1 004,65\t\r\n";
+    let credit = "04/04/2026\t05/04/2026\tVirement\t\t32,00\t\r\n";
+    let names = ["test.TXT"];
+    let bytes = encoding_rs::WINDOWS_1252
+        .encode(&format!("{header}{debit}{credit}{debit}"))
+        .0
+        .into_owned();
+    let response = archived(compressed(&names, &bytes), true);
+    let rows = response["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[0],
+        json!({"day":"04/04/2026","value":"05/04/2026","title":"Virement","minor":3200})
+    );
+    assert_eq!(
+        rows[1],
+        json!({"day":"05/03/2026","value":"06/03/2026","title":"Café","minor":-100465})
+    );
+    assert_eq!(rows[1], rows[2]);
+    assert!(response.get("archive").is_none());
+    assert_eq!(
+        archived(compressed(&names, header.as_bytes()), true),
+        json!({"rows":[]})
+    );
+    for invalid in [
+        "short",
+        "01/03/2026\t01/03/2026\ttest\t-1\t2",
+        "05/03/2026\t06/03/2026\t\t-2\t",
+        "31/02/2026\t01/03/2026\ttest\t-1\t",
+        "05/03/2026\t06/03/2026\ttest\t2\t",
+        "05/03/2026\t06/03/2026\ttest\t\t-2",
+    ] {
+        archived(
+            compressed(&names, format!("{header}{debit}{invalid}").as_bytes()),
+            false,
+        );
+    }
+    for bad in [
+        b"PK\x03\x04invalid".to_vec(),
+        compressed(&names, b"header"),
+        compressed(&["test.csv"], header.as_bytes()),
+        compressed(&["a.txt", "b.txt"], header.as_bytes()),
+        compressed(&names, &vec![0; 8 * 1024 * 1024 + 1]),
+    ] {
+        archived(bad, false);
+    }
+}

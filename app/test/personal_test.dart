@@ -1103,6 +1103,58 @@ void main() {
     expect(writes, ['pdf']);
     expect(stored, same(original));
   });
+  testWidgets(
+    'bank history searches a temporary list without saving or reloading',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      client.events.add(
+        workflow({
+          'rows': [
+            {
+              'title': 'Café',
+              'day': '04/04/2026',
+              'value': '05/04/2026',
+              'minor': -112,
+            },
+            {
+              'title': 'Incoming',
+              'day': '03/04/2026',
+              'value': '03/04/2026',
+              'minor': 4100,
+            },
+          ],
+        }),
+      );
+      await tap(tester, 'More');
+      await tap(tester, 'Search bank history');
+      expect(client.queries, isEmpty);
+      await tap(tester, 'Load activity');
+      final q = (client.queries.single as ActionQuery).request;
+      expect(q['op'], 'archive');
+      expect(q['account'], 0);
+      expect(find.text('−€1.12'), findsOneWidget);
+      expect(find.textContaining('Value 05/04/2026'), findsOneWidget);
+      expect(find.text('+€41.00'), findsOneWidget);
+      await tap(tester, 'Credits');
+      expect(find.text('Café'), findsNothing);
+      await tap(tester, 'Debits');
+      expect(find.text('Incoming'), findsNothing);
+      final filter = find.byType(TextField);
+      await tester.enterText(filter, 'caf');
+      await tester.pumpAndSettle();
+      expect(find.text('Café'), findsOneWidget);
+      await tester.enterText(filter, '07/04');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching entries.'), findsOneWidget);
+      await tester.enterText(filter, '05/04');
+      await tester.pumpAndSettle();
+      expect(find.text('Café'), findsOneWidget);
+      expect(client.queries, hasLength(1));
+      expect(stored, same(original));
+    },
+  );
+
   testWidgets('history export waits for a format and a deliberate download', (
     tester,
   ) async {
