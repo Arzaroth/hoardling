@@ -928,6 +928,38 @@ void main() {
     },
   );
 
+  testWidgets('pending approval withdrawal is separate from reconciliation', (
+    tester,
+  ) async {
+    journal(unresolved: true);
+    await services(tester);
+    client.events.addAll([
+      workflow({
+        'state': 'pending',
+        'withdrawReview': 7,
+        'withdrawSummary': 'Example card approval',
+      }),
+      workflow({'state': 'approval_canceled'}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Approval status');
+    await tap(tester, 'Check status');
+    expect(find.text('I checked in Fortuneo'), findsNothing);
+    await tap(tester, 'Withdraw pending approval');
+    expect(find.textContaining('Example card approval'), findsOneWidget);
+    await tap(tester, 'Cancel');
+    expect((client.queries.last as ActionQuery).request['op'], 'approval');
+    await tap(tester, 'Withdraw pending approval');
+    await tap(tester, 'Withdraw approval');
+    expect((client.queries.last as ActionQuery).request, {
+      'op': 'withdraw_approval',
+      'review': 7,
+    });
+    expect(find.text('Approval cancelled'), findsOneWidget);
+    expect(find.text('Withdraw pending approval'), findsNothing);
+    expect(find.text('I checked in Fortuneo'), findsOneWidget);
+  });
+
   testWidgets('an unresolved operation blocks new requests across restarts', (
     tester,
   ) async {

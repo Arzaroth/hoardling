@@ -31,7 +31,17 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
             if path.ends_with("/status") {
                 assert!(path.ends_with("/pending-operations/test-op/status"));
             }
-            if req.method() == reqwest::Method::DELETE {
+            if req.method() == reqwest::Method::DELETE && path.contains("/pending-operations/") {
+                assert!(req.body().is_none());
+                assert_eq!(
+                    path,
+                    if is_card {
+                        "/carte-virtuelle/api/security/pending-operations/test-op"
+                    } else {
+                        "/security/pending-operations/test-op"
+                    }
+                );
+            } else if req.method() == reqwest::Method::DELETE {
                 assert_eq!(
                     path,
                     "/carte-virtuelle/api/virtual-card-api/v1/virtual-cards/item"
@@ -764,4 +774,73 @@ fn order_status_requires_validation_and_a_matching_bank_order() {
         c.action(Reconciled).unwrap();
         assert!(c.action(OrderStatus).is_err());
     })
+}
+
+#[test]
+fn withdraw_only_the_pending_review_once_and_verify_the_result() {
+    const WAIT: &str = r#"{"operationId":"test-op","status":"PENDING"}"#;
+    let ended = r#"{"status":"CANCELED"}"#;
+    exercise(
+        vec![
+            body(SOURCE),
+            body(SOURCE),
+            body(CHECK),
+            body(SOURCE),
+            created(CREATED),
+            body(CHALLENGE),
+            body(WAIT),
+            body(WAIT),
+            body(""),
+            body(ended),
+        ],
+        |c| {
+            c.service_info(ServiceQuery::Directory).unwrap();
+            let draft = c.action(transfer(835)).unwrap();
+            c.action(Submit { review: 1 }).unwrap();
+            assert!(c.action(WithdrawApproval { review: 1 }).is_err());
+            let reply = c.action(Approval).unwrap();
+            assert_eq!(reply["withdrawSummary"], draft["summary"]);
+            let review = reply["withdrawReview"].as_u64().unwrap();
+            assert_eq!(
+                c.action(WithdrawApproval { review }).unwrap()["state"],
+                "approval_canceled"
+            );
+            assert!(c.action(WithdrawApproval { review }).is_err());
+            assert_eq!(c.action(Approval).unwrap()["state"], "approval_canceled");
+            assert!(c.action(transfer(835)).is_err());
+            assert!(c.action(OrderStatus).is_err());
+        },
+    );
+
+    for (status, expected) in [
+        (VALID, "card_approved"),
+        (r#"{"status":"EXPIRED"}"#, "approval_expired"),
+        (WAIT, "pending"),
+    ] {
+        let mut replies = vec![
+            body(CARD),
+            body(CARD),
+            created(CHALLENGE),
+            body(WAIT),
+            body(status),
+        ];
+        if status == WAIT {
+            replies.extend([body(""), body(WAIT), body(ended)]);
+        }
+        exercise(replies, |c| {
+            c.action(CardSources).unwrap();
+            let draft = c.action(card(2)).unwrap();
+            c.action(Submit { review: 2 }).unwrap();
+            let reply = c.action(Approval).unwrap();
+            assert_eq!(reply["withdrawSummary"], draft["summary"]);
+            let review = reply["withdrawReview"].as_u64().unwrap();
+            let result = c.action(WithdrawApproval { review }).unwrap();
+            assert_eq!(result["state"], expected);
+            assert!(result["withdrawReview"].is_null());
+            assert!(c.action(WithdrawApproval { review }).is_err());
+            if status == WAIT {
+                assert_eq!(c.action(Approval).unwrap()["state"], "approval_canceled");
+            }
+        });
+    }
 }
