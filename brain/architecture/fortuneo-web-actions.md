@@ -71,6 +71,12 @@ request must pass the website eligibility check. The observed probes failed.
 After validation only the generated instant payment and its bank event can
 establish delivery. A pending result requires another status check.
 
+The two captured challenge replies offered XCANAL alongside ENR_EB.
+The web clients check for XCANAL before SMS. Hoardling follows that
+precedence. Only the simple SMS branch with a masked SMS destination
+supports code delivery. A new review is required for delivery and for
+the code itself. No bank code was requested during development.
+
 The [operations decision](../decisions/DEC-20261227-069ca7-fortuneo-operations.md)
 records the distinction between static client contracts and live verification.
 Contactless activation was pending even with the radio button selected.

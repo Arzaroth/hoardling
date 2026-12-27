@@ -220,6 +220,13 @@ match exactly, including the single date parameter for a card. A transfer
 reply must identify exactly one side as the selected account. The detail
 view shows only the final four digits of card and IBAN references.
 
+The [operation code client](../../src/fortuneo/transfers/codes.rs) holds
+encrypted destination references in the signed-in worker. Only distinct
+masked SMS destinations are selectable. Delivery and validation each
+consume a step before dispatch. A validation reply requires a separate
+transfer status check or a matching card response. Card reveal checks
+the returned identifier, active flag, contract and limit.
+
 The [approval client](../../src/fortuneo/transfers/operations.rs) uses
 the original operation's origin for withdrawal. It sends at most one
 DELETE per operation after a new pending status. An HTTP success alone

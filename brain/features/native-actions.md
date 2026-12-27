@@ -44,6 +44,11 @@ authority. The prototype can issue real requests when the owner confirms.
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
 
+The [operation code decision](../decisions/DEC-20261227-98607d-fortuneo-operation-code.md)
+covers the SMS path when app approval is absent. Voice, security questions
+and challenge-free submission remain unsupported. The captured bank
+transactions used app approval. The SMS path has synthetic tests only.
+
 The [forecast views](../decisions/DEC-20261227-1a88f7-fortuneo-activity.md)
 follow the customer web client’s read requests. The [activity detail view](../decisions/DEC-20261227-bd6c32-fortuneo-transaction-details.md)
 requires a matching bank link. The web client can also generate transfer

@@ -81,6 +81,11 @@ beneficiary, amount and reference in both apps.
   selected EUR current account and adds nothing to the saved balance.
 - When Fortuneo asks to unlock a statement, check that the six-digit code is
   for document access. After verification, tap the statement again to save it.
+- If Fortuneo offers operation approval by SMS alone, check the masked
+  number and the operation, then tap **Send code**. Enter the separate
+  operation code manually. Check the SMS against the review before tapping
+  **Approve operation**. Never use your sign-in code. No code is resent
+  automatically. If the result is unclear, check directly with Fortuneo.
 - In **Approval status**, tap **Check status**. If the approval is still
   pending, **Withdraw pending approval** opens a separate confirmation.
   Check the result in Fortuneo before clearing the warning. Withdrawal

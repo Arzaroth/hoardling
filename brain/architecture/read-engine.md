@@ -128,6 +128,12 @@ lookup includes the account index, transaction index and reading timestamp.
 A refresh invalidates older selections. Terminal snapshot comparisons
 continue using the payment data alone.
 
+## Operation codes
+
+The request and confirmation actions take a review number. The connector
+retains the bank identifier and destination. The initial operation review,
+code delivery and code use are separate from sign-in and balance refresh.
+
 ## Account searches
 
 The [statement filter](../decisions/DEC-20261227-a3980c-fortuneo-statement-filters.md)

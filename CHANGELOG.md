@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prefer Fortuneo’s app approval when offered. Support separate, manually confirmed SMS challenges for transfers and virtual cards.
+
 - Inspect upcoming transfers, direct debits, cheque holds, card authorizations and deferred purchases from Forecast.
 - Request merchant and transfer details for supported activity without saving bank links or counterparties.
 

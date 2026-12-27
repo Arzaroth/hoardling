@@ -46,6 +46,7 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Implement the private standard transfer and virtual card request flows through bank approval status with synthetic tests.
 - [x] Search dated EUR activity in memory and handle a separate document code before PDF export.
 - [x] Support inbox attachments, confirmed message deletion, contact files and responses to missing document requests.
+- [x] Handle bank-offered operation SMS for transfers and virtual cards with explicit selection and confirmation.
 - [x] Check pending approvals for expiry or cancellation and support confirmed withdrawal.
 - [x] Review all-card alert subscriptions and delivery changes, filter statements by type and search direct debits by mandate or amount.
 - [x] Open forecast breakdowns, deferred card dates and bank-linked payment details.

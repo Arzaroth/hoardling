@@ -28,6 +28,11 @@ after 30 seconds and stay out of the balance cache. Export writes the history ZI
 a destination chosen through the Android document picker. The resulting copy
 is outside the app lock.
 
+Operation SMS uses separate confirmation dialogs for delivery and approval.
+Six manually entered digits stay out of automatic SMS reading and keyboard
+autofill. Losing focus clears the fields and invalidates a visible confirmation.
+The review includes the exact operation and the bank's masked phone number.
+
 Activity includes pending markers and category labels when provided.
 Search includes the transaction type. The detail sheet calls a pending
 date a transaction date and makes no claim that payment has settled.

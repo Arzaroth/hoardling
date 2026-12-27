@@ -174,6 +174,10 @@ the CLI comparison. Closing the session drops the lookup references.
 
 ## Private Android services
 
+Operation SMS requires the session that submitted the reviewed instruction.
+The code entry closes after one submission. If the session is lost, check
+the original operation in Fortuneo before reconciling the device warning.
+
 A fresh approval check can offer withdrawal for two minutes in the current
 session. A lost session requires verification directly with Fortuneo.
 
