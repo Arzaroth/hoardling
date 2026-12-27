@@ -189,7 +189,7 @@ void main() {
     },
   );
 
-  Future<void> request(WidgetTester tester) async {
+  Future<void> request(WidgetTester tester, {bool shareSms = true}) async {
     await open(tester);
     client.events.addAll([
       {'prompt': 'confirm'},
@@ -199,8 +199,13 @@ void main() {
     ]);
     await action(tester, 'Sign in to Fortuneo');
     expect(calls, isEmpty);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    if (shareSms) await action(tester, 'Fill from SMS');
     await action(tester, 'Request one SMS');
-    expect(calls, ['start', 'read']);
+    expect(calls, shareSms ? ['start', 'read'] : isEmpty);
     expect(client.answers, ['yes']);
   }
 
@@ -213,6 +218,7 @@ void main() {
       final field = find.byType(TextField);
       expect(tester.widget<TextField>(field.first).autofillHints, [
         AutofillHints.oneTimeCode,
+        'smsOTPCode1',
       ]);
       await leave(tester);
       arriving.complete('012345');
@@ -304,6 +310,7 @@ void main() {
       result(999),
     ]);
     await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Fill from SMS');
     await action(tester, 'Request one SMS');
     await tester.enterText(find.byType(TextField).last, '123456');
     await tester.pump();
@@ -323,6 +330,7 @@ void main() {
         });
     client.events.add({'prompt': 'confirm'});
     await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Fill from SMS');
     await action(tester, 'Request one SMS');
     await leave(tester);
     waiting.complete();

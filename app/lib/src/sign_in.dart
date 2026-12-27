@@ -8,19 +8,21 @@ Future<SignInAnswer?> askSignIn(
   BuildContext context,
   String bank,
   Prompt prompt,
-  Access access,
-) => showModalBottomSheet<SignInAnswer>(
+  Access access, {
+  required bool useSmsConsent,
+}) => showModalBottomSheet<SignInAnswer>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   builder: (_) => AutofillGroup(
     onDisposeAction: AutofillContextAction.cancel,
-    child: _SignIn(bank, prompt, access),
+    child: _SignIn(bank, prompt, access, useSmsConsent),
   ),
 );
 
 class _SignIn extends StatefulWidget {
-  const _SignIn(this.bank, this.prompt, this.access);
+  const _SignIn(this.bank, this.prompt, this.access, this.useSmsConsent);
+  final bool useSmsConsent;
   final String bank;
   final Prompt prompt;
   final Access access;
@@ -33,6 +35,7 @@ class _SignInState extends State<_SignIn> {
   final input = TextEditingController();
   final password = TextEditingController();
   bool submitted = false;
+  bool shareSms = false;
 
   @override
   void dispose() {
@@ -50,7 +53,11 @@ class _SignInState extends State<_SignIn> {
     submitted = true;
     input.clear();
     password.clear();
-    Navigator.pop(context, (value: value, password: secret));
+    Navigator.pop(context, (
+      value: value,
+      password: secret,
+      useSmsConsent: shareSms,
+    ));
   }
 
   @override
@@ -70,7 +77,7 @@ class _SignInState extends State<_SignIn> {
       Prompt.code => (
         'SMS code',
         'Verify sign-in',
-        'Allow only a ${widget.bank} sign-in SMS. Check the message before verifying. Cancel if it mentions a payment, a recipient or any other action.',
+        'Use a suggested code or enter six digits. Check that the SMS is for this sign-in. Cancel if it mentions a payment, a recipient or any other action.',
       ),
     };
     final text = Theme.of(context).textTheme;
@@ -93,10 +100,21 @@ class _SignInState extends State<_SignIn> {
               _field('Customer ID', input, AutofillHints.username),
               _field('Password', password, AutofillHints.password),
             ],
+            if (prompt == Prompt.confirm)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Fill from SMS'),
+                subtitle: const Text(
+                  'Ask Google to share this message with Hoardling. Leave off to use keyboard autofill or paste.',
+                ),
+                value: shareSms,
+                onChanged: (value) => setState(() => shareSms = value),
+              ),
             if (prompt == Prompt.code)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: OtpFields(
+                  useSmsConsent: widget.useSmsConsent,
                   onChanged: (code) => setState(() => input.text = code),
                 ),
               ),

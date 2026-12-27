@@ -40,9 +40,16 @@ class _HomeState extends State<Home> {
     if (reader == null) {
       _load();
     } else {
-      reader.ask = (prompt) => widget.access.duringInput(
-        () => askSignIn(context, reader.choice.name, prompt, widget.access),
-      );
+      reader.ask = (prompt, {required useSmsConsent}) =>
+          widget.access.duringInput(
+            () => askSignIn(
+              context,
+              reader.choice.name,
+              prompt,
+              widget.access,
+              useSmsConsent: useSmsConsent,
+            ),
+          );
       final choice = reader.choice;
       _accounts = [
         Account(

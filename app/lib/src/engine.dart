@@ -131,11 +131,16 @@ class LiveClient {
 
 enum Prompt { customer, confirm, code }
 
-typedef SignInAnswer = ({String value, String? password});
+typedef SignInAnswer = ({String value, String? password, bool useSmsConsent});
+typedef Ask =
+    Future<SignInAnswer?> Function(
+      Prompt prompt, {
+      required bool useSmsConsent,
+    });
 
 abstract interface class BankReader implements Reader {
   AccountChoice get choice;
-  set ask(Future<SignInAnswer?> Function(Prompt)? callback);
+  set ask(Ask? callback);
   void close();
 }
 
@@ -147,7 +152,7 @@ class FortuneoReader implements BankReader {
   FortuneoReader(this.client);
   final LiveClient client;
   @override
-  Future<SignInAnswer?> Function(Prompt)? ask;
+  Ask? ask;
   int? _handle;
   bool _listening = false;
 
@@ -188,9 +193,9 @@ class FortuneoReader implements BankReader {
         }
         final name = (event as Map<String, Object?>)['prompt'] as String;
         final prompt = Prompt.values.byName(name);
-        final answer = await ask!(prompt);
+        final answer = await ask!(prompt, useSmsConsent: _listening);
         if (answer == null || _handle != handle) throw _cancelled;
-        if (prompt == Prompt.confirm) {
+        if (prompt == Prompt.confirm && answer.useSmsConsent) {
           _listening = true;
           await SmsConsent.start();
           if (_handle != handle) throw _cancelled;

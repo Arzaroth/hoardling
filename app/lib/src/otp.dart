@@ -4,7 +4,12 @@ import 'package:flutter/services.dart';
 import 'sms.dart';
 
 class OtpFields extends StatefulWidget {
-  const OtpFields({required this.onChanged, super.key});
+  const OtpFields({
+    required this.useSmsConsent,
+    required this.onChanged,
+    super.key,
+  });
+  final bool useSmsConsent;
   final ValueChanged<String> onChanged;
 
   @override
@@ -25,7 +30,7 @@ class _OtpFieldsState extends State<OtpFields> {
   @override
   void initState() {
     super.initState();
-    _read();
+    if (widget.useSmsConsent) _read();
   }
 
   Future<void> _read() async {
@@ -88,7 +93,7 @@ class _OtpFieldsState extends State<OtpFields> {
   }
 
   void _change(int index, String value) {
-    if (!edited) SmsConsent.stop();
+    if (!edited && widget.useSmsConsent) SmsConsent.stop();
     edited = true;
     final digits = value.replaceAll(_empty, '');
     if (digits.length == 6) {
@@ -138,9 +143,10 @@ class _OtpFieldsState extends State<OtpFields> {
                 obscuringCharacter: fields[i].text == _empty ? _empty : '•',
                 textAlign: TextAlign.center,
                 keyboardType: TextInputType.number,
-                autofillHints: i == 0
-                    ? const [AutofillHints.oneTimeCode]
-                    : null,
+                autofillHints: [
+                  if (i == 0) AutofillHints.oneTimeCode,
+                  'smsOTPCode${i + 1}',
+                ],
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   contentPadding: EdgeInsets.symmetric(vertical: 14),
