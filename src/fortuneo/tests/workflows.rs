@@ -705,3 +705,31 @@ fn searchable_archive_preserves_dates_duplicates_and_minor_units() {
         archived(bad, false);
     }
 }
+
+#[test]
+fn approval_devices_omit_identifiers_and_never_expose_management_actions() {
+    exercise(
+        vec![
+            body(
+                r#"{"pendingEnrollment":true,"enrolledDeviceInfo":[{"deviceInfo":{"serialNumber":"test-serial","vendor":"Test","model":"Phone","biometryActivation":"Active"},"enrollmentType":"Mobile","creationDate":"2026-03-01","lastUpdateDate":"2026-03-02"}],"allowedActions":[{"action":"Remove","allowed":true}]}"#,
+            ),
+            body(r#"{"pendingEnrollment":false,"enrolledDeviceInfo":[]}"#),
+            body(r#"{"pendingEnrollment":false,"enrolledDeviceInfo":[{}]}"#),
+        ],
+        |c| {
+            let response = c.action(open("devices")).unwrap();
+            assert_eq!(response["rows"][0]["title"], "Device registration pending");
+            assert_eq!(response["rows"][1]["title"], "Test Phone");
+            assert!(
+                response["rows"][1]["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Active")
+            );
+            assert!(!response.to_string().contains("test-serial"));
+            assert!(!response.to_string().contains("Remove"));
+            assert_eq!(c.action(open("devices")).unwrap()["rows"], json!([]));
+            assert!(c.action(open("devices")).is_err());
+        },
+    );
+}

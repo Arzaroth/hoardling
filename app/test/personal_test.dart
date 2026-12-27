@@ -1039,6 +1039,26 @@ void main() {
     );
   });
 
+  testWidgets('approval device list is read on demand outside saved balances', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    client.events.add(
+      workflow({
+        'version': 1,
+        'rows': [
+          {'title': 'Test phone', 'detail': 'Added · 2026-01-01'},
+        ],
+      }),
+    );
+    await tap(tester, 'More');
+    await tap(tester, 'Approval devices');
+    expect((client.queries.single as ActionQuery).request['page'], 'devices');
+    expect(find.text('Test phone'), findsOneWidget);
+    expect(stored, same(original));
+  });
+
   testWidgets('protected statements only send an explicitly verified code', (
     tester,
   ) async {

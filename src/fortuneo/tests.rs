@@ -1577,7 +1577,7 @@ fn one_sign_in_can_refresh_without_reprompting_or_mixing_cache_and_live_results(
         body(r#"{"enabled":true}"#),
         equipment(&ACCOUNT.replace("-12.40", "999.99")),
         body(format!(r#"{{"transactions":[{ROW}],"nextCursor":"more"}}"#)),
-        body(r#"{"transactions":[{"valueDate":1773619200123,"label":{"originalLabel":"raw","simplifiedLabel":"short","label":"display"},"amount":{"value":0.04,"currency":"EUR"}}]}"#),
+        body(r#"{"transactions":[{"valueDate":1773619200123,"coming":true,"description":{"type":"Carte"},"metadata":{"category":{"label":"Transport"}},"label":{"originalLabel":"raw","simplifiedLabel":"short","label":"display"},"amount":{"value":0.04,"currency":"EUR"}}]}"#),
         body(r#"{"enabled":false}"#),
         equipment(ACCOUNT),
         body("[]"),
@@ -1614,6 +1614,13 @@ fn one_sign_in_can_refresh_without_reprompting_or_mixing_cache_and_live_results(
     assert_eq!(second.balance_minor, 99999);
     assert_eq!(second.transactions.len(), 2);
     assert_eq!(second.transactions[1].label, "display");
+    assert_eq!(second.transactions[1].pending, Some(true));
+    assert_eq!(second.transactions[1].kind.as_deref(), Some("Carte"));
+    assert_eq!(
+        second.transactions[1].category.as_deref(),
+        Some("Transport")
+    );
+    assert_eq!(second.transactions[0].pending, None);
     assert_eq!(second.transactions[1].amount_minor, 4);
     assert!(second.transactions[1].value_date == Some(TransactionDate::UnixMillis(1773619200123)));
     let last = connection.refresh().unwrap();

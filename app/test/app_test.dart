@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -208,6 +209,46 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'pending activity retains category and type through cache and search',
+    (tester) async {
+      final snapshot = reading(
+        rows: [
+          Transaction(
+            label: 'Train',
+            amountMinor: -200,
+            paid: today,
+            pending: true,
+            category: 'Transport',
+            kind: 'Carte',
+          ),
+          Transaction(label: 'Bakery', amountMinor: -100, paid: today),
+        ],
+      );
+      engine.replies.add(
+        Reading.fromJson(
+          jsonDecode(jsonEncode(snapshot)) as Map<String, Object?>,
+        ),
+      );
+      await open(tester);
+      expect(find.text('Pending · Transport'), findsOneWidget);
+      await tester.tap(find.byTooltip('Search activity'));
+      await tester.pumpAndSettle();
+      for (final term in ['transport', 'carte', 'pending']) {
+        await tester.enterText(find.byType(TextField), term);
+        await tester.pumpAndSettle();
+        expect(find.text('Train'), findsOneWidget);
+        expect(find.text('Bakery'), findsNothing);
+      }
+      await tester.tap(find.text('Train'));
+      await tester.pumpAndSettle();
+      expect(find.text('Transaction date'), findsOneWidget);
+      expect(find.text('Paid'), findsNothing);
+      expect(find.text('Transport'), findsOneWidget);
+      expect(find.text('Carte'), findsOneWidget);
+    },
+  );
 
   testWidgets('a payment opens the dates the bank supplied', (tester) async {
     await open(tester);

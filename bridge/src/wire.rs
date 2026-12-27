@@ -252,6 +252,9 @@ mod tests {
         assert_eq!(reading["history"], "cards_and_atms");
         let rows = &reading["transactions"];
         assert_eq!(rows[0]["amount_minor"], i64::MIN);
+        assert_eq!(rows[0]["pending"], true);
+        assert_eq!(rows[0]["kind"], "Carte");
+        assert_eq!(rows[0]["category"], "Transport");
         assert_eq!(rows[0]["booking"], json!(-5));
         assert_eq!(rows[1]["booking"], json!("2026-12-01"));
         assert_eq!(rows[1]["value"], json!(null));
