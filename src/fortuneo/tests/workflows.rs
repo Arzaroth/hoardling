@@ -242,3 +242,27 @@ fn archive_comes_only_from_the_bank_and_for_a_selected_current_account() {
         },
     )
 }
+
+#[test]
+fn inbox_page_identity_and_disambiguation() {
+    let list = r#"{"data":{"cockpit":{"messages":{"list":{"currentPage":2,"numberOfPages":3,"content":[]}}}}}"#;
+    let alerts = r#"[{"type":"Balance","id":"a","status":"On","media":[],"threshold":{"value":"4","ccy":"EUR"}},{"type":"Balance","id":"b","status":"On","media":[],"threshold":{"value":"4","ccy":"EUR"}}]"#;
+    exercise(
+        vec![
+            body(list),
+            body(list),
+            body(alerts),
+            body("<table id='tabAlertes'></table>"),
+        ],
+        |c| {
+            let page = |page| Mailbox { page, unread: true };
+            assert!(c.action(page(0)).is_err());
+            assert!(c.action(page(1)).is_err());
+            assert_eq!(c.action(page(2)).unwrap()["more"], true);
+            let result = c.action(open("thresholds")).unwrap();
+            assert_eq!(result["rows"][1]["edit"], Value::Null);
+            assert!(c.action(review(4, "8.75")).is_err());
+            assert_eq!(c.action(open("subscriptions")).unwrap()["rows"], json!([]));
+        },
+    )
+}

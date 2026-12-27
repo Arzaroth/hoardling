@@ -513,6 +513,66 @@ void main() {
       expect(stored, same(original));
     },
   );
+  testWidgets(
+    'paged inbox keeps the unread filter and refreshes after composing',
+    (tester) async {
+      await services(tester);
+      Object empty(int v) => workflow({'version': v, 'rows': [], 'more': true});
+      client.events.addAll([
+        empty(1),
+        empty(2),
+        empty(3),
+        empty(4),
+        page('message'),
+        empty(6),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Inbox');
+      await tap(tester, 'Unread only');
+      await tester.tap(find.byTooltip('Next page'));
+      await tester.pumpAndSettle();
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'mailbox',
+        'page': 2,
+        'unread': true,
+      });
+      await tester.tap(find.byTooltip('Previous page'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Write to Fortuneo');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'mailbox',
+        'page': 1,
+        'unread': true,
+      });
+    },
+  );
+  testWidgets('filter keeps the original selection index', (tester) async {
+    await services(tester);
+    client.events.addAll([
+      workflow({
+        'version': 7,
+        'rows': [
+          {'title': 'Alpha', 'detail': 'Topic', 'edit': 'message'},
+          {'title': 'Beta', 'detail': 'Topic', 'edit': 'message'},
+        ],
+      }),
+      workflow({'version': 8, 'summary': 'Check message'}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Write to Fortuneo');
+    await tester.enterText(find.byType(TextField).last, 'z');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching entries.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'beta');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Beta');
+    await tester.enterText(find.byType(TextField).last, 'Message');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Review');
+    expect((client.queries.last as ActionQuery).request['index'], 1);
+  });
   testWidgets('edits require a one-use review and cannot resend on error', (
     tester,
   ) async {
