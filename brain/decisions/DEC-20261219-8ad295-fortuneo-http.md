@@ -14,7 +14,7 @@
 
 **Why** Testing the customer sign-in and read contract directly addresses feasibility. A browser session and a comparison of fixtures alone cannot prove it. Restricting destinations and prompts reduces accidental disclosure.
 
-**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs#live`, `src/fortuneo/mod.rs#Session`, `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/account.rs#read`, `probe`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
+**Where** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `src/lib.rs#Snapshot`, `src/main.rs#live`, `src/fortuneo/mod.rs#Session`, `src/fortuneo/auth.rs#sign_in`, `src/fortuneo/account.rs#read`, `probe`, `.mise.toml`, `.gitignore`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
 
 **Tests** `src/fortuneo/tests.rs` exercises the HTTP contract, stopping conditions and terminal echo with synthetic input. `tests/cli.rs` checks the terminal boundary and `tests/account.rs` checks exact cents, ambiguity and duplicate payments. `.repo/test` enforces 98% application line coverage.
 

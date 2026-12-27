@@ -1,6 +1,6 @@
 # Hoardling
 
-<img src="icon.svg" width="220" alt="A sleeping dragon guarding its coins">
+<img src="app/assets/dragon.webp" width="160" alt="Hoardling dragon protecting a gold coin">
 
 A local, read-only Rust banking library, terminal probe and Android prototype. Fortuneo
 is the first live [provider](brain/architecture/providers.md).

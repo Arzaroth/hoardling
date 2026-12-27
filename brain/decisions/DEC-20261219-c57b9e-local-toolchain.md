@@ -12,7 +12,7 @@
 
 **Why** Reproducible offline tests avoid customer data and exercise the real dependency versions. The runner needs no persistent credentials.
 
-**Where** `.mise.toml`, `.gitignore`, `pyproject.toml`, `uv.lock`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
+**Where** `.mise.toml`, `.gitignore`, `pyproject.toml`, `uv.lock`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
 
 **Tests** `.repo/test` checks line coverage. `.repo/lint` checks types, formatting and lint.
 

@@ -14,7 +14,7 @@
 
 **Why** Interactive page reading does not test whether Hoardling can authenticate and read accounts directly. The published Arkéa account information flow is for accredited providers. Personal client access remains unverified.
 
-**Where** `src/main.rs`, `src/lib.rs#Snapshot`, `probe`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
+**Where** `src/main.rs`, `src/lib.rs#Snapshot`, `probe`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.mise.toml`, `.gitignore`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
 
 **Tests** `tests/cli.rs` checks the live and help commands. `tests/account.rs` covers synthetic balances, account identity and payment multiplicity. `.repo/test` enforces 98% application line coverage.
 

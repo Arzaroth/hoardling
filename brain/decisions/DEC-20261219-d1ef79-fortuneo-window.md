@@ -14,7 +14,7 @@
 
 **Why** Testing an actual browser session lets the site handle interactive authentication. It avoids sending credentials to a connector and requires no account aggregator.
 
-**Where** `src/main.rs#Reader`, `probe`, `Cargo.toml`, `.mise.toml`, `.gitignore`, `icon.svg`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
+**Where** `src/main.rs#Reader`, `probe`, `Cargo.toml`, `.mise.toml`, `.gitignore`, `.agents/skills/*`, `.github/workflows/*`, `mise-tasks/**`, `.repo/**`
 
 **Tests** `src/browser_tests.rs` exercises the embedded engine on synthetic pages. `tests/**` checks parsing, comparisons and CLI handling. `.repo/test` enforces 98% application line coverage.
 
