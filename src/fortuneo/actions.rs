@@ -5,6 +5,7 @@ use scraper::{Html, Selector};
 use serde_json::json;
 use std::time::Instant;
 
+mod activity;
 mod alerts;
 mod archive;
 mod cards;
@@ -65,6 +66,7 @@ pub(super) struct Workspace {
 }
 
 enum Choice {
+    Activity(activity::Detail),
     Document(forms::Document),
     Control(forms::Control),
     Payee(forms::Payee),
@@ -204,6 +206,7 @@ impl Workspace {
                 self.opened = None;
                 self.reply = None;
                 match self.choices.get(index) {
+                    Some(Choice::Activity(detail)) => detail.read(s, key),
                     Some(Choice::Document(doc)) => {
                         doc.download(s, key).map(|result| match result {
                             forms::DocumentAccess::Ready(pdf) => pdf,
@@ -330,6 +333,12 @@ impl Workspace {
     ) -> Result<Vec<Value>> {
         let mut rows = Vec::new();
         match page {
+            "upcoming" | "holds" | "authorizations" | "deferred" => {
+                let mut choices = vec![];
+                let rows = activity::load(s, key, current.ok_or(STALE)?, page, &mut choices)?;
+                self.choices = choices;
+                return Ok(rows);
+            }
             "devices" => {
                 let info = get(s, key, "security/enrollment/devices")?;
                 if info["pendingEnrollment"].as_bool().ok_or(BAD)? {
