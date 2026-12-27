@@ -6,8 +6,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoardling/main.dart';
 import 'package:hoardling/src/engine.dart';
+import 'package:hoardling/src/model.dart';
 
 import 'app_test.dart' show FakeEngine, reading;
+
+class _SecondBank extends FortuneoReader {
+  _SecondBank(super.client);
+  @override
+  AccountChoice get choice =>
+      const AccountChoice(id: 'second', name: 'Test Bank');
+}
 
 class _Client implements LiveClient {
   final events = <Object>[];
@@ -138,6 +146,165 @@ void main() {
     }
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'choosing a bank scopes the saved reading and closes the previous session',
+    (tester) async {
+      final other = _Client()..events.addAll(['done', result(777)]);
+      await tester.pumpWidget(
+        HoardlingApp(
+          engine: FakeEngine(),
+          storage: channel,
+          banks: [FortuneoReader(client), _SecondBank(other)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'Protect with biometrics');
+      await tap(tester, 'Test Bank');
+      expect(other.starts, 0);
+      await tap(tester, 'Sign in to Test Bank');
+      expect(find.text('€7.77'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(other.closed, [1]);
+      expect(find.textContaining('Saved '), findsOneWidget);
+      await tap(tester, 'Fortuneo');
+      expect(find.text('€7.77'), findsNothing);
+      expect(client.starts, 0);
+      await tester.tap(find.byTooltip('Choose your bank'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Test Bank');
+      expect(find.text('€7.77'), findsOneWidget);
+      expect(other.starts, 1);
+    },
+  );
+
+  Future<void> request(WidgetTester tester) async {
+    await open(tester);
+    client.events.addAll([
+      {'prompt': 'confirm'},
+      {'prompt': 'code'},
+      'done',
+      result(987),
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    expect(calls, isEmpty);
+    await action(tester, 'Request one SMS');
+    expect(calls, ['start', 'read']);
+    expect(client.answers, ['yes']);
+  }
+
+  testWidgets(
+    'consented SMS fills six digits behind the lock and waits for verification',
+    (tester) async {
+      final arriving = Completer<String?>();
+      receive = () => arriving.future;
+      await request(tester);
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field.first).autofillHints, [
+        AutofillHints.oneTimeCode,
+      ]);
+      await leave(tester);
+      arriving.complete('012345');
+      await tester.pump();
+      expect(field, findsNothing);
+      await action(tester, 'Unlock with biometrics');
+      expect(
+        tester.widgetList<TextField>(field).map((w) => w.controller!.text),
+        '012345'.split(''),
+      );
+      expect(client.answers, ['yes']);
+      await tap(tester, 'Verify sign-in');
+      expect(client.answers, ['yes', '012345']);
+      expect(calls.last, 'stop');
+      expect(utf8.decode(stored!), isNot(contains('012345')));
+    },
+  );
+
+  testWidgets(
+    'manual digits advance, allow correction and survive a late SMS',
+    (tester) async {
+      final arriving = Completer<String?>();
+      receive = () => arriving.future;
+      await request(tester);
+      final field = find.byType(TextField);
+      Future<void> enter(int index, String value) async {
+        await tester.enterText(field.at(index), value);
+        await tester.pump();
+      }
+
+      await enter(0, '0');
+      expect(tester.widget<TextField>(field.at(1)).focusNode!.hasFocus, isTrue);
+      await enter(1, '');
+      expect(tester.widget<TextField>(field.first).focusNode!.hasFocus, isTrue);
+      await tester.tap(field.first);
+      await enter(0, '03');
+      arriving.complete('111111');
+      await tester.pump();
+      for (var i = 1; i < 6; i++) {
+        await enter(i, '$i');
+      }
+      await tap(tester, 'Verify sign-in');
+      expect(client.answers, ['yes', '312345']);
+    },
+  );
+
+  testWidgets('cancelling while waiting for consent discards any result', (
+    tester,
+  ) async {
+    final arriving = Completer<String?>();
+    receive = () => arriving.future;
+    await request(tester);
+    await tap(tester, 'Cancel');
+    expect(calls.last, 'stop');
+    arriving.complete('123456');
+    await tester.pump();
+    expect(client.answers, ['yes']);
+    expect(client.closed, [1]);
+  });
+
+  testWidgets('unavailable SMS service leaves paste available', (tester) async {
+    await open(tester);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(sms, (call) async {
+          if (call.method == 'start') {
+            throw PlatformException(code: 'unavailable');
+          }
+          throw MissingPluginException();
+        });
+    client.events.addAll([
+      {'prompt': 'confirm'},
+      {'prompt': 'code'},
+      'done',
+      result(999),
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Request one SMS');
+    await tester.enterText(find.byType(TextField).last, '123456');
+    await tester.pump();
+    await tap(tester, 'Verify sign-in');
+    expect(client.answers, ['yes', '123456']);
+  });
+
+  testWidgets('a lock during SMS setup cannot send the confirmation', (
+    tester,
+  ) async {
+    await open(tester);
+    final waiting = Completer<void>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(sms, (call) async {
+          if (call.method == 'start') await waiting.future;
+          return null;
+        });
+    client.events.add({'prompt': 'confirm'});
+    await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Request one SMS');
+    await leave(tester);
+    waiting.complete();
+    await tester.pumpAndSettle();
+    expect(client.closed, [1]);
+    expect(client.answers, isEmpty);
+  });
 
   testWidgets('enrollment is required before sign-in', (tester) async {
     enrolled = false;
