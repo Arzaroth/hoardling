@@ -150,13 +150,13 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     await save(reply);
   }
 
-  Future<void> save(Json reply) async {
+  Future<void> save(Json reply, {bool pdf = false}) async {
     try {
       final data = base64Decode(reply['archive']! as String);
       try {
         await const MethodChannel(
           'hoardling/export',
-        ).invokeMethod<void>('save', data);
+        ).invokeMethod<void>(pdf ? 'pdf' : 'save', data);
       } finally {
         data.fillRange(0, data.length, 0);
       }
@@ -223,6 +223,15 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
 
   Future<void> select(int index) async {
     final row = rows[index];
+    if (row['edit'] == 'pdf') {
+      final reply = await run({
+        'op': 'select',
+        'version': version,
+        'index': index,
+      });
+      if (mounted && reply != null) await save(reply, pdf: true);
+      return;
+    }
     if (row['edit'] == 'read') {
       final reply = await run({
         'op': 'select',
@@ -426,7 +435,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
               if (task == BankTask.documents) ...[
                 datePicker(),
                 const Text(
-                  'Up to 20 results. Narrow the date range to find older statements.',
+                  'Up to 20 results. Choose a PDF to save it outside the app lock. Select a private location.',
                 ),
                 const SizedBox(height: 12),
               ],
@@ -522,7 +531,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                               color: theme.colorScheme.primary,
                             )
                           : null,
-                      trailing: row['edit'] == null
+                      trailing: row['edit'] == 'pdf'
+                          ? const Icon(Icons.picture_as_pdf_outlined)
+                          : row['edit'] == null
                           ? null
                           : const Icon(Icons.chevron_right),
                       onTap: busy || row['edit'] == null

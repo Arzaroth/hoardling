@@ -58,6 +58,7 @@ pub(super) struct Workspace {
 }
 
 enum Choice {
+    Document(forms::Document),
     Control(forms::Control),
     Payee(forms::Payee),
     Virtual(cards::Existing),
@@ -97,9 +98,10 @@ impl Workspace {
                 end,
             } => {
                 self.reset();
-                current(account)
-                    .ok_or(STALE)
-                    .and_then(|id| forms::statements(s, key, id, &start, &end))
+                current(account).ok_or(STALE).and_then(|id| {
+                    forms::statements(s, key, id, &start, &end, &mut self.choices)
+                        .map(|rows| json!({"rows":rows,"version":self.version}))
+                })
             }
             Action::History {
                 account,
@@ -128,6 +130,7 @@ impl Workspace {
             },
             Action::Select { version, index } if self.version == version => {
                 match self.choices.get(index) {
+                    Some(Choice::Document(doc)) => doc.download(s, key),
                     Some(Choice::Message(id, kind)) => message(s, key, *id, kind),
                     _ => Err(STALE),
                 }

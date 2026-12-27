@@ -36,13 +36,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/export")
             .setMethodCallHandler { call, result ->
                 val data = call.arguments as? ByteArray
-                if (call.method != "save" || data == null || archive != null || !hasWindowFocus()) {
+                val pdf = call.method == "pdf"
+                if ((!pdf && call.method != "save") || data == null || archive != null || !hasWindowFocus()) {
                     result.error("unavailable", null, null)
                 } else {
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/zip")
-                        .putExtra(Intent.EXTRA_TITLE, "Hoardling-history.zip")
+                        .setType(if (pdf) "application/pdf" else "application/zip")
+                        .putExtra(Intent.EXTRA_TITLE, if (pdf) "Hoardling-statement.pdf" else "Hoardling-history.zip")
                     archive = data
                     try {
                         startActivityForResult(intent, 29047)
@@ -72,9 +73,9 @@ class MainActivity : FlutterActivity() {
             kotlin.concurrent.thread {
                 val message = try {
                     checkNotNull(app.contentResolver.openOutputStream(uri)).use { it.write(bytes) }
-                    "History saved"
+                    "File saved"
                 } catch (_: Exception) {
-                    "Could not save history"
+                    "Could not save file"
                 } finally {
                     bytes.fill(0)
                 }

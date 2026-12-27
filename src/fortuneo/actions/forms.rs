@@ -349,7 +349,8 @@ pub(super) fn statements(
     id: &str,
     start: &str,
     end: &str,
-) -> Result<Value> {
+    choices: &mut Vec<Choice>,
+) -> Result<Vec<Value>> {
     date_range(start, end)?;
     let doc = fetch(
         s,
@@ -368,8 +369,40 @@ pub(super) fn statements(
     if statement_account(&result)? != account {
         return Err(BAD);
     }
-    let rows = table_rows(&result, "documents", "#table_resultat")?;
-    Ok(json!({"rows":rows,"version":0}))
+    let mut rows = table_rows(&result, "documents", "#table_resultat")?;
+    let documents = selector("#table_resultat tbody > tr");
+    let entries = result.select(&documents).collect::<Vec<_>>();
+    if entries.len() != rows.len()
+        || !result
+            .select(&selector("[data-ftodocuments_verifierdocumentprotege]"))
+            .any(|n| {
+                n.value()
+                    .attr("data-ftodocuments_verifierdocumentprotege")
+                    .is_some_and(|v| v.contains("fr/prive/mes-comptes/consulter-doc.jsp'"))
+            })
+    {
+        return Ok(rows);
+    }
+    for (row, node) in rows.iter_mut().zip(entries) {
+        let attr = |name| node.value().attr(name).and_then(|v| label(&json!(v)));
+        if let (Some(reference), Some(title)) = (
+            attr("data-ftodocuments_iddocument"),
+            attr("data-ftodocuments_libelledocument"),
+        ) {
+            row["edit"] = json!("pdf");
+            choices.push(Choice::Document(Document {
+                reference,
+                title,
+                account: account.to_owned(),
+                id: id.to_owned(),
+                start: start.to_owned(),
+                end: end.to_owned(),
+            }));
+        } else {
+            choices.push(Choice::Ambiguous);
+        }
+    }
+    Ok(rows)
 }
 
 const EXTERNAL: &str = "realiser-operations/gerer-comptes-externes";
@@ -779,4 +812,43 @@ fn statement_fields<'a>(
         ("typeDocumentSelectionne", "TOUS"),
         ("longueur", "20"),
     ]
+}
+
+pub(super) struct Document {
+    reference: String,
+    title: String,
+    account: String,
+    id: String,
+    start: String,
+    end: String,
+}
+impl Document {
+    pub(super) fn download(&self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
+        let req = s
+            .client
+            .post(endpoint(&format!("{base}/consulter-doc.jsp")))
+            .form(&[
+                ("libelleDocument", self.title.as_str()),
+                ("identifiantDocument", self.reference.as_str()),
+                ("appelAjax", "true"),
+            ]);
+        let gate = s.body(request(req, key, &self.id))?;
+        let answer = std::str::from_utf8(&gate).map_err(|_| BAD)?;
+        if answer.trim() != "afficher_pdf_ok" {
+            s.retain_session = true;
+            return Err(
+                "Fortuneo did not clear this PDF for download. It may require separate bank verification.",
+            );
+        }
+        let req=s.client.post(endpoint("mabanque-bff/api/v1/PdfStruts/Ereleve.pdf?source=/sources/bourse&url=afficherDocument.do"))
+            .query(&[("identifiantDocument",&self.reference),("libelleDocument",&self.title)])
+            .form(&statement_fields(&self.start,&self.end,&self.account));
+        let data = s.body(request(req, key, &self.id))?;
+        if !data.starts_with(b"%PDF-") || !data.trim_ascii_end().ends_with(b"%%EOF") {
+            return Err(BAD);
+        }
+        Ok(json!({"archive":STANDARD.encode(data)}))
+    }
 }
