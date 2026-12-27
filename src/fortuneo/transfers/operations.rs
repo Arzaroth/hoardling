@@ -99,8 +99,22 @@ struct Pair {
     limit: TransferLimit,
     debit: String,
     recipient: String,
-    owner: String,
-    iban: String,
+    destination: Destination,
+}
+
+#[derive(PartialEq)]
+enum Destination {
+    Beneficiary { owner: String, iban: String },
+    Own(own::Route),
+}
+
+impl Destination {
+    fn route(&self) -> Option<own::Route> {
+        match self {
+            Self::Own(route) => Some(route.clone()),
+            Self::Beneficiary { .. } => None,
+        }
+    }
 }
 
 impl Operations {
@@ -254,9 +268,13 @@ impl WebReader<'_> {
             _ => Err(UNAVAILABLE_ACTION),
         };
         result.map_err(|e| match e {
-            OUTCOME | EXPIRED | UNAVAILABLE_ACTION | INELIGIBLE | CLOSE_MATCH | BAD_DATE => {
-                ReadError::Unavailable(e)
-            }
+            OUTCOME
+            | EXPIRED
+            | UNAVAILABLE_ACTION
+            | INELIGIBLE
+            | CLOSE_MATCH
+            | own::UNVERIFIED
+            | BAD_DATE => ReadError::Unavailable(e),
             _ => self.error(e),
         })
     }
@@ -292,7 +310,11 @@ impl WebReader<'_> {
         target: Product,
         minor: i64,
         timing: &'static str,
+        route: Option<own::Route>,
     ) -> Result<Pair> {
+        if target.provider == "ACC" && !route.as_ref().is_some_and(|r| r.allows(timing)) {
+            return Err(own::UNVERIFIED);
+        }
         let req = self
             .session
             .client
@@ -318,19 +340,11 @@ impl WebReader<'_> {
         };
         if product(from).as_ref() != Some(&source)
             || product(to).as_ref() != Some(&target)
-            || from["type"] != "current-account"
-            || to["type"] != "external-account"
             || source.provider != "ACC"
-            || target.provider != "BEN"
-            || to["active"] != true
             || from["balance"]["currency"] != "EUR"
             || !bound(&from["balance"])
                 .flatten()
                 .is_some_and(|balance| balance >= minor)
-            || !to["alertMessages"].as_array().is_some_and(|a| {
-                a.iter()
-                    .all(|v| v["type"] == "STATIC" && v["key"] == "BENEFICIARY_IBAN")
-            })
         {
             return Err(UNAVAILABLE_ACTION);
         }
@@ -344,17 +358,41 @@ impl WebReader<'_> {
                     && v.maximum.is_some_and(|n| minor <= n)
             })
             .ok_or(UNAVAILABLE_ACTION)?;
-        let iban = required(&to["maskedIban"])?;
-        reports::ending(&to["maskedIban"]).ok_or(UNAVAILABLE_ACTION)?;
+        let (debit, recipient, destination) = match (target.provider.as_str(), route) {
+            ("ACC", Some(route)) if route.matches(from, to) => {
+                let (debit, credit) = route.confirm(self)?;
+                (debit, credit, Destination::Own(route))
+            }
+            ("BEN", None)
+                if from["type"] == "current-account"
+                    && to["type"] == "external-account"
+                    && to["active"] == true
+                    && to["alertMessages"].as_array().is_some_and(|a| {
+                        a.iter()
+                            .all(|v| v["type"] == "STATIC" && v["key"] == "BENEFICIARY_IBAN")
+                    }) =>
+            {
+                let iban = required(&to["maskedIban"])?;
+                reports::ending(&to["maskedIban"]).ok_or(UNAVAILABLE_ACTION)?;
+                (
+                    required(&from["label"])?,
+                    required(&to["label"])?,
+                    Destination::Beneficiary {
+                        owner: required(&to["ownerName"])?,
+                        iban,
+                    },
+                )
+            }
+            _ => return Err(UNAVAILABLE_ACTION),
+        };
         Ok(Pair {
             source,
             target,
             timing,
             limit,
-            debit: required(&from["label"])?,
-            recipient: required(&to["label"])?,
-            owner: required(&to["ownerName"])?,
-            iban,
+            debit,
+            recipient,
+            destination,
         })
     }
 
@@ -377,13 +415,13 @@ impl WebReader<'_> {
         Ok(options)
     }
 
-    fn check_beneficiary(&mut self, pair: &Pair) -> Result<String> {
+    fn check_beneficiary(&mut self, pair: &Pair, owner: &str) -> Result<String> {
         let req=self.session.client.post(format!("{API}/payment-api/v1/beneficiary-check")).header("apikey",&self.key).header(ORIGIN,SITE).json(&json!({
             "debitedAccountId":pair.source.id,"beneficiaryAccountId":pair.target.id,"async":false,"regulatory":true
         }));
         let check = self.session.json(req)?;
         if check["activeFeature"] != true
-            || check["testedName"] != pair.owner
+            || check["testedName"] != owner
             || check["nameOrIdentificationMatch"]["matchType"] != "NAME"
         {
             return Err(UNAVAILABLE_ACTION);
@@ -423,16 +461,20 @@ impl WebReader<'_> {
         let source = row.source.clone().ok_or(EXPIRED)?;
         let target = row.targets.get(to).cloned().flatten().ok_or(EXPIRED)?;
         let (kind, title, trigger) = schedule(&timing, time::OffsetDateTime::now_utc().date())?;
-        let pair = self.pair(source, target, minor, kind)?;
-        let check_title = self.check_beneficiary(&pair)?;
+        let route = row.internal[to].clone();
+        let pair = self.pair(source, target, minor, kind, route)?;
+        let detail = match &pair.destination {
+            Destination::Beneficiary { owner, iban } => {
+                let title = self.check_beneficiary(&pair, owner)?;
+                format!("{owner}\n{iban}\n{title}")
+            }
+            Destination::Own(_) => "Between your Fortuneo accounts".into(),
+        };
         let mut summary = format!(
-            "{title} · {} EUR\n\nFrom {}\nTo {}\n{}\n{}\n{}\n\nReference: {reference}",
+            "{title} · {} EUR\n\nFrom {}\nTo {}\n{detail}\n\nReference: {reference}",
             euros(minor),
             pair.debit,
-            pair.recipient,
-            pair.owner,
-            pair.iban,
-            check_title
+            pair.recipient
         );
         let mut body = json!({"paymentMean":"CREDIT_ACCOUNT","fastExecution":kind=="instant","duplicateForcing":false,
             "sourceProduct":{"id":pair.source.id,"provider":pair.source.provider},
@@ -541,7 +583,13 @@ impl WebReader<'_> {
                 let minor = bound(&body["paymentValue"]["amount"])
                     .flatten()
                     .ok_or(EXPIRED)?;
-                if self.pair(pair.source.clone(), pair.target.clone(), minor, pair.timing)? != *pair
+                if self.pair(
+                    pair.source.clone(),
+                    pair.target.clone(),
+                    minor,
+                    pair.timing,
+                    pair.destination.route(),
+                )? != *pair
                 {
                     return Err(EXPIRED);
                 }
@@ -567,6 +615,7 @@ impl WebReader<'_> {
                 let created = Self::created(Session::classify(response).map_err(|_| OUTCOME)?)?;
                 let id = segment(&created["id"]).map_err(|_| OUTCOME)?;
                 if created["status"] != "CREATED"
+                    || matches!(&pair.destination,Destination::Own(route) if !route.order_matches(&created))
                     || (!created["endUsage"].is_null() && created["endUsage"] != body["endUsage"])
                     || !same_trigger(&created["trigger"], &body["trigger"])
                     || created["paymentValue"]["valueType"] != "FIX AMOUNT"

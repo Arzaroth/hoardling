@@ -301,6 +301,7 @@ pub struct TransferSource {
 
 #[derive(serde::Serialize)]
 pub struct Recipient {
+    pub own_account: bool,
     pub owner: Option<String>,
     pub nickname: Option<String>,
     pub bic: Option<String>,

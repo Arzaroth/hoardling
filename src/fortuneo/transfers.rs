@@ -1,6 +1,7 @@
 mod codes;
 mod name_check;
 mod operations;
+mod own;
 use super::*;
 use crate::engine::{
     Account, Reader, Reading, Recipient, ServiceInfo, ServiceQuery, TransferLimit, TransferSource,
@@ -21,6 +22,7 @@ struct Pairing {
     source: Option<Product>,
     targets: Vec<Option<Product>>,
     beneficiaries: Vec<Option<name_check::Identity>>,
+    internal: Vec<Option<own::Route>>,
 }
 
 pub(super) struct WebReader<'a> {
@@ -61,6 +63,7 @@ impl<'a> WebReader<'a> {
 
 impl Reader for WebReader<'_> {
     fn read(&mut self, previous: Option<&Reading>) -> std::result::Result<Vec<Account>, ReadError> {
+        self.directory.clear();
         self.actions.purchases.clear();
         self.correction = None;
         self.actions.invalidate_document();
@@ -126,6 +129,9 @@ impl Reader for WebReader<'_> {
                 .get(target)
                 .and_then(Option::as_ref)
                 .ok_or(STALE)?;
+            if to.provider == "ACC" {
+                return Err(STALE);
+            }
             let (mut view, check) = actions::verify(&mut self.session, &self.key, &from.id, &to.id)
                 .map_err(|e| self.error(e))?;
             if let Some(identity) = &row.beneficiaries[target]
@@ -184,9 +190,9 @@ impl Reader for WebReader<'_> {
                     .session
                     .json(request.query(&[("limits", false)]))
                     .map_err(|e| self.error(e))?;
-                let (sources, refs, partial) = directory(&value).ok_or(ReadError::Unavailable(
-                    "Could not read the Fortuneo beneficiary list.",
-                ))?;
+                let (sources, refs, partial) = directory(&value, reading).ok_or(
+                    ReadError::Unavailable("Could not read the Fortuneo beneficiary list."),
+                )?;
                 self.directory = refs;
                 Ok(ServiceInfo::Directory {
                     version: self.version,
@@ -210,6 +216,9 @@ impl Reader for WebReader<'_> {
                     .get(target)
                     .and_then(Option::as_ref)
                     .ok_or(STALE)?;
+                if dest.provider == "ACC" && row.internal[target].is_none() {
+                    return Err(STALE);
+                }
                 let request = request.query(&[
                     ("limits", "true"),
                     ("src-product-id", source.id.as_str()),
@@ -232,7 +241,15 @@ impl Reader for WebReader<'_> {
                     self.directory.clear();
                     return Err(STALE);
                 }
-                Ok(ServiceInfo::Limits(limits(to).ok_or(INCOMPLETE)?))
+                let mut limits = limits(to).ok_or(INCOMPLETE)?;
+                if dest.provider == "ACC" {
+                    let route = row.internal[target]
+                        .as_ref()
+                        .filter(|r| r.matches(from, to))
+                        .ok_or(STALE)?;
+                    limits.retain(|v| route.allows(v.kind));
+                }
+                Ok(ServiceInfo::Limits(limits))
             }
             query => self
                 .session
@@ -280,7 +297,10 @@ fn unique_products(rows: &[Value]) -> impl Iterator<Item = (&Value, Option<Produ
     )
 }
 
-fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)> {
+fn directory(
+    value: &Value,
+    reading: Option<&Reading>,
+) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)> {
     let rows = value.as_array()?;
     let mut sources = Vec::new();
     let mut refs = Vec::new();
@@ -301,6 +321,7 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
         let mut recipients = Vec::new();
         let mut targets = Vec::new();
         let mut beneficiaries = Vec::new();
+        let mut internal = Vec::new();
         for (target, dest) in unique_products(items) {
             if target.get("id").is_none()
                 && target.get("label").is_none()
@@ -313,9 +334,16 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
                 partial = true;
                 continue;
             };
-            let can_check_limits = key.is_some() && dest.is_some();
+            let own_account = target["provider"] == "ACC";
+            let route = reading
+                .filter(|_| own_account)
+                .and_then(|r| own::Route::select(source, target, r));
+            let can_check_limits =
+                key.is_some() && dest.is_some() && (!own_account || route.is_some());
+            internal.push(route);
             partial |= !can_check_limits;
             recipients.push(Recipient {
+                own_account,
                 owner: label(&target["ownerName"]),
                 nickname: label(&target["customLabel"]),
                 bic: label(&target["bicCode"]).filter(|v| {
@@ -356,6 +384,7 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
             source: key,
             targets,
             beneficiaries,
+            internal,
         });
     }
     if sources.is_empty() && !rows.is_empty() {

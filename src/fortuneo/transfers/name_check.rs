@@ -54,7 +54,7 @@ impl Identity {
             .header("apikey", &reader.key)
             .query(&[("limits", false)]);
         let data = reader.session.json(req).map_err(|e| reader.error(e))?;
-        let (_, pairs, _) = directory(&data).ok_or(STALE)?;
+        let (_, pairs, _) = directory(&data, None).ok_or(STALE)?;
         Ok(pairs
             .iter()
             .flat_map(|p| p.beneficiaries.iter().flatten())
