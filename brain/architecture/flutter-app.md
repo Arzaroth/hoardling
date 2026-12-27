@@ -28,6 +28,11 @@ after 30 seconds and stay out of the balance cache. Export writes the history ZI
 a destination chosen through the Android document picker. The resulting copy
 is outside the app lock.
 
+**Search bank history** loads the selected range on demand and filters rows
+locally. A date change clears the result. The statement dialog uses six OTP
+fields without automatic SMS consent and requires a separate verification
+tap. A successful code leaves the file picker closed until another selection.
+
 The transfer editor shows the timing options with usable limits for the
 selected recipient. A schedule needs a date and shows the recurrence in the
 review. Reopening the beneficiary list after editing refreshes the directory.

@@ -46,7 +46,13 @@ beneficiary, amount and reference in both apps.
   have been debited before deleting a card.
 - **More** includes **Approval status**, **Inbox**, **Write to Fortuneo**,
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
-  account details and **Export history**. Downloaded statements and ZIP files are outside the app lock. Choose a private destination.
+  account details and **Export history**. Downloaded statements and ZIP files
+  are outside the app lock. Choose a private destination.
+- In **More**, choose **Search bank history**, select a date range and tap
+  **Load activity**. Filter by label, date, debits or credits. This uses the
+  selected EUR current account and adds nothing to the saved balance.
+- When Fortuneo asks to unlock a statement, check that the six-digit code is
+  for document access. After verification, tap the statement again to save it.
 - After approval, open **More** then **Approval status** and check the
   original request. Approval alone does not establish transfer execution.
   Verify the result in Fortuneo before clearing the warning. If the session

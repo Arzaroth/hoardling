@@ -192,7 +192,15 @@ fixed bank origin and current-account headers derived from the latest reading.
 The parser reads known fields and tables without running scripts. Geographic
 protection changes require an unchanged form, a confirmation response and a
 matching reread. History export accepts a bank-generated archive name and ZIP
-signature. Statement search rejects a different returned account. Only a selected statement with a bank clearance marker can be downloaded from the fixed PDF path. Extra verification stops the export.
+signature. Statement search rejects a different returned account. Only a selected statement with a bank clearance marker can be downloaded from the fixed PDF path. For a supported document challenge the connector retains the hidden fields
+and submits the separate code only to the document verification route.
+A successful response returns to the list. Unknown challenges stop the export.
+
+The [history decoder](../../src/fortuneo/actions/archive.rs) reads one TXT
+member in memory, checks its size before and during decompression and
+requires the French column headings, both dates and one signed amount.
+It preserves repeated rows and sorts by operation date. An invalid row,
+more than 25,000 rows or more than 8 MiB of text rejects the entire result.
 
 [Order submission](../../src/fortuneo/transfers/operations.rs) verifies an
 active external recipient, execution-specific EUR limit, balance and exact name match.

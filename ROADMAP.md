@@ -44,6 +44,7 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Read Fortuneo transfer accounts, recipients, pair limits and current account card status natively.
 - [x] Add native reports for account details, forecasts, alerts, cards, virtual cards, virtual card activity, message subjects and service request statuses.
 - [x] Implement the private standard transfer and virtual card request flows through bank approval status with synthetic tests.
+- [x] Search dated EUR activity in memory and handle a separate document code before PDF export.
 - [x] Add statement search, history export, direct debits, scheduled order lists, messages, alert thresholds and geographic protection.
 - [x] Add reviewed calendar and instant transfers, instant status, existing virtual card controls, card settings and beneficiary name and label changes in the private prototype.
 

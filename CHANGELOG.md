@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Search older EUR current account activity by date and label. Filter debits and credits without saving an archive.
+- Verify a protected statement with its own six-digit code and select it again to download.
+
 - Save a statement PDF through the Android picker when Fortuneo clears the selected document.
 
 - Add scheduling and four recurring intervals, instant eligibility and delivery checks, transfer purposes, beneficiary edits, card controls and virtual card management. These private actions are tested offline only.

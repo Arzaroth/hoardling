@@ -46,6 +46,11 @@ exclusive. The bank must echo the reviewed execution type, calendar and UTC
 day before approval begins. The original order identifier stays in memory
 for instant delivery lookup. A lost session cannot resume that lookup.
 
+The archive request uses a selected EUR current account from the latest
+reading. It returns temporary rows outside the snapshot. Document verification
+requires the result version, row and one-use challenge. Cancellation consumes
+the challenge without a bank request.
+
 ## What is in a reading
 
 One connection covers a provider portfolio. The first successful refresh

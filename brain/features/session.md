@@ -123,8 +123,10 @@ session. Pending contactless activation disables further changes. An instant
 payment can still be pending after the approval challenge validates.
 
 A statement download uses the latest result version and the same account
-selection as the search. Extra verification ends the download. Hoardling
-does not reuse the login code for documents. A user-selected PDF remains
+selection as the search. A separate six-digit document challenge expires
+after two minutes, another service request, refresh or one attempt. A login
+code is never passed to this flow. After verification the owner selects the
+statement again. A user-selected PDF remains
 accessible outside the app after the bank session ends.
 
 ## Reusing a local session
