@@ -51,3 +51,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    "personalImplementation"("com.google.android.gms:play-services-auth-api-phone:18.0.2")
+    testImplementation("junit:junit:4.13.2")
+}
