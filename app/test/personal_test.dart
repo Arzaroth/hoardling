@@ -354,6 +354,112 @@ void main() {
     },
   );
 
+  testWidgets('activity search filters locally and resets on close', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await services(tester);
+    await tester.tap(find.byTooltip('Search activity'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'bakERY');
+    await tester.pumpAndSettle();
+    expect(find.text('Refund'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching payments.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bakery'), findsNWidgets(2));
+    expect(client.requests, [false, true]);
+  });
+
+  testWidgets(
+    'service menu opens only the requested report and keeps it out of saved data',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      for (final (name, kind) in [
+        ('My cards', ReportKind.cards),
+        ('Virtual cards', ReportKind.virtualCards),
+        ('Virtual card activity', ReportKind.virtualActivity),
+        ('Bank alerts', ReportKind.alerts),
+        ('Forecast', ReportKind.forecast),
+        ('Account details', ReportKind.accounts),
+        ('Message subjects', ReportKind.messages),
+        ('Service requests', ReportKind.requests),
+      ]) {
+        await tap(tester, 'More');
+        client.events.add(
+          service({
+            'report': [
+              {
+                'title': 'Synthetic label',
+                'ending': '0000',
+                'fields': [
+                  ['Status', 'ACTIVE'],
+                ],
+                'amounts': [
+                  ['Available', 250],
+                ],
+              },
+            ],
+          }),
+        );
+        await tap(tester, name);
+        final query = client.queries.last as ReportQuery;
+        expect((query.kind, query.account), (kind, 0));
+        expect(find.textContaining('Synthetic label'), findsOneWidget);
+        expect(find.text('ACTIVE'), findsOneWidget);
+        expect(find.text('€2.50'), findsOneWidget);
+        client.events.add(service({'report': []}));
+        await tap(tester, 'Refresh');
+        expect(find.textContaining('no entries'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      expect(stored, same(original));
+    },
+  );
+  testWidgets('open virtual cards from Cards and find recipient status', (
+    tester,
+  ) async {
+    await services(tester);
+    client.events.addAll([
+      service({'active_card': true}),
+      service({'report': []}),
+      service({
+        'directory': {
+          'version': 9,
+          'sources': [
+            {
+              'label': 'Test source',
+              'recipients': [
+                {
+                  'label': 'River',
+                  'ending': '0088',
+                  'active': false,
+                  'can_check_limits': true,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ]);
+    await tap(tester, 'Cards');
+    await tap(tester, 'Virtual cards');
+    expect((client.queries.last as ReportQuery).kind, ReportKind.virtualCards);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, 'Beneficiaries');
+    expect(find.textContaining('0088'), findsOneWidget);
+    expect(find.textContaining('Inactive'), findsOneWidget);
+  });
+
   testWidgets('lock discards a late directory response', (tester) async {
     await services(tester);
     final response = Completer<Object>();
@@ -1231,6 +1337,7 @@ void main() {
         DirectoryQuery(),
         LimitQuery(1, 0, 0),
         CardQuery(0),
+        ReportQuery(ReportKind.cards, 0),
       ]) {
         expect(await native.service(0, query), contains('error'));
       }
