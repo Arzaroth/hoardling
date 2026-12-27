@@ -359,20 +359,11 @@ pub(super) fn statements(
     )?;
     let account = statement_account(&doc)?;
     let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
+    let fields = statement_fields(start, end, account);
     let req = s
         .client
         .post(endpoint(&format!("{base}/rechercher-document.jsp")))
-        .form(&[
-            ("defaultSaisie", "false"),
-            ("triColonne", "-3"),
-            ("offset", "0"),
-            ("client", "true"),
-            ("dateDebut", start),
-            ("dateFin", end),
-            ("compteSelectionne", account),
-            ("typeDocumentSelectionne", "TOUS"),
-            ("longueur", "20"),
-        ]);
+        .form(&fields);
     let result = parse(s.body(request(req, key, id))?)?;
     if statement_account(&result)? != account {
         return Err(BAD);
@@ -770,4 +761,22 @@ impl Control {
         }
         Ok("Fortuneo confirmed the new card setting.")
     }
+}
+
+fn statement_fields<'a>(
+    start: &'a str,
+    end: &'a str,
+    account: &'a str,
+) -> [(&'static str, &'a str); 9] {
+    [
+        ("defaultSaisie", "false"),
+        ("triColonne", "-3"),
+        ("offset", "0"),
+        ("client", "true"),
+        ("dateDebut", start),
+        ("dateFin", end),
+        ("compteSelectionne", account),
+        ("typeDocumentSelectionne", "TOUS"),
+        ("longueur", "20"),
+    ]
 }

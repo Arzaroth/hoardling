@@ -147,6 +147,10 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       'format': format,
     });
     if (!mounted || reply == null) return;
+    await save(reply);
+  }
+
+  Future<void> save(Json reply) async {
     try {
       final data = base64Decode(reply['archive']! as String);
       try {
