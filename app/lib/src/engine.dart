@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 
 import 'model.dart';
+import 'sms.dart';
 
 @Native<Pointer<Utf8> Function(Pointer<Utf8>)>(symbol: 'hoardling_call')
 external Pointer<Utf8> _call(Pointer<Utf8> request);
@@ -148,9 +149,17 @@ class FortuneoReader implements BankReader {
   @override
   Future<SignInAnswer?> Function(Prompt)? ask;
   int? _handle;
+  bool _listening = false;
+
+  void _stopSms() {
+    if (!_listening) return;
+    _listening = false;
+    SmsConsent.stop();
+  }
 
   @override
   void close() {
+    _stopSms();
     if (_handle case final handle?) client.close(handle);
     _handle = null;
   }
@@ -173,11 +182,20 @@ class FortuneoReader implements BankReader {
     try {
       while (true) {
         final event = await _receive(handle, false);
-        if (event == 'done') return;
+        if (event == 'done') {
+          _stopSms();
+          return;
+        }
         final name = (event as Map<String, Object?>)['prompt'] as String;
         final prompt = Prompt.values.byName(name);
         final answer = await ask!(prompt);
         if (answer == null || _handle != handle) throw _cancelled;
+        if (prompt == Prompt.confirm) {
+          _listening = true;
+          await SmsConsent.start();
+          if (_handle != handle) throw _cancelled;
+        }
+        if (prompt == Prompt.code) _stopSms();
         _send(handle, answer.value);
         if (prompt == Prompt.customer) {
           final next = await _receive(handle, false);

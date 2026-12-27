@@ -50,6 +50,9 @@ Object error(String kind) => {
 
 void main() {
   const channel = MethodChannel('hoardling/snapshots');
+  const sms = MethodChannel('hoardling/sms');
+  final calls = <String>[];
+  late Future<String?> Function() receive;
   late _Client client;
   Uint8List? stored;
   bool enrolled = true;
@@ -57,6 +60,14 @@ void main() {
 
   setUp(() {
     client = _Client();
+    calls.clear();
+    receive = () async => null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(sms, (call) async {
+          calls.add(call.method);
+          if (call.method == 'read') return receive();
+          return null;
+        });
     stored = null;
     enrolled = true;
     denyUnlock = false;
@@ -185,9 +196,20 @@ void main() {
       await leave(tester);
       expect(client.answers, ['synthetic-id', 'test-input-é', 'yes']);
       await action(tester, 'Unlock with biometrics');
-      await tester.enterText(field, '1x2');
+      expect(field, findsNWidgets(6));
+      await tester.enterText(field.first, '1x2');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Verify sign-in'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(field.first, '012345');
+      await tester.pump();
       await tap(tester, 'Verify sign-in');
-      expect(client.answers, ['synthetic-id', 'test-input-é', 'yes', '12']);
+      expect(client.answers, ['synthetic-id', 'test-input-é', 'yes', '012345']);
       expect(client.requests, [false, false, false, false, false, true]);
       expect(find.textContaining('Cards and cash only'), findsOneWidget);
       final saved = utf8.decode(stored!);

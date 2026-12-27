@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'engine.dart';
+import 'otp.dart';
 import 'protection.dart';
 
 Future<SignInAnswer?> askSignIn(
@@ -45,6 +45,7 @@ class _SignInState extends State<_SignIn> {
     if (submitted || widget.access.locked) return;
     final value = widget.prompt == Prompt.confirm ? 'yes' : input.text;
     final secret = widget.prompt == Prompt.customer ? password.text : null;
+    if (widget.prompt == Prompt.code && value.length != 6) return;
     if (value.isEmpty || secret == '') return;
     submitted = true;
     input.clear();
@@ -69,7 +70,7 @@ class _SignInState extends State<_SignIn> {
       Prompt.code => (
         'SMS code',
         'Verify sign-in',
-        'Check the SMS is for this sign-in. Cancel if it mentions a payment, a recipient or any other action.',
+        'Allow Android to fill the code or enter six digits. Only use a sign-in SMS. Cancel if it mentions a payment, a recipient or any other action.',
       ),
     };
     final text = Theme.of(context).textTheme;
@@ -93,8 +94,18 @@ class _SignInState extends State<_SignIn> {
               _field('Password', password, AutofillHints.password),
             ],
             if (prompt == Prompt.code)
-              _field('SMS code', input, AutofillHints.oneTimeCode),
-            FilledButton(onPressed: submit, child: Text(action)),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: OtpFields(
+                  onChanged: (code) => setState(() => input.text = code),
+                ),
+              ),
+            FilledButton(
+              onPressed: prompt == Prompt.code && input.text.length != 6
+                  ? null
+                  : submit,
+              child: Text(action),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
@@ -106,23 +117,19 @@ class _SignInState extends State<_SignIn> {
   }
 
   Widget _field(String label, TextEditingController controller, String hint) {
-    final sms = hint == AutofillHints.oneTimeCode;
     final username = hint == AutofillHints.username;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: TextField(
         controller: controller,
-        autofocus: username || sms,
+        autofocus: username,
         obscureText: true,
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
         autofillHints: [hint],
-        keyboardType: sms
-            ? TextInputType.number
-            : TextInputType.visiblePassword,
+        keyboardType: TextInputType.visiblePassword,
         textInputAction: username ? TextInputAction.next : TextInputAction.done,
-        inputFormatters: sms ? [FilteringTextInputFormatter.digitsOnly] : null,
         decoration: InputDecoration(
           labelText: label,
           border: const OutlineInputBorder(),
