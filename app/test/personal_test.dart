@@ -479,6 +479,24 @@ void main() {
     ],
   });
 
+  testWidgets(
+    'statement search uses the current account and accepts a date range',
+    (tester) async {
+      await services(tester);
+      client.events.addAll([
+        workflow({'version': 0, 'rows': []}),
+        workflow({'version': 0, 'rows': []}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Statements');
+      expect((client.queries.last as ActionQuery).request['op'], 'statements');
+      await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Save');
+      expect(client.queries, hasLength(2));
+    },
+  );
+
   bool pending = false;
   void journal({bool unresolved = false}) {
     pending = unresolved;

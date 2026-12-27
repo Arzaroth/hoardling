@@ -266,3 +266,25 @@ fn inbox_page_identity_and_disambiguation() {
         },
     )
 }
+
+#[test]
+fn statement_search_binds_the_selected_account() {
+    let form = "<form name=RechercherDocumentForm><select name=compteSelectionne><option selected value=first>Example</option></select></form><table id=table_resultat><tbody><tr><td>Statement</td></tr></tbody></table>";
+    exercise(
+        vec![
+            body(form),
+            body(form.replace("first", "second")),
+            body(form),
+            body(form),
+        ],
+        |c| {
+            let query = || Statements {
+                account: 0,
+                start: "01/01/2026".into(),
+                end: "31/01/2026".into(),
+            };
+            assert!(c.action(query()).is_err());
+            assert_eq!(c.action(query()).unwrap()["rows"][0]["title"], "Statement");
+        },
+    );
+}
