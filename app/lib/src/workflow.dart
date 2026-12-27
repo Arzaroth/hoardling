@@ -580,32 +580,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
           setState(() => details = reply);
           conceal = Timer(const Duration(seconds: 30), hide);
         } else {
-          final purchases = (reply['rows']! as List).cast<Json>();
-          await showDialog<void>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text(row['title']! as String),
-              scrollable: true,
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (purchases.isEmpty) const Text('No purchases returned.'),
-                  for (final item in purchases)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(item['title']! as String),
-                      subtitle: Text(item['detail']! as String),
-                    ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Close'),
-                ),
-              ],
-            ),
-          );
+          await showCardPurchases(context, row['title']! as String, reply);
         }
         return;
       }
@@ -1595,4 +1570,37 @@ class _ForecastDetail extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> showCardPurchases(
+  BuildContext context,
+  String title,
+  Json reply,
+) async {
+  final purchases = (reply['rows']! as List).cast<Json>();
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (purchases.isEmpty) const Text('No purchases returned.'),
+          for (final item in purchases)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(item['title']! as String),
+              subtitle: Text(item['detail']! as String),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }

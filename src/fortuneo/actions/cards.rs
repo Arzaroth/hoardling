@@ -124,23 +124,7 @@ impl Existing {
         if reveal {
             return self.details(s);
         }
-        let request = s.client.get(format!("{VIRTUAL}/{}/transactions", self.id));
-        let body = s.body(request)?;
-        let data: Value = if body.is_empty() {
-            json!([])
-        } else {
-            serde_json::from_slice(&body).map_err(|_| BAD)?
-        };
-        let mut rows = Vec::new();
-        for row in data.as_array().ok_or(BAD)? {
-            if !row["card"]["contractId"].is_null() && row["card"]["contractId"] != self.id {
-                return Err(BAD);
-            }
-            let minor = amount(&row["transaction"]["amount"])?;
-            let sign = if minor < 0 { "-" } else { "" };
-            rows.push(json!({"title":label(&row["merchant"]["name"]).ok_or(BAD)?,"detail":format!("{} · {sign}{}",label(&row["transaction"]["date"]).ok_or(BAD)?,euros(minor.abs()))}));
-        }
-        Ok(json!({"rows":rows}))
+        purchases(s, &self.id)
     }
 
     pub(super) fn review(&self) -> (Change, String) {
@@ -180,4 +164,24 @@ impl Existing {
         }
         Ok("Fortuneo removed the virtual card from the active list.")
     }
+}
+
+pub(super) fn purchases(s: &mut Session, id: &str) -> Result<Value> {
+    let request = s.client.get(format!("{VIRTUAL}/{}/transactions", id));
+    let body = s.body(request)?;
+    let data: Value = if body.is_empty() {
+        json!([])
+    } else {
+        serde_json::from_slice(&body).map_err(|_| BAD)?
+    };
+    let mut rows = Vec::new();
+    for row in data.as_array().ok_or(BAD)? {
+        if !row["card"]["contractId"].is_null() && row["card"]["contractId"] != id {
+            return Err(BAD);
+        }
+        let minor = amount(&row["transaction"]["amount"])?;
+        let sign = if minor < 0 { "-" } else { "" };
+        rows.push(json!({"title":label(&row["merchant"]["name"]).ok_or(BAD)?,"detail":format!("{} · {sign}{}",label(&row["transaction"]["date"]).ok_or(BAD)?,euros(minor.abs()))}));
+    }
+    Ok(json!({"rows":rows}))
 }
