@@ -343,64 +343,6 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 icon: const Icon(Icons.add_card),
                 label: Text(Operation.card.title),
               ),
-            if (!widget.account.needsSignIn && !busy)
-              for (final task in switch (widget.section) {
-                FortuneoSection.forecast => [
-                  BankTask.upcoming,
-                  BankTask.authorizations,
-                  BankTask.deferred,
-                  BankTask.holds,
-                ],
-                FortuneoSection.cards => [
-                  BankTask.region,
-                  BankTask.limits,
-                  BankTask.contactless,
-                  BankTask.online,
-                  BankTask.thresholds,
-                  BankTask.authorizations,
-                  BankTask.deferred,
-                ],
-                FortuneoSection.virtual => [BankTask.manage],
-                FortuneoSection.transfers => [
-                  BankTask.orders,
-                  BankTask.upcoming,
-                ],
-                FortuneoSection.beneficiaries => [
-                  BankTask.payees,
-                  BankTask.external,
-                ],
-                FortuneoSection.alerts => [
-                  BankTask.thresholds,
-                  BankTask.subscriptions,
-                ],
-                FortuneoSection.messages => [BankTask.inbox, BankTask.contact],
-                FortuneoSection.requests => [BankTask.requests],
-                _ => <BankTask>[],
-              })
-                TextButton.icon(
-                  onPressed: () async {
-                    await openTask(
-                      context,
-                      widget.account,
-                      widget.reader,
-                      task,
-                    );
-                    if (mounted &&
-                        !widget.account.needsSignIn &&
-                        (task == BankTask.payees ||
-                            task == BankTask.manage ||
-                            task == BankTask.thresholds ||
-                            task == BankTask.requests)) {
-                      load();
-                    }
-                  },
-                  icon: Icon(task.icon),
-                  label: Text(
-                    cards && task == BankTask.thresholds
-                        ? 'Card alerts'
-                        : task.title,
-                  ),
-                ),
             if (widget.account.needsSignIn)
               const Text('Return to the account and sign in to Fortuneo.')
             else if (requiresCurrent && !current)
@@ -469,6 +411,67 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                         : 'Reload beneficiaries',
                   ),
                 ),
+              if (!busy)
+                for (final task in switch (widget.section) {
+                  FortuneoSection.forecast => [
+                    BankTask.upcoming,
+                    BankTask.authorizations,
+                    BankTask.deferred,
+                    BankTask.holds,
+                  ],
+                  FortuneoSection.cards => [
+                    BankTask.region,
+                    BankTask.limits,
+                    BankTask.contactless,
+                    BankTask.online,
+                    BankTask.thresholds,
+                    BankTask.authorizations,
+                    BankTask.deferred,
+                  ],
+                  FortuneoSection.virtual => [BankTask.manage],
+                  FortuneoSection.transfers => [
+                    BankTask.orders,
+                    BankTask.upcoming,
+                  ],
+                  FortuneoSection.beneficiaries => [
+                    BankTask.payees,
+                    BankTask.external,
+                  ],
+                  FortuneoSection.alerts => [
+                    BankTask.thresholds,
+                    BankTask.subscriptions,
+                  ],
+                  FortuneoSection.messages => [
+                    BankTask.inbox,
+                    BankTask.contact,
+                  ],
+                  FortuneoSection.requests => [BankTask.requests],
+                  _ => <BankTask>[],
+                })
+                  TextButton.icon(
+                    onPressed: () async {
+                      await openTask(
+                        context,
+                        widget.account,
+                        widget.reader,
+                        task,
+                      );
+                      if (mounted &&
+                          !widget.account.needsSignIn &&
+                          (task == BankTask.payees ||
+                              task == BankTask.manage ||
+                              task == BankTask.thresholds ||
+                              task == BankTask.requests)) {
+                        load();
+                      }
+                    },
+                    icon: Icon(task.icon),
+                    label: Text(
+                      cards && task == BankTask.thresholds
+                          ? 'Card alerts'
+                          : task.title,
+                    ),
+                  ),
               if (directory case final data?) ...directoryView(data),
               if (report case final rows?) ...[
                 if (rows.isEmpty)
