@@ -18,13 +18,18 @@ Disconnect ends local access. It does not revoke a remote session.
 
 ## What is in a reading
 
-One connection covers one account. Its first successful refresh pins the
-account reference, product, currency code and scale. Never join references
+One connection covers a provider portfolio. The first successful refresh
+pins every reference, product, currency code and scale. The primary account
+keeps the existing single-account interface. `Reading::accounts` iterates
+over it and all additional accounts. Never join references
 across connections. Amounts use signed integer minor units with the
 account's scale. Zero and duplicate entries are valid. A returned empty
 list and a missing list have different meanings. The latter fails the read.
 
-Fortuneo supplies one EUR current account. Transactions retain bank order
+The [Fortuneo portfolio](../decisions/DEC-20261227-a9bfc9-fortuneo-portfolio.md)
+uses EUR balances. Current and savings accounts request transaction data.
+Other supported groups carry balances or outstanding principal only.
+Transactions retain bank order
 and four optional dates. ISO values preserve the bank's representation.
 Numeric timestamps are Unix milliseconds. The label preference is display,
 simplified, then original. Pending activity may be included. The paged
@@ -36,18 +41,21 @@ and dates across two reads and rejects empty history.
 
 - `Unavailable` leaves the reader available for a later explicit refresh.
   Fortuneo uses it for a read-stage 404 without a challenge or a local
-  decoding failure on a checked JSON response.
+  decoding failure on a checked JSON response. A paused request,
+  connectivity failure, rate limit or service outage also preserves the
+  session. The user must initiate a new read.
 - `SignInRequired` means the reader cannot continue. This includes expiry,
   refusal and verification requests. Never start a new login automatically.
 - `AccountChanged` stops the reader before publishing mismatched data.
-- `Stopped` ends the reader on other failures, such as a transport error.
+- `Stopped` ends the reader on other failures, such as an unsupported response.
 
 In each case the last good reading keeps its timestamp. A new connection
 starts empty. The engine writes no balance, transaction, password or SMS code to disk.
 
-The Fortuneo reader uses a new in-memory HTTP client. It checks a fixed
-five-minute limit before each read request. Either elapsed time or a
-backward wall clock can stop it. A response already in flight can finish.
+The Fortuneo reader uses a new in-memory HTTP client. The
+[session](../decisions/DEC-20261227-33323a-fortuneo-foreground-session.md)
+has no application deadline. The server may reject it at any time.
+A request already in flight can finish.
 Refresh cannot invoke the sign-in callback. The reader never touches the
 probe's saved cookies. See [mobile authentication](fortuneo-mobile.md)
 for the current limits.

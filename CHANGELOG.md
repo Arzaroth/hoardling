@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep private Fortuneo sessions in memory across biometric locks. Refresh explicitly until Fortuneo refuses the session. Sign out locally to drop it.
+- Switch between supported EUR accounts offline. Filter activity by month and follow up to 64 pages of the card and ATM feed.
+
 - Use Android code suggestions by default. Turn on **Fill from SMS** before requesting a code to use Google's one-message prompt for that sign-in.
 
 - Return from a password manager or Messages in under 30 seconds during sign-in without another biometric prompt. Leaving the account still locks immediately.

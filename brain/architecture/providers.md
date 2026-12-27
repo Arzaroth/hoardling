@@ -1,7 +1,7 @@
 # Adding a bank provider
 
 A provider owns one bank integration. The [read engine](read-engine.md)
-returns one account and its activity to the caller. The separate probe
+returns all accounts in a single reading to the caller. The separate probe
 returns a count after comparing two snapshots.
 
 ## Implement a provider
@@ -26,9 +26,8 @@ returns a count after comparing two snapshots.
    incomplete pages and unsupported rows. Never discard unknown rows to
    make a comparison pass.
 6. The snapshot comparison ignores ordering and preserves duplicates.
-   Keep comparisons within a provider. A future multi-account store will
-   need provider, connection and account identifiers plus currency and
-   scale. Local biometric unlock and bank authorization need separate
+   Keep comparisons within a provider. The [portfolio](read-engine.md) pins account identities and currency
+   within one connection. Cross-session merging remains unsupported. Local biometric unlock and bank authorization need separate
    states. A local unlock alone cannot authorize a fresh bank read.
 
 ## Build without a personal account

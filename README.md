@@ -17,15 +17,17 @@ describes the differences between the current interfaces and this probe.
 
 ## Application library
 
-The [read engine](brain/architecture/read-engine.md) exposes a single
-account, balance and transactions. Sign-in is explicit. Refresh uses the
+The [read engine](brain/architecture/read-engine.md) exposes a portfolio
+of accounts, balances and available activity. Sign-in is explicit. Refresh uses the
 active session without prompting. The last successful reading stays in
 memory until disconnect or drop. Android can save an encrypted copy of the last successful reading.
 
 ## Hoardling Private for Android
 
 This separate [Flutter prototype](brain/architecture/flutter-app.md) reads
-one Fortuneo EUR current account. It uses the website sign-in flow. The
+Fortuneo EUR accounts through the website sign-in flow. The [native
+banking actions plan](brain/features/native-actions.md) covers future transfers,
+beneficiaries, card controls and virtual cards. The
 Android path has synthetic tests and still needs a private phone trial.
 Keep the official app for approvals, payments and anything missing here.
 
@@ -63,16 +65,22 @@ the new package.
    allowing access. This choice applies to one request.
    Tap **Verify sign-in** to submit. Cancel on any unexpected request,
    payment or recipient. Never share credentials, codes or account data.
-4. Compare the balance and receipt time with the bank before relying on
-   the result. Activity can include pending items. Some accounts only
-   return card payments and cash withdrawals.
-5. Tap **Refresh** or pull down while connected. The reader stops making
-   new requests five minutes after authorization, or sooner on refusal.
-   Leaving the account screen or tapping **Lock** ends the local connection.
-6. Unlock offline and select the bank to see the last successful reading and its original
-   time. Sign in explicitly for fresh data. A successful new reading
-   replaces the previous one in full. Use **Delete saved data** on the
-   lock screen before changing users.
+4. Compare each balance and receipt time with the bank before relying on
+   it. Use the account selector to switch products. Current and savings
+   accounts request activity. The paged view can return up to 64 pages
+   of card and ATM activity. The list view covers what the bank supplies.
+   Use **All months** to filter a multi-month reading. Other supported
+   groups show balances or mortgage principal only.
+5. Tap **Refresh** or pull down while connected. The app shows the sign-in
+   time and whether it used SMS. Locking or switching apps pauses the
+   connection. The app keeps the session only in memory and sends no
+   keepalive requests. Fortuneo can reject it at any time.
+6. Unlock offline to see the last successful reading and its original time.
+   **Refresh** tries the existing session. A refusal, account change or
+   app restart can require a new sign-in. A successful read replaces the
+   previous portfolio in full. An incomplete read keeps the last snapshot.
+7. **Sign out** ends local session reuse while keeping the saved reading.
+   Use **Delete saved data** on the lock screen before changing users.
 
 Hoardling stores no customer ID, password, SMS code or session in its
 encrypted copy. Input still passes through Android, Flutter and Rust.

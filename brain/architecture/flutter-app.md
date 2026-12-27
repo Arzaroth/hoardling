@@ -13,8 +13,15 @@ The [bank picker](../decisions/DEC-20261227-b18507-bank-picker-and-sms.md)
 lists the registered readers after setup or a full unlock. Selecting a
 bank opens its locally saved reading by bank ID. Fortuneo is the only
 live option. **Sign in to Fortuneo** starts a connection. Pulling down
-cannot start one. Back closes the selected reader. A manual lock drops
-the handle and discards the navigator. Deletion returns to setup.
+cannot start one. Back and lock pause requests. Lock discards the
+navigator. **Sign out** ends the local connection and keeps saved data.
+Deleting saved data ends the connection and returns to setup.
+
+The account selector switches between products in one complete reading.
+Products of the same kind use ordinal labels. A month filter appears
+when multiple periods are present. Both work offline. Raw account IDs
+stay in Rust. A saved reading from an older build defaults to one current
+account. See the [portfolio contract](read-engine.md).
 
 By default, **Request one SMS** confirms delivery to Rust without
 starting a listener. The first field accepts a whole-code autofill
@@ -46,7 +53,7 @@ groups the customer ID and password so Android can fill both in one
 operation. Tapping **Sign in** supplies the ID to Rust. Flutter passes
 the password only if the next prompt on that handle requests it.
 
-Backgrounding normally disconnects. During a private sign-in prompt,
+Backgrounding normally locks the app and pauses bank requests. During a private sign-in prompt,
 Flutter hides the navigator, blocks submission and keeps the form mounted.
 This preserves the Android autofill connection. The [sign-in grace period](../decisions/DEC-20261227-91fe37-sign-in-grace-and-sms.md)
 allows a return from any app in under 30 seconds with the screen on
@@ -55,7 +62,7 @@ the expiry callback was delayed. Screen off, expiry or a failed check
 requires another biometric unlock. Returning never submits an answer.
 The draft stays in memory. Cancellation, process loss or five minutes
 from opening that prompt discards it. Returning cannot extend the deadline.
-After submission, leaving during a network operation still disconnects.
+Leaving during incomplete authentication cancels that attempt.
 
 The native worker drives the existing [website protocol](connectors.md).
 `hoardling_open` allocates a new handle. An isolate waits in `hoardling_next`
@@ -66,10 +73,13 @@ copy. The JSON channel never carries answers. The UI masks input and
 cancels the autofill context on disposal. Managed strings, keyboard and
 system input handling remain outside the buffer wipe.
 
-A refresh cannot ask for input. A five-minute idle timeout releases a
-waiting worker. The bank reader separately enforces its original five-minute
-deadline from authorization. `hoardling_close` invalidates the handle.
-The provider checks it before each request. An in-flight request may
+A refresh cannot ask for input. An authenticated worker waits for explicit
+commands with no idle deadline. The sign-in time and SMS indicator last
+only for the current session. `hoardling_pause` gates subsequent requests
+while the app is locked. Unlock makes no request. The next explicit refresh
+resumes dispatch. `hoardling_close` invalidates the handle on sign-out,
+deletion, termination or loss of the connection. The provider checks
+the handle before each request. An in-flight request may
 finish, but its result cannot update the next visit. The live bridge
 blocks transport on non-Android hosts.
 
@@ -100,8 +110,8 @@ ignores the offset.
 - A failed refresh keeps the previous balance, payments and time, and says so.
 - `unavailable` offers another refresh. Any other error waits for the user
   to sign in again. The app never does that on its own.
-- Personal mode labels an existing snapshot **Previous sign-in** until a
-  successful read replaces it. The app never merges readings across sessions.
+- Personal mode distinguishes a saved copy from the active session and
+  **Previous sign-in** data. The app never merges readings across sessions.
   The demo clears a current reading on reconnect.
 - The end of the list says whether the bank returned cards and cash only.
 - The dragon moves only during a refresh, and stays still with reduced motion.

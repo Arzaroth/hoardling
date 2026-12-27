@@ -1,7 +1,9 @@
 # Interpreting results
 
 The rules below apply to the CLI. The [library](../architecture/read-engine.md)
-separates sign-in and single reads and keeps a timestamped result in memory.
+separates sign-in and portfolio reads and keeps a timestamped result in memory.
+The five-minute keyring limit applies only to the Linux probe. The private
+Android app can reuse an authorized session across biometric locks.
 
 The CLI lists registered providers with `./probe --help`. A live run
 selects one provider by ID. The following sign-in prompts and session

@@ -85,6 +85,16 @@ descriptions are never printed. There is no SMS handling during account reads.
 
 ## Account reads
 
+The [application portfolio](read-engine.md) requests the banking and
+financial portfolio groups from the [account-list query](fortuneo-web.md).
+It sorts the accounts within each group, checks the entire set against
+the last read and follows up to 64 pages for each current or savings feed.
+External accounts and investments show balances. Mortgages show remaining
+capital. A partial response cannot update the snapshot. The application
+keeps an authorized session in memory without a local time limit.
+
+### Comparison probe
+
 After sign-in the probe stops on first-time setup or a required legacy
 handoff. It keeps the same in-memory cookie jar and reads the modern
 history setting once. It makes no requests to the old customer portal.

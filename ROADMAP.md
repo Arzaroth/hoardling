@@ -14,6 +14,7 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [ ] Verify independent discovery of a Caisse d’Épargne Livret A and its history.
 - [x] Verify short-term session reuse between Linux probe runs privately.
 - [x] Exercise a second provider offline with synthetic savings data.
+- [x] Show the active sign-in time and SMS use, and distinguish saved copies from fresh reads.
 - [ ] Measure reauthentication requirements and distinguish repeatable access from cached results.
 
 ## M2 - Account reads and phone feasibility
@@ -30,7 +31,9 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [ ] Test explicit password manager selection and cancellation without passing credentials through the JSON bridge.
 
 - [ ] Prove the direct read path on Android and iOS before choosing the permanent engine.
-- [ ] Test safe cancellation, expiry and device-local protection of any retained snapshot.
+- [x] Test cancellation, bank refusal, biometric return and snapshot isolation with synthetic Android inputs.
+- [x] Support multiple EUR accounts, balance-only products and longer cursor feeds in the private reader.
+- [ ] Verify product and history coverage on a physical phone, including savings and mortgages.
 
 ## M3 - Native banking actions
 

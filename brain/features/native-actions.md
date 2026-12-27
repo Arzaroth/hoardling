@@ -50,6 +50,9 @@ holder's own final approval. Release only capabilities that pass their checks.
 
 The [reader boundary](../architecture/read-engine.md) and
 [provider guide](../architecture/providers.md) cover the existing read path.
+The [provider interface](../../src/provider.rs), [Android worker](../../bridge/src/live.rs)
+and [sign-in tests](../../app/test/personal_test.dart) define the behavior
+that future actions must keep isolated.
 Fortuneo describes [transfers](https://www.fortuneo.fr/compte-bancaire/virements),
 [standing orders](https://www.fortuneo.fr/faq/comment-mettre-en-place-un-virement-permanent),
 [beneficiary registration](https://www.fortuneo.fr/faq/comment-enregistrer-un-nouveau-rib-ou-compte-externe),

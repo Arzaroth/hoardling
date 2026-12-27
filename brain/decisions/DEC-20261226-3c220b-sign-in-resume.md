@@ -8,7 +8,7 @@
 
 **When** 2026-12-26
 
-**What** Install the private build as dev.marcdown.hoardling. Give the offline demo the .demo suffix. Treat them as fresh installations with separate data. Group both credential fields and require an explicit submission. During a prompt only, preserve the mounted form and waiting handle behind a hidden navigator for up to five minutes from opening the prompt. Clear on cancellation, timeout or process loss. Discard the connection on manual lock and when leaving outside a prompt.
+**What** Install the private build as dev.marcdown.hoardling. Give the offline demo the .demo suffix. Treat them as fresh installations with separate data. Group both credential fields and require an explicit submission. During a prompt only, preserve the mounted form and waiting handle behind a hidden navigator for up to five minutes from opening the prompt. Clear on cancellation, timeout or process loss. Pause an authenticated connection on lock under the [bank-controlled session rule](DEC-20261227-33323a-fortuneo-foreground-session.md).
 
 **Why** Android and password managers distinguish installations by package. The private reader is the main app. Password managers can temporarily take the foreground and deliver values to the original Android input connection. Disposing that form loses the result.
 

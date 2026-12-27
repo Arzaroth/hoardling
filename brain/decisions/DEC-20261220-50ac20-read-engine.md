@@ -12,7 +12,7 @@
 
 **Why** A fresh read can fail while a previously displayed balance is still useful. A cached reading must keep its original timestamp. Only the provider can determine how to sign in and whether its bank session may still be used.
 
-**Where** `src/engine.rs#Connection`, `src/provider.rs#Provider`, `src/lib.rs`, `src/fortuneo/mod.rs#connect`, `src/fortuneo/account.rs#account`, `src/fortuneo/local.rs`, `src/main.rs`, `src/terminal.rs#live`, `Cargo.toml`, `brain/impact.json`
+**Where** `src/engine.rs#Connection`, `src/provider.rs#Provider`, `src/lib.rs`, `src/fortuneo/mod.rs#connect`, `src/fortuneo/account.rs#portfolio`, `src/fortuneo/local.rs`, `src/main.rs`, `src/terminal.rs#live`, `Cargo.toml`, `brain/impact.json`
 
 **Tests** `tests/engine.rs` checks identity and monetary units across reads. `src/fortuneo/tests.rs` checks expiry, sign-in isolation, pagination, cancellation and retention of the last successful reading. `src/provider_tests.rs` exercises savings without a login.
 
@@ -22,4 +22,4 @@
 
 **Alternatives** Comparing twice adds requests to every refresh. Automatic sign-in could trigger a challenge during a refresh. Durable storage requires a separate device protection design.
 
-**Consequences** The library reads synchronously. A connection owns one in-memory reading, which may outlive its bank authorization. Explicit disconnect drops both. The Fortuneo reader limits new requests to five minutes after authorization, with no automatic renewal. The CLI continues to compare the original fields and prints no account data.
+**Consequences** The library reads synchronously. A connection owns one in-memory reading, which may outlive its bank authorization. Explicit disconnect drops both. The [portfolio](DEC-20261227-a9bfc9-fortuneo-portfolio.md) and [bank-controlled session rule](DEC-20261227-33323a-fortuneo-foreground-session.md) extend the original design. The CLI continues to compare the original fields and prints no account data.
