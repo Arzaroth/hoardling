@@ -230,8 +230,9 @@ pub struct ReportRow {
     pub amounts: Vec<(String, i64)>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(PartialEq, serde::Serialize)]
 pub struct TransferLimit {
+    pub message: Option<String>,
     pub kind: &'static str,
     pub minimum: Option<i64>,
     pub maximum: Option<i64>,
@@ -240,12 +241,17 @@ pub struct TransferLimit {
 
 #[derive(serde::Serialize)]
 pub struct TransferSource {
+    pub balance: Option<i64>,
     pub label: String,
     pub recipients: Vec<Recipient>,
 }
 
 #[derive(serde::Serialize)]
 pub struct Recipient {
+    pub owner: Option<String>,
+    pub nickname: Option<String>,
+    pub bic: Option<String>,
+    pub activation: Option<String>,
     pub can_check_limits: bool,
     pub active: Option<bool>,
     pub ending: Option<String>,

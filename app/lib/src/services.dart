@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 sealed class ServiceQuery {
   const ServiceQuery();
 }
@@ -76,11 +78,13 @@ class Directory {
 class Source {
   Source.fromJson(Json json)
     : label = json['label']! as String,
+      balance = json['balance'] as int?,
       recipients = (json['recipients']! as List)
           .cast<Json>()
           .map(Recipient.fromJson)
           .toList();
   final String label;
+  final int? balance;
   final List<Recipient> recipients;
 }
 
@@ -88,11 +92,27 @@ class Recipient {
   Recipient.fromJson(Json item)
     : canCheckLimits = item['can_check_limits'] == true,
       active = item['active'] as bool?,
+      owner = item['owner'] as String?,
+      nickname = item['nickname'] as String?,
+      bic = item['bic'] as String?,
+      activation = DateTime.tryParse(
+        item['activation'] as String? ?? '',
+      )?.toUtc(),
       label = [
         item['label']! as String,
         if (item['bank'] case final String bank) bank,
         if (item['ending'] case final String last) '•••• $last',
       ].join(' · ');
+  final String? owner;
+  final String? nickname;
+  final String? bic;
+  final DateTime? activation;
+  String? get activationLabel => activation == null
+      ? null
+      : 'Activation · ${DateFormat('d MMM y, HH:mm').format(activation!)} UTC';
+  bool matches(String filter) => [label, owner, nickname, bic]
+      .whereType<String>()
+      .any((v) => v.toLowerCase().contains(filter.toLowerCase()));
   final bool canCheckLimits;
   final bool? active;
   final String label;
@@ -106,11 +126,13 @@ class TransferLimit {
         'scheduled' => 'Scheduled',
         _ => throw const FormatException(),
       },
+      message = json['message'] as String?,
       minimum = json['minimum'] as int?,
       maximum = json['maximum'] as int?,
       inactive = json['inactive']! as bool;
 
   final String label;
+  final String? message;
   final int? minimum;
   final int? maximum;
   final bool inactive;

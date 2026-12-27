@@ -46,6 +46,7 @@ struct Pair {
     source: Product,
     target: Product,
     timing: &'static str,
+    limit: TransferLimit,
     debit: String,
     recipient: String,
     owner: String,
@@ -259,14 +260,6 @@ impl WebReader<'_> {
             || !bound(&from["balance"])
                 .flatten()
                 .is_some_and(|balance| balance >= minor)
-            || !limits(to).is_some_and(|list| {
-                list.iter().any(|v| {
-                    v.kind == timing
-                        && !v.inactive
-                        && v.minimum.is_none_or(|n| minor >= n)
-                        && v.maximum.is_some_and(|n| minor <= n)
-                })
-            })
             || !to["alertMessages"].as_array().is_some_and(|a| {
                 a.iter()
                     .all(|v| v["type"] == "STATIC" && v["key"] == "BENEFICIARY_IBAN")
@@ -274,12 +267,23 @@ impl WebReader<'_> {
         {
             return Err(UNAVAILABLE_ACTION);
         }
+        let limit = limits(to)
+            .ok_or(UNAVAILABLE_ACTION)?
+            .into_iter()
+            .find(|v| {
+                v.kind == timing
+                    && !v.inactive
+                    && v.minimum.is_none_or(|n| minor >= n)
+                    && v.maximum.is_some_and(|n| minor <= n)
+            })
+            .ok_or(UNAVAILABLE_ACTION)?;
         let iban = required(&to["maskedIban"])?;
         reports::ending(&to["maskedIban"]).ok_or(UNAVAILABLE_ACTION)?;
         Ok(Pair {
             source,
             target,
             timing,
+            limit,
             debit: required(&from["label"])?,
             recipient: required(&to["label"])?,
             owner: required(&to["ownerName"])?,
@@ -366,6 +370,9 @@ impl WebReader<'_> {
                 .ok_or(EXPIRED)?;
             summary.push_str(&format!("\nDestination des fonds: {purpose}"));
             body["endUsage"] = json!(code);
+        }
+        if let Some(message) = &pair.limit.message {
+            summary.push_str(&format!("\n\nFortuneo · {message}"));
         }
         if let Some(trigger) = trigger {
             body["trigger"] = trigger;

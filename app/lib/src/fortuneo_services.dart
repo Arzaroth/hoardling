@@ -473,7 +473,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     }
     final source = selected == null ? null : data.sources[selected!];
     final matches = source?.recipients.indexed.where(
-      (row) => row.$2.label.toLowerCase().contains(filter.toLowerCase()),
+      (row) => row.$2.matches(filter),
     );
     return [
       const SizedBox(height: 16),
@@ -505,6 +505,14 @@ class _FortuneoServicesState extends State<FortuneoServices> {
       ),
       if (source != null) ...[
         const SizedBox(height: 14),
+        if (source.balance case final balance?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Balance · ${money(balance, "EUR", 2)}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
         if (source.recipients.isEmpty)
           Text(
             data.partial
@@ -514,6 +522,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
         else if (recipient == null) ...[
           TextField(
             key: ValueKey('search-$selected'),
+            enableIMEPersonalizedLearning: false,
             autocorrect: false,
             enableSuggestions: false,
             decoration: const InputDecoration(
@@ -539,6 +548,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                 [
                   if (entry.active case final state?)
                     state ? 'Active' : 'Inactive',
+                  if (entry.active != true) ?entry.activationLabel,
                   entry.canCheckLimits
                       ? 'Check transfer limits'
                       : 'Limits unavailable',
@@ -559,8 +569,8 @@ class _FortuneoServicesState extends State<FortuneoServices> {
               child: const Text('Change'),
             ),
           ),
-          if (widget.section == FortuneoSection.transfers &&
-              source.recipients[recipient!].active == true &&
+          ...recipientDetails(source.recipients[recipient!]),
+          if (source.recipients[recipient!].active == true &&
               limits?.any((v) => !v.inactive && (v.maximum ?? 0) > 0) == true)
             FilledButton.icon(
               onPressed: busy
@@ -616,6 +626,28 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     ];
   }
 
+  List<Widget> recipientDetails(Recipient entry) => [
+    for (final (name, value) in [
+      ('Account holder', entry.owner),
+      ('Personal label', entry.nickname),
+      ('BIC', entry.bic),
+    ])
+      if (value != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            children: [
+              Text(name, style: TextStyle(color: Hoard.of(context).quiet)),
+              Text(value, style: Theme.of(context).textTheme.titleSmall),
+            ],
+          ),
+        ),
+    if (entry.activationLabel case final date?)
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(date)),
+  ];
+
   List<Widget> limitView(List<TransferLimit> rows) {
     if (rows.isEmpty) {
       return [
@@ -652,6 +684,11 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                   Text('Minimum ${currency(min)}'),
                 if (limit.maximum case final max?)
                   Text('Maximum ${currency(max)}'),
+                if (limit.message case final notice?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(notice),
+                  ),
                 if (limit.check(cents) case final status?)
                   Text(
                     status,

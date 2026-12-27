@@ -280,6 +280,17 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
             let can_check_limits = key.is_some() && dest.is_some();
             partial |= !can_check_limits;
             recipients.push(Recipient {
+                owner: label(&target["ownerName"]),
+                nickname: label(&target["customLabel"]),
+                bic: label(&target["bicCode"]).filter(|v| {
+                    matches!(v.len(), 8 | 11)
+                        && v.bytes()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                }),
+                activation: label(&target["activationDate"]).filter(|v| {
+                    time::OffsetDateTime::parse(v, &time::format_description::well_known::Rfc3339)
+                        .is_ok()
+                }),
                 label: name,
                 bank: label(&target["bankLabel"]),
                 active: target["active"].as_bool(),
@@ -288,7 +299,14 @@ fn directory(value: &Value) -> Option<(Vec<TransferSource>, Vec<Pairing>, bool)>
             });
             targets.push(dest);
         }
+        let balance = &source["balance"];
         sources.push(TransferSource {
+            balance: if balance["currency"] == "EUR" {
+                let value = &balance["value"];
+                cents(value.as_str().unwrap_or(&value.to_string())).ok()
+            } else {
+                None
+            },
             label: name,
             recipients,
         });
@@ -339,6 +357,7 @@ fn limits(target: &Value) -> Option<Vec<TransferLimit>> {
         }
         if inactive || minimum.is_some() || maximum.is_some() {
             result.push(TransferLimit {
+                message: label(&item["maxAmount"]["message"]),
                 kind,
                 minimum,
                 maximum,
