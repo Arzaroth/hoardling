@@ -8,10 +8,55 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
         .take(FIRST_HISTORY + 1)
         .chain(responses)
         .enumerate();
+    let mut upload_id = None;
     let mut bank = Fortuneo(|builder: RequestBuilder| {
         let (i, reply) = replies.next().unwrap();
         if i > FIRST_HISTORY {
-            let req = builder.build().unwrap();
+            let mut req = builder.build().unwrap();
+            let path = req.url().path().to_owned();
+            if path.starts_with("/cockpit-bff/messages/attachments/") {
+                assert_eq!(req.method(), reqwest::Method::GET);
+                assert_eq!(path, "/cockpit-bff/messages/attachments/doc%2Ftest");
+            }
+            if path == "/cockpit-bff/graphql" {
+                let b: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                if b["operationName"] == "Mutation" {
+                    assert_eq!(b["variables"], json!({"ids":[7],"messageType":"INFO"}));
+                    assert!(b["query"].as_str().unwrap().contains("delete(ids:"));
+                }
+            }
+            if path == "/forms-contact-api/v1/attachements" || path.ends_with("/response") {
+                assert_eq!(req.method(), reqwest::Method::POST);
+                let bytes = req.body_mut().as_mut().unwrap().buffer().unwrap();
+                let data = String::from_utf8_lossy(bytes);
+                assert!(data.contains("name=\"files\""));
+                assert!(data.contains("filename=\"Document 1.pdf\""));
+                assert!(!data.contains("Private"));
+                assert!(data.contains("%PDF-1.6"));
+                if path.ends_with("/response") {
+                    assert_eq!(path, "/cockpit-bff/requests/case-1/response");
+                    assert!(data.contains("name=\"response\"") && data.contains("Details"));
+                } else {
+                    let id = data
+                        .split("name=\"session-id\"\r\n\r\n")
+                        .nth(1)
+                        .unwrap()
+                        .lines()
+                        .next()
+                        .unwrap();
+                    assert_eq!(id.len(), 36);
+                    upload_id = Some(id.to_owned());
+                }
+            }
+            if path == "/cockpit-bff/contact-form/send"
+                && let Some(id) = &upload_id
+            {
+                let b: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(b["attachmentsSessionId"], *id);
+                assert_eq!(b["message"], "Details");
+            }
             assert_eq!(req.url().host_str(), Some("api.fortuneo.fr"));
             if matches!(
                 req.url().path(),
@@ -796,4 +841,215 @@ fn weekly_card_limit_choices_only_include_supported_enabled_options() {
             }
         },
     );
+}
+
+const INBOX: &str = r#"{"data":{"cockpit":{"messages":{"list":{"currentPage":1,"numberOfPages":1,"content":[{"id":7,"messageType":"INFO","subject":"Update","isRead":false}]}}}}}"#;
+const MAIL: &str = r#"{"data":{"cockpit":{"message":{"id":7,"messageType":"INFO","subject":"Update","body":"<p>Text</p>","attachments":[{"id":"expired","name":"Old","expired":true},{"id":"doc/test","name":"Document","expired":false}]}}}}"#;
+const TOPICS: &str = r#"{"needs":[{"id":1,"label":"A","themes":[{"id":2,"label":"B","queries":[{"id":3,"label":"C","requiredAttachment":true,"blockedMessageInput":false,"procedure":"<b>Provide proof</b>"}]}]}]}"#;
+const ENABLED: &str = r#"{"enabled":true}"#;
+const REQUESTS: &str = r#"{"data":{"cockpit":{"requests":[{"id":"case-1","created":"2026-03-01","description":"Pending case","status_label":"En attente","status":"PENDING","step":"PIECES_MANQUANTES"}]}}}"#;
+const PROMPT: &str = r#"{"data":{"cockpit":{"requestMessage":{"subject":"Test","message":"<p>Send documents</p>"}}}}"#;
+fn first() -> crate::engine::Action {
+    Select {
+        version: 1,
+        index: 0,
+    }
+}
+fn inbox() -> crate::engine::Action {
+    Mailbox {
+        page: 1,
+        unread: false,
+    }
+}
+fn compose(bytes: &[u8]) -> crate::engine::Action {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    Compose {
+        version: 1,
+        index: 0,
+        input: "Details".into(),
+        files: vec![("Private".into(), STANDARD.encode(bytes))],
+    }
+}
+
+#[test]
+fn mail_requires_selection_and_one_confirmation_for_exact_deletion() {
+    let download = |file| Attachment {
+        version: 1,
+        index: 0,
+        file,
+    };
+    exercise(
+        vec![
+            body(INBOX),
+            body(MAIL),
+            body("html"),
+            body("%PDF-1.6"),
+            body(MAIL),
+            body(r#"{"data":{"messages":{"delete":[7]}}}"#),
+        ],
+        |c| {
+            c.action(inbox()).unwrap();
+            assert!(c.action(download(0)).is_err());
+            assert!(c.action(review(1, "delete")).is_err());
+            let reply = c.action(first()).unwrap();
+            assert!(reply["text"].as_str().unwrap().contains("expired"));
+            assert_eq!(reply["files"], json!(["Document"]));
+            assert!(!reply.to_string().contains("doc/test"));
+            assert!(c.action(download(1)).is_err());
+            assert!(c.action(download(0)).is_err());
+            assert_eq!(c.action(download(0)).unwrap()["extension"], "pdf");
+            let preview = c.action(review(1, "delete")).unwrap();
+            assert!(preview["summary"].as_str().unwrap().contains("Update"));
+            assert!(c.action(download(0)).is_err());
+            c.action(Confirm { version: 2 }).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        },
+    );
+    for mut last in [
+        vec![body(MAIL.replace("Text", "Changed"))],
+        vec![body(MAIL), body(r#"{"data":{"messages":{"delete":[8]}}}"#)],
+        vec![
+            body(MAIL),
+            body(r#"{"errors":[{}],"data":{"messages":{"delete":[7]}}}"#),
+        ],
+    ] {
+        let mut responses = vec![body(INBOX), body(MAIL)];
+        responses.append(&mut last);
+        exercise(responses, |c| {
+            c.action(inbox()).unwrap();
+            c.action(first()).unwrap();
+            c.action(review(1, "delete")).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
+    }
+}
+#[test]
+fn contact_upload_stays_local_until_review_and_requires_enabled_bank_session() {
+    exercise(
+        vec![
+            body(TOPICS),
+            body(ENABLED),
+            body(ENABLED),
+            body("{}"),
+            status(202),
+        ],
+        |c| {
+            let data = c.action(open("contact")).unwrap();
+            assert_eq!(data["rows"][0]["procedure"], "Provide proof");
+            assert_eq!(data["rows"][0]["required"], true);
+            assert!(c.action(review(1, "No file")).is_err());
+            assert!(c.action(compose(b"bad")).is_err());
+            let preview = c.action(compose(b"%PDF-1.6")).unwrap();
+            assert!(
+                preview["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Document 1.pdf")
+            );
+            c.action(Confirm { version: 2 }).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        },
+    );
+    exercise(vec![body(TOPICS), status(404)], |c| {
+        assert_eq!(c.action(open("contact")).unwrap()["rows"], json!([]));
+    });
+    for mut last in [
+        vec![body("{}")],
+        vec![body(ENABLED), body(r#"{"errors":[{}]}"#)],
+        vec![body(ENABLED), status(503)],
+    ] {
+        let mut responses = vec![body(TOPICS), body(ENABLED)];
+        responses.append(&mut last);
+        exercise(responses, |c| {
+            c.action(open("contact")).unwrap();
+            c.action(compose(b"%PDF-1.6")).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
+    }
+    for bytes in [
+        b"II*\x00".as_slice(),
+        b"\xff\xd8\xff",
+        b"\x89PNG\r\n\x1a\n",
+        b"BM1234567890123456789012345",
+    ] {
+        exercise(vec![body(TOPICS), body(ENABLED), body(INBOX)], |c| {
+            c.action(open("contact")).unwrap();
+            c.action(compose(bytes)).unwrap();
+            c.action(inbox()).unwrap();
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
+    }
+}
+#[test]
+fn request_reply_rechecks_pending_step_and_prompt_before_transmission() {
+    for (prompt, expected) in [
+        (PROMPT.to_string(), true),
+        (PROMPT.replace("Send", "Changed"), false),
+    ] {
+        let mut responses = vec![
+            body(REQUESTS),
+            body(PROMPT),
+            body(ENABLED),
+            body(ENABLED),
+            body(REQUESTS),
+            body(prompt),
+        ];
+        if expected {
+            responses.push(status(204));
+        }
+        exercise(responses, |c| {
+            c.action(open("requests")).unwrap();
+            assert!(c.action(review(1, "reply")).is_err());
+            let data = c.action(first()).unwrap();
+            assert_eq!(data["reply"], true);
+            assert!(!data.to_string().contains("case-1"));
+            c.action(compose(b"%PDF-1.6")).unwrap();
+            assert_eq!(c.action(Confirm { version: 2 }).is_ok(), expected);
+            assert!(c.action(Confirm { version: 2 }).is_err());
+        });
+    }
+    exercise(
+        vec![
+            body(REQUESTS.replace("PIECES_MANQUANTES", "OTHER")),
+            body(PROMPT),
+        ],
+        |c| {
+            c.action(open("requests")).unwrap();
+            assert_eq!(c.action(first()).unwrap()["reply"], false);
+            assert!(c.action(review(1, "reply")).is_err());
+        },
+    );
+}
+
+#[test]
+fn unavailable_uploads_keep_text_contact_and_do_not_accept_attachments() {
+    let topics = TOPICS.replace(
+        r#""requiredAttachment":true"#,
+        r#""requiredAttachment":false"#,
+    );
+    exercise(vec![body(topics), status(404), status(202)], |c| {
+        let form = c.action(open("contact")).unwrap();
+        assert_eq!(form["rows"][0]["uploads"], false);
+        assert!(c.action(compose(b"%PDF-1.6")).is_err());
+        assert!(c.action(review(1, &"a".repeat(4001))).is_err());
+        c.action(review(1, &"a".repeat(4000))).unwrap();
+        c.action(Confirm { version: 2 }).unwrap();
+    });
+}
+
+#[test]
+fn reject_documents_above_the_combined_size_limit_without_uploading() {
+    exercise(vec![body(TOPICS), body(ENABLED)], |c| {
+        c.action(open("contact")).unwrap();
+        let mut bytes = vec![0; 5 * 1024 * 1024 + 1];
+        bytes[..5].copy_from_slice(b"%PDF-");
+        let mut draft = compose(&bytes);
+        if let Compose { files, .. } = &mut draft {
+            files.push(("Other".into(), files[0].1.clone()));
+        }
+        assert!(c.action(draft).is_err());
+        assert!(c.action(Confirm { version: 2 }).is_err());
+    })
 }

@@ -1013,6 +1013,168 @@ void main() {
       });
     },
   );
+  testWidgets(
+    'inbox exports only the selected attachment and reviews deletion',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      const channel = MethodChannel('hoardling/export');
+      final writes = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            writes.add(call.method);
+            return null;
+          });
+      final detail = workflow({
+        'title': 'Letter',
+        'date': 'Today',
+        'text': 'Plain text',
+        'deletable': true,
+        'files': ['One', 'Two'],
+      });
+      client.events.addAll([
+        page('read'),
+        detail,
+        workflow({
+          'archive': base64Encode([1, 2]),
+          'extension': 'png',
+        }),
+        workflow({'version': 2, 'summary': 'Check removal'}),
+        page('read', version: 3),
+        detail,
+        workflow({'version': 4, 'summary': 'Check removal'}),
+        workflow({'result': 'Deleted'}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Inbox');
+      await tap(tester, 'Synthetic entry');
+      expect(writes, isEmpty);
+      await tap(tester, 'Two');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'attachment',
+        'version': 1,
+        'index': 0,
+        'file': 1,
+      });
+      expect(writes, ['attachment_png']);
+      await tap(tester, 'Delete from inbox');
+      expect((client.queries.last as ActionQuery).request['input'], 'delete');
+      await tap(tester, 'Cancel');
+      expect((client.queries.last as ActionQuery).request['op'], 'mailbox');
+      await tap(tester, 'Synthetic entry');
+      await tap(tester, 'Delete from inbox');
+      await tap(tester, 'Delete message');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'confirm',
+        'version': 4,
+      });
+      expect(find.text('Deleted'), findsOneWidget);
+      expect(stored, same(original));
+    },
+  );
+
+  testWidgets('a pending request permits a reviewed text response', (
+    tester,
+  ) async {
+    await services(tester);
+    client.events.addAll([
+      page('read'),
+      workflow({
+        'title': 'Missing pages',
+        'text': 'Please respond',
+        'reply': true,
+        'uploads': false,
+      }),
+      workflow({'summary': 'The response', 'version': 2}),
+      workflow({'result': 'Response received'}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Pending requests');
+    await tap(tester, 'Synthetic entry');
+    await tap(tester, 'Reply to request');
+    expect(find.text('Attach file'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Response');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Review');
+    expect((client.queries.last as ActionQuery).request['input'], 'Response');
+    await tap(tester, 'Send message');
+    expect(find.text('Response received'), findsOneWidget);
+  });
+
+  testWidgets(
+    'files stay local until review, can be removed and need confirmation',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      const channel = MethodChannel('hoardling/export');
+      final data = Uint8List.fromList(utf8.encode('%PDF-1.6'));
+      final limits = <int>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            expect(call.method, 'pick');
+            limits.add(call.arguments as int);
+            if (limits.length == 1) return null;
+            if (limits.length == 2)
+              throw PlatformException(code: 'unavailable');
+            return {'name': 'Test.pdf', 'bytes': data};
+          });
+      client.events.addAll([
+        workflow({
+          'version': 1,
+          'rows': [
+            {
+              'title': 'Proof',
+              'detail': 'Example',
+              'edit': 'message',
+              'procedure': 'Add a document',
+              'required': true,
+              'uploads': true,
+            },
+          ],
+        }),
+        workflow({'summary': 'Document 1.pdf', 'version': 2}),
+        workflow({'result': 'Accepted'}),
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Write to Fortuneo');
+      await tap(tester, 'Proof');
+      expect(find.text('Add a document'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Hello');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Review'))
+            .onPressed,
+        isNull,
+      );
+      await tap(tester, 'Attach file');
+      await tap(tester, 'Attach file');
+      expect(find.textContaining('Could not read'), findsOneWidget);
+      await tap(tester, 'Attach file');
+      await tap(tester, 'Attach file');
+      expect(find.textContaining('Choose a different file'), findsOneWidget);
+      expect(limits.last, 10 * 1024 * 1024 - data.length);
+      await tester.ensureVisible(find.byTooltip('Remove attachment'));
+      await tester.tap(find.byTooltip('Remove attachment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Test.pdf'), findsNothing);
+      await tap(tester, 'Attach file');
+      expect(client.queries, hasLength(1));
+      await tap(tester, 'Review');
+      final review = (client.queries.last as ActionQuery).request;
+      expect(review['op'], 'compose');
+      expect(review['files'], [
+        ['Test.pdf', base64Encode(data)],
+      ]);
+      await tap(tester, 'Send message');
+      expect((client.queries.last as ActionQuery).request, {
+        'op': 'confirm',
+        'version': 2,
+      });
+      expect(stored, same(original));
+    },
+  );
+
   testWidgets('filter keeps the original selection index', (tester) async {
     await services(tester);
     client.events.addAll([
