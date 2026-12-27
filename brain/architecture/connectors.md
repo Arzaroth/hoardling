@@ -292,6 +292,12 @@ under the payment API. An opaque job identifier extends that path for at
 most ten checks. The final bank link must remain bound to the same job.
 Only a bounded PDF with both file markers reaches Android.
 
+The virtual card service returns 204 for empty active lists and transaction
+feeds. A per-card history lookup checks each row's contract reference.
+For a consistent EUR initial amount, sum purchases in cents, subtract the
+total and clamp the displayed remainder to zero. The active card's available
+balance stays separate.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

@@ -183,6 +183,10 @@ A transfer receipt review and each follow-up ticket are single-use.
 Changing views or losing focus stops further checks. A receipt can contain
 bank details. A PDF saved through Android remains outside the app lock.
 
+Virtual card purchase links stay in the current report. A new report or
+portfolio refresh clears them. Historical purchase lookups cannot reveal
+card details or authorize deletion.
+
 ## Private Android services
 
 Operation SMS requires the session that submitted the reviewed instruction.

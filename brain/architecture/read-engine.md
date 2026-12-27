@@ -142,6 +142,10 @@ single-use tickets. Each expires after two minutes or an unrelated action.
 The connector keeps the receipt link and job reference in memory. An
 account refresh can neither generate nor save a receipt.
 
+Virtual activity rows may carry an opaque purchase selection. Rust retains
+the matching contract ID within the reader. Each selection is scoped to
+one successful report. Card management uses a separate action.
+
 ## Operation codes
 
 The request and confirmation actions take a review number. The connector

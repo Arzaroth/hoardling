@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open per-card purchases from virtual card activity, see spending totals and recognize empty virtual card lists.
+
 - Request transfer receipt PDFs for supported bank links and choose a private Android save location. The flow has offline tests only.
 
 - Explain five transfer validation responses, including duplicate warnings and missing payment purposes. Keep manual reconciliation in place.

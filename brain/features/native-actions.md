@@ -38,11 +38,15 @@ authority. The prototype can issue real requests when the owner confirms.
 | --- | --- | --- |
 | Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval, experimental order status and instant delivery checks | Standard and scheduled state response verification, settlement lookup, fees and timing quote, editing or cancelling existing orders |
 | Beneficiaries | External account and recipient lists, activation state and date, BIC search, name checks, confirmed close-match corrections and edits to holder name or personal label | Adding, replacing an IBAN and removal |
-| Cards | Read linked accounts, service eligibility and weekly limit options, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
+| Cards | Read linked accounts, service eligibility and weekly limit options, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and totals from activity and delete an existing active virtual card | Limit changes, temporary lock and opposition |
 | Accounts | IBAN, forecasts with expected debits, pending cards, cheque holds and deferred dates, supported card and transfer details, experimental receipt export, statement type search up to 100 results and PDF export with optional document OTP, filtered direct debits, mandates, bank ZIP export and in-memory EUR history search | Live receipt links, other document challenges, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages and unread filter, message deletion, supported PDF and image attachments, contact topics and missing-document responses | Other file types, blocked topics and separate procedures |
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
+
+The [virtual purchase lookup](../decisions/DEC-20261227-4fdfc5-fortuneo-card-purchases.md)
+also works for historical cards linked from activity. The calculated
+remainder can differ from the available amount shown for a current card.
 
 The [transfer notice decision](../decisions/DEC-20261227-d26f42-fortuneo-transfer-responses.md)
 covers possible duplicates, missing purpose, insufficient funds, profile

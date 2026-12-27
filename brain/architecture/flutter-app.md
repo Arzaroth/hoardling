@@ -64,6 +64,10 @@ document once and checks at 1.5 second intervals while the same payment
 remains open in the foreground. The Android document picker uses a generic
 PDF filename. The bytes are cleared after handing them to the picker.
 
+The virtual activity report and active card manager share a purchase
+dialog. The initial amount, purchase total and calculated remainder appear
+when the service supplies a starting amount. An empty list clears totals.
+
 The transfer notice screen displays the local explanation and reviewed
 summary. There is no approval reference to query. The account holder can
 clear the warning only after confirming an independent check with Fortuneo.

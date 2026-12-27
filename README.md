@@ -85,6 +85,10 @@ beneficiary, amount and reference in both apps.
   beneficiary name**. For an eligible close match, **Review suggested name**
   shows the old and new names and masked IBAN. **Replace name** updates the
   saved beneficiary. Starting a transfer requires a separate review.
+- In **More**, open **Virtual card activity** and tap **Card purchases**
+  for a linked transaction. The initial amount less the returned purchases
+  gives the estimated remainder. Check **Virtual cards** for Fortuneo’s
+  current available amount on an active card.
 - In **Activity**, open a transfer and select **Get payment details**.
   **Download transfer receipt** appears only for a recognized bank link.
   Review the payment and tap **Request PDF**. Keep the screen open while
