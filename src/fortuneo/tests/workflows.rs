@@ -388,6 +388,7 @@ fn statement_search_binds_the_selected_account() {
         ],
         |c| {
             let query = || Statements {
+                kind: None,
                 account: 0,
                 start: "01/01/2026".into(),
                 end: "31/01/2026".into(),
@@ -618,6 +619,7 @@ fn invoices_require_current_statement_selection_and_explicit_pdf_clearance() {
         |c| {
             let doc = c
                 .action(Statements {
+                    kind: None,
                     account: 0,
                     start: "01/01/2026".into(),
                     end: "31/01/2026".into(),
@@ -664,6 +666,7 @@ fn protected_document_challenges_are_single_use_and_bound_to_selection() {
         ],
         |c| {
             c.action(Statements {
+                kind: None,
                 account: 0,
                 start: "01/01/2026".into(),
                 end: "31/01/2026".into(),

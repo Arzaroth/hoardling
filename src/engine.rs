@@ -118,6 +118,7 @@ pub enum Action {
         reveal: bool,
     },
     Statements {
+        kind: Option<String>,
         account: usize,
         start: String,
         end: String,

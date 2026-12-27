@@ -131,14 +131,18 @@ impl Workspace {
                 }
             }
             Action::Statements {
+                kind,
                 account,
                 start,
                 end,
             } => {
                 self.reset();
                 current(account).ok_or(STALE).and_then(|id| {
-                    forms::statements(s, key, id, &start, &end, &mut self.choices)
-                        .map(|rows| json!({"rows":rows,"version":self.version}))
+                    forms::statements(s, key, id, &start, &end, kind.as_deref(), &mut self.choices)
+                        .map(|mut data| {
+                            data["version"] = json!(self.version);
+                            data
+                        })
                 })
             }
             Action::Archive {

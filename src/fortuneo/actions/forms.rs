@@ -403,14 +403,47 @@ fn statement_account(doc: &Html) -> Result<&str> {
     Ok(account)
 }
 
+fn document_types(doc: &Html, account: &str) -> Result<std::collections::BTreeMap<String, String>> {
+    let mut types = std::collections::BTreeMap::new();
+    let groups = selector("[data-ftodocuments_document_numcontrat]");
+    let entries = selector("[data-ftodocuments_document_type]");
+    for group in doc
+        .select(&groups)
+        .filter(|n| n.value().attr("data-ftodocuments_document_numcontrat") == Some(account))
+    {
+        for entry in group.select(&entries) {
+            let code = entry
+                .value()
+                .attr("data-ftodocuments_document_type")
+                .ok_or(BAD)?;
+            let title = entry
+                .value()
+                .attr("data-ftodocuments_document_lib")
+                .and_then(|v| label(&json!(v)))
+                .ok_or(BAD)?;
+            if code.is_empty()
+                || code.len() > 48
+                || !code
+                    .bytes()
+                    .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'_'))
+                || types.insert(title, code.to_owned()).is_some()
+            {
+                return Err(BAD);
+            }
+        }
+    }
+    Ok(types)
+}
+
 pub(super) fn statements(
     s: &mut Session,
     key: &HeaderValue,
     id: &str,
     start: &str,
     end: &str,
+    kind: Option<&str>,
     choices: &mut Vec<Choice>,
-) -> Result<Vec<Value>> {
+) -> Result<Value> {
     date_range(start, end)?;
     let doc = fetch(
         s,
@@ -420,7 +453,19 @@ pub(super) fn statements(
     )?;
     let account = statement_account(&doc)?;
     let base = ROOT.strip_suffix("/compte-courant").ok_or(BAD)?;
-    let fields = statement_fields(start, end, account);
+    let types = document_types(&doc, account)?;
+    let code = match kind {
+        Some(name) => types.get(name).ok_or(STALE)?.as_str(),
+        None => "TOUS",
+    };
+    let limit = ["100", "50"]
+        .into_iter()
+        .find(|value| {
+            doc.select(&selector("select[name=longueur] option:not([disabled])"))
+                .any(|n| n.value().attr("value") == Some(*value))
+        })
+        .unwrap_or("20");
+    let fields = statement_fields(start, end, account, code, limit);
     let req = s
         .client
         .post(endpoint(&format!("{base}/rechercher-document.jsp")))
@@ -430,6 +475,7 @@ pub(super) fn statements(
         return Err(BAD);
     }
     let mut rows = table_rows(&result, "documents", "#table_resultat")?;
+    let response = |rows: Vec<Value>| json!({"rows":rows,"kinds":types.keys().collect::<Vec<_>>(),"limit":limit});
     let documents = selector("#table_resultat tbody > tr");
     let entries = result.select(&documents).collect::<Vec<_>>();
     if entries.len() != rows.len()
@@ -441,7 +487,7 @@ pub(super) fn statements(
                     .is_some_and(|v| v.contains("fr/prive/mes-comptes/consulter-doc.jsp'"))
             })
     {
-        return Ok(rows);
+        return Ok(response(rows));
     }
     let supports_code = result
         .select(&selector("[data-ftodocuments_verifiereditiquesucurite]"))
@@ -459,6 +505,8 @@ pub(super) fn statements(
             row["edit"] = json!("pdf");
             choices.push(Choice::Document(Document {
                 supports_code,
+                kind: code.to_owned(),
+                limit,
                 reference,
                 title,
                 account: account.to_owned(),
@@ -470,7 +518,7 @@ pub(super) fn statements(
             choices.push(Choice::Ambiguous);
         }
     }
-    Ok(rows)
+    Ok(response(rows))
 }
 
 const EXTERNAL: &str = "realiser-operations/gerer-comptes-externes";
@@ -868,6 +916,8 @@ fn statement_fields<'a>(
     start: &'a str,
     end: &'a str,
     account: &'a str,
+    kind: &'a str,
+    limit: &'a str,
 ) -> [(&'static str, &'a str); 9] {
     [
         ("defaultSaisie", "false"),
@@ -877,8 +927,8 @@ fn statement_fields<'a>(
         ("dateDebut", start),
         ("dateFin", end),
         ("compteSelectionne", account),
-        ("typeDocumentSelectionne", "TOUS"),
-        ("longueur", "20"),
+        ("typeDocumentSelectionne", kind),
+        ("longueur", limit),
     ]
 }
 
@@ -914,7 +964,7 @@ fn document_challenge(answer: &str) -> Option<DocumentChallenge> {
             || !name
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
-            || statement_fields("", "", "")
+            || statement_fields("", "", "", "", "")
                 .iter()
                 .any(|(key, _)| *key == name)
             || matches!(name, "otp" | "appelAjax")
@@ -933,6 +983,8 @@ fn document_challenge(answer: &str) -> Option<DocumentChallenge> {
 }
 
 pub(super) struct Document {
+    kind: String,
+    limit: &'static str,
     supports_code: bool,
     reference: String,
     title: String,
@@ -978,7 +1030,14 @@ impl Document {
         if code.len() != 6 || !code.bytes().all(|v| v.is_ascii_digit()) {
             return Err(STALE);
         }
-        let mut fields = statement_fields(&self.start, &self.end, &self.account).to_vec();
+        let mut fields = statement_fields(
+            &self.start,
+            &self.end,
+            &self.account,
+            &self.kind,
+            self.limit,
+        )
+        .to_vec();
         fields.extend(
             challenge
                 .0
@@ -1005,7 +1064,7 @@ impl Document {
         use base64::{Engine, engine::general_purpose::STANDARD};
         let req=s.client.post(endpoint("mabanque-bff/api/v1/PdfStruts/Ereleve.pdf?source=/sources/bourse&url=afficherDocument.do"))
             .query(&[("identifiantDocument",&self.reference),("libelleDocument",&self.title)])
-            .form(&statement_fields(&self.start,&self.end,&self.account));
+            .form(&statement_fields(&self.start,&self.end,&self.account,&self.kind,self.limit));
         let data = s.body(request(req, key, &self.id))?;
         if !data.starts_with(b"%PDF-") || !data.trim_ascii_end().ends_with(b"%%EOF") {
             return Err(BAD);

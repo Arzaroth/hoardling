@@ -140,6 +140,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     }
   }
 
+  List<String> documentTypes = [];
+  String? documentType;
+  String documentLimit = '20';
   String format = 'csv';
   late DateTimeRange dates = DateTimeRange(
     start: DateTime.now().subtract(const Duration(days: 30)),
@@ -346,6 +349,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       widget.task == BankTask.documents
           ? {
               'op': 'statements',
+              if (documentType != null) 'kind': documentType,
               'account': widget.account.selected,
               'start': day(dates.start),
               'end': day(dates.end),
@@ -362,6 +366,10 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     setState(() {
       version = response['version']! as int;
       more = response['more'] == true;
+      if (widget.task == BankTask.documents) {
+        documentTypes = (response['kinds'] as List? ?? []).cast<String>();
+        documentLimit = response['limit'] as String? ?? '20';
+      }
       rows = (response['rows']! as List).cast<Json>();
     });
   }
@@ -711,8 +719,37 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
             ] else ...[
               if (task == BankTask.documents) ...[
                 datePicker(),
-                const Text(
-                  'Up to 20 results. Choose a PDF to save it outside the app lock. Select a private location.',
+                if (documentTypes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(documentType),
+                    initialValue: documentType ?? '',
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Document type',
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text('All documents'),
+                      ),
+                      for (final name in documentTypes)
+                        DropdownMenuItem(
+                          value: name,
+                          child: Text(name, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (value) {
+                            documentType = value == '' ? null : value;
+                            load();
+                          },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Text(
+                  'Up to $documentLimit results. Narrow the date range for more specific results. Save PDFs in a private location outside the app lock.',
                 ),
                 const SizedBox(height: 12),
               ],
