@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Choose a bank after unlocking Hoardling Private. Fortuneo is the first available bank.
+- Enter or paste six digits, or let Android fill a Fortuneo sign-in code from one approved SMS. Tap to verify.
+
 - Changed the private Android package to `dev.marcdown.hoardling` and the demo to `dev.marcdown.hoardling.demo`.
 - Grouped the Fortuneo login fields for autofill. Unlocking after a trip to a password manager or Messages now resumes a pending prompt.
 

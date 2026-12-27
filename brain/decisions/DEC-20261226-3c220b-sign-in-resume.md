@@ -12,7 +12,7 @@
 
 **Why** Android and password managers distinguish installations by package. The private reader is the main app. Password managers can temporarily take the foreground and deliver values to the original Android input connection. Disposing that form loses the result.
 
-**Where** `app/android/app/build.gradle.kts`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt#SnapshotStore`, `app/lib/main.dart#HoardlingApp`, `app/lib/src/home.dart#Home`, `app/lib/src/protection.dart#duringInput`, `app/lib/src/sign_in.dart#askFortuneo`, `app/lib/src/engine.dart#FortuneoReader`
+**Where** `app/android/app/build.gradle.kts`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt#MainActivity`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt#SnapshotStore`, `app/lib/main.dart#HoardlingApp`, `app/lib/src/home.dart#Home`, `app/lib/src/protection.dart#duringInput`, `app/lib/src/sign_in.dart#askSignIn`, `app/lib/src/engine.dart#FortuneoReader`
 
 **Tests** Check both release manifests built with `mise-tasks/apk` for the expected package, launch activity and internet permission. `app/test/personal_test.dart` covers synthetic platform autofill during lock, manual switching, SMS, cancelled unlock, expiry, prompt ordering and late responses.
 

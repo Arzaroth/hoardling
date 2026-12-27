@@ -8,10 +8,27 @@ and Keystore namespace. Neither inherits data from the earlier IDs.
 
 ## Personal build
 
-First use requires a strong biometric to protect an empty snapshot. The
-user must tap **Sign in to Fortuneo** to connect. Pulling down cannot start
-a sign-in. A manual lock drops the reader handle and discards the navigator.
-Deletion returns to setup.
+First use requires a strong biometric to protect an empty snapshot.
+The [bank picker](../decisions/DEC-20261227-b18507-bank-picker-and-sms.md)
+lists the registered readers after setup or a full unlock. Selecting a
+bank opens its locally saved reading by bank ID. Fortuneo is the only
+live option. **Sign in to Fortuneo** starts a connection. Pulling down
+cannot start one. Back closes the selected reader. A manual lock drops
+the handle and discards the navigator. Deletion returns to setup.
+
+After **Request one SMS**, the private build starts Android SMS User
+Consent before confirming delivery to Rust. The consent dialog can open
+only during code entry. Android shares one approved message with Kotlin.
+Only a single six-digit Fortuneo sign-in candidate can cross into Flutter.
+The six masked fields accept typing, paste and platform autofill. A late
+consent result cannot replace manual input. Verification always requires
+a tap. Missing Play services, refusal or unfamiliar wording leaves manual
+entry available. No inbox permission is requested. The demo has no SMS
+listener or Play services dependency.
+
+Run the synthetic parser tests from `app/android` with
+`mise x -- ./gradlew :app:testPersonalDebugUnitTest -Ptarget-platform=android-arm64`
+after setting up the Android build.
 
 The [password manager flow](../decisions/DEC-20261226-3c220b-sign-in-resume.md)
 groups the customer ID and password so Android can fill both in one
@@ -136,6 +153,9 @@ remain open.
 
 [Build flavors](../../app/android/app/build.gradle.kts),
 [personal manifest](../../app/android/app/src/personal/AndroidManifest.xml),
+[bank picker](../../app/lib/src/banks.dart),
+[OTP fields](../../app/lib/src/otp.dart),
+[SMS consent](../../app/android/app/src/personal/kotlin/dev/marcdown/hoardling/SmsConsent.kt),
 [private prompts](../../app/lib/src/sign_in.dart),
 [live worker](../../bridge/src/live.rs),
 [worker tests](../../bridge/src/live/tests.rs),

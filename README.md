@@ -47,20 +47,24 @@ the new package.
 
 1. Open **Hoardling Private** and select **Protect with biometrics**.
    This sets up encrypted storage. No bank request has been made yet.
-2. Tap **Sign in to Fortuneo**. Fill the customer ID and password together
+2. Choose **Fortuneo**, the only bank available so far. The bank opens
+   offline. Tap **Sign in to Fortuneo**. Fill the customer ID and password together
    and tap **Sign in**. You can switch to a password manager or Messages
    while a prompt is open. Unlock with biometrics on return to finish
    the same prompt. Each prompt expires after five minutes. **Cancel
-   sign-in** discards it immediately. Only request a code for your own
-   sign-in. Stop on any unexpected request or refusal. Never share
-   credentials, codes or account data.
-3. Compare the balance and receipt time with the bank before relying on
+   sign-in** discards it immediately.
+3. If prompted, tap **Request one SMS** only for your own sign-in.
+   Android may ask to share one message. Check it is for this Fortuneo
+   sign-in before allowing access. You can also paste or type six digits.
+   Tap **Verify sign-in** to submit. Cancel on any unexpected request,
+   payment or recipient. Never share credentials, codes or account data.
+4. Compare the balance and receipt time with the bank before relying on
    the result. Activity can include pending items. Some accounts only
    return card payments and cash withdrawals.
-4. Tap **Refresh** or pull down while connected. The reader stops making
+5. Tap **Refresh** or pull down while connected. The reader stops making
    new requests five minutes after authorization, or sooner on refusal.
    Leaving the account screen or tapping **Lock** ends the local connection.
-5. Unlock offline to see the last successful reading and its original
+6. Unlock offline and select the bank to see the last successful reading and its original
    time. Sign in explicitly for fresh data. A successful new reading
    replaces the previous one in full. Use **Delete saved data** on the
    lock screen before changing users.
