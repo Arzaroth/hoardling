@@ -78,20 +78,24 @@ class Source {
     : label = json['label']! as String,
       recipients = (json['recipients']! as List)
           .cast<Json>()
-          .map(
-            (item) => (
-              canCheckLimits: item['can_check_limits'] == true,
-              active: item['active'] as bool?,
-              label: [
-                item['label']! as String,
-                if (item['bank'] case final String bank) bank,
-                if (item['ending'] case final String last) '•••• $last',
-              ].join(' · '),
-            ),
-          )
+          .map(Recipient.fromJson)
           .toList();
   final String label;
-  final List<({String label, bool canCheckLimits, bool? active})> recipients;
+  final List<Recipient> recipients;
+}
+
+class Recipient {
+  Recipient.fromJson(Json item)
+    : canCheckLimits = item['can_check_limits'] == true,
+      active = item['active'] as bool?,
+      label = [
+        item['label']! as String,
+        if (item['bank'] case final String bank) bank,
+        if (item['ending'] case final String last) '•••• $last',
+      ].join(' · ');
+  final bool canCheckLimits;
+  final bool? active;
+  final String label;
 }
 
 class TransferLimit {
