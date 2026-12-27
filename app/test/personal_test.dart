@@ -65,10 +65,14 @@ void main() {
   Uint8List? stored;
   bool enrolled = true;
   bool denyUnlock = false;
+  final storageCalls = <String>[];
+  late Future<bool> Function() resume;
 
   setUp(() {
     client = _Client();
     calls.clear();
+    storageCalls.clear();
+    resume = () async => false;
     receive = () async => null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(sms, (call) async {
@@ -81,7 +85,12 @@ void main() {
     denyUnlock = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          storageCalls.add(
+            call.method == 'input' ? 'input:${call.arguments}' : call.method,
+          );
           switch (call.method) {
+            case 'resumeInput':
+              return resume();
             case 'requiresUnlock':
               return stored != null;
             case 'enable':
@@ -144,7 +153,8 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(state);
       await tester.pump();
     }
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
   }
 
   testWidgets(
@@ -319,6 +329,97 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.closed, [1]);
     expect(client.answers, isEmpty);
+  });
+
+  testWidgets(
+    'a quick password manager switch returns to the draft and still saves the reading',
+    (tester) async {
+      resume = () async => true;
+      await open(tester);
+      client.events.addAll([
+        {'prompt': 'customer'},
+        {'prompt': 'password'},
+        'done',
+        result(342),
+      ]);
+      await action(tester, 'Sign in to Fortuneo');
+      await tester.enterText(find.byType(TextField).first, 'synthetic-id');
+      expect(storageCalls.last, 'input:true');
+      await leave(tester);
+      expect(storageCalls.last, 'resumeInput');
+      expect(storageCalls, isNot(contains('unlock')));
+      expect(storageCalls, isNot(contains('lock')));
+      expect(client.answers, isEmpty);
+      await tester.enterText(find.byType(TextField).last, 'test-entry');
+      await tap(tester, 'Sign in');
+      expect(client.answers, ['synthetic-id', 'test-entry']);
+      expect(storageCalls, containsAllInOrder(['input:false', 'save']));
+      expect(find.text('€3.42'), findsOneWidget);
+      await leave(tester);
+      expect(find.text('Unlock with biometrics'), findsOneWidget);
+      expect(client.closed, [1]);
+      expect(storageCalls.where((name) => name == 'resumeInput'), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'the Google consent result is filled during a quick return with no unlock or submission',
+    (tester) async {
+      final arriving = Completer<String?>();
+      receive = () => arriving.future;
+      resume = () async {
+        arriving.complete('012345');
+        return true;
+      };
+      await request(tester);
+      await leave(tester);
+      expect(find.text('Unlock with biometrics'), findsNothing);
+      expect(
+        tester
+            .widgetList<TextField>(find.byType(TextField))
+            .map((w) => w.controller!.text),
+        '012345'.split(''),
+      );
+      expect(client.answers, ['yes']);
+      await tap(tester, 'Verify sign-in');
+      expect(client.answers, ['yes', '012345']);
+    },
+  );
+
+  testWidgets(
+    'a failed return check requires biometrics before another quick switch',
+    (tester) async {
+      await open(tester);
+      client.events.add({'prompt': 'customer'});
+      await action(tester, 'Sign in to Fortuneo');
+      resume = () async => throw PlatformException(code: 'unavailable');
+      await leave(tester);
+      expect(find.byType(TextField), findsNothing);
+      expect(storageCalls.last, 'lock');
+      await action(tester, 'Unlock with biometrics');
+      expect(storageCalls.last, 'input:true');
+      resume = () async => true;
+      await leave(tester);
+      expect(find.byType(TextField), findsNWidgets(2));
+      await tap(tester, 'Cancel');
+      expect(client.closed, [1]);
+    },
+  );
+
+  testWidgets('a late return cannot reopen an expired sign-in', (tester) async {
+    final response = Completer<bool>();
+    resume = () => response.future;
+    await open(tester);
+    client.events.add({'prompt': 'customer'});
+    await action(tester, 'Sign in to Fortuneo');
+    await leave(tester);
+    expect(find.byType(TextField), findsNothing);
+    await tester.pump(const Duration(minutes: 5));
+    response.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Unlock with biometrics'), findsOneWidget);
+    expect(client.closed, [1]);
   });
 
   testWidgets('enrollment is required before sign-in', (tester) async {
