@@ -79,6 +79,33 @@ impl Reading {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Action {
+    Open {
+        page: String,
+        #[serde(default)]
+        account: usize,
+    },
+    Select {
+        version: u64,
+        index: usize,
+    },
+    Review {
+        version: u64,
+        index: usize,
+        input: String,
+    },
+    Confirm {
+        version: u64,
+    },
+    Verify {
+        version: u64,
+        source: usize,
+        target: usize,
+    },
+}
+
 pub enum ServiceQuery {
     CardStatus {
         account: usize,
@@ -148,6 +175,14 @@ pub struct Recipient {
 pub(crate) trait Reader {
     fn read(&mut self, previous: Option<&Reading>) -> Result<Vec<Account>, ReadError>;
 
+    fn action(
+        &mut self,
+        _action: Action,
+        _reading: Option<&Reading>,
+    ) -> Result<serde_json::Value, ReadError> {
+        Err(ReadError::Unavailable("Service unavailable."))
+    }
+
     fn service_info(
         &mut self,
         _query: ServiceQuery,
@@ -193,6 +228,21 @@ impl<'a> Connection<'a> {
 
     pub fn cached(&self) -> Option<&Reading> {
         self.last.as_ref()
+    }
+
+    pub fn action(&mut self, action: Action) -> Result<serde_json::Value, ReadError> {
+        let result = self
+            .reader
+            .as_mut()
+            .ok_or(ReadError::SignInRequired)?
+            .action(action, self.last.as_ref());
+        if matches!(
+            result,
+            Err(ReadError::SignInRequired | ReadError::AccountChanged | ReadError::Stopped(_))
+        ) {
+            self.reader = None;
+        }
+        result
     }
 
     pub fn service_info(&mut self, query: ServiceQuery) -> Result<ServiceInfo, ReadError> {

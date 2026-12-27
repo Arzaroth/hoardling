@@ -41,6 +41,7 @@ enum Command {
     Answer(Zeroizing<String>),
     Refresh,
     Service(ServiceQuery),
+    Action(hoardling::engine::Action),
 }
 
 fn active() -> MutexGuard<'static, Option<Session>> {
@@ -80,6 +81,10 @@ fn run(mut bank: Box<dyn Provider>, events: Sender<Reply>, commands: Receiver<Co
     while events.send(event).is_ok() {
         event = match commands.recv() {
             Ok(Command::Refresh) => connection.refresh().into(),
+            Ok(Command::Action(action)) => connection
+                .action(action)
+                .map(Reply::Action)
+                .unwrap_or_else(Into::into),
             Ok(Command::Service(query)) => connection
                 .service_info(query)
                 .map(Reply::Service)
@@ -216,8 +221,25 @@ pub extern "C" fn hoardling_report(id: u64, kind: u8, account: usize) -> *mut c_
     receive(id, Some(Command::Service(query)))
 }
 
+/// # Safety
+/// A non-null input must point to len readable bytes for this call.
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub unsafe extern "C" fn hoardling_action(id: u64, input: *const u8, len: usize) -> *mut c_char {
+    if !input.is_null()
+        && (1..=16384).contains(&len)
+        && let Ok(action) =
+            serde_json::from_slice(unsafe { std::slice::from_raw_parts(input, len) })
+    {
+        return receive(id, Some(Command::Action(action)));
+    }
+    encode(Reply::stopped("Invalid request."))
+}
+
 fn receive(id: u64, request: Option<Command>) -> *mut c_char {
     let reply = next(id, request).unwrap_or_else(Reply::stopped);
+    encode(reply)
+}
+fn encode(reply: Reply) -> *mut c_char {
     CString::new(serde_json::to_vec(&reply).unwrap())
         .unwrap()
         .into_raw()

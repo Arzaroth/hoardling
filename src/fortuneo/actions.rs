@@ -1,0 +1,331 @@
+use super::{transfers::label, *};
+use crate::engine::Action;
+use reqwest::header::ORIGIN;
+use scraper::{Html, Selector};
+use serde_json::json;
+use std::time::Instant;
+
+mod forms;
+const BAD: Failure = "Fortuneo did not return the expected information. Reload this service.";
+const STALE: Failure = "This selection has expired. Reload the service.";
+const UNKNOWN: Failure = "The result is unknown. Check Fortuneo before trying again.";
+const ALERTS: &str = "customer-alert/v1/customer-alert/bank";
+const CONTACT: &str = "cockpit-bff/contact-form";
+
+fn endpoint(path: &str) -> String {
+    format!("{API}/{path}")
+}
+fn get(s: &mut Session, key: &HeaderValue, path: &str) -> Result<Value> {
+    s.json(s.client.get(endpoint(path)).header("apikey", key))
+}
+fn post(s: &Session, key: &HeaderValue, path: &str) -> RequestBuilder {
+    s.client
+        .post(endpoint(path))
+        .header("apikey", key)
+        .header(ORIGIN, SITE)
+}
+fn plain(raw: &Value) -> Result<String> {
+    let doc = Html::parse_fragment(raw.as_str().ok_or(BAD)?);
+    let text = doc
+        .root_element()
+        .text()
+        .flat_map(str::split_whitespace)
+        .collect::<Vec<_>>()
+        .join(" ");
+    if text.is_empty() {
+        return Err(BAD);
+    }
+    Ok(text)
+}
+pub(super) fn verify(s: &mut Session, key: &HeaderValue, from: &str, to: &str) -> Result<Value> {
+    let req = post(s, key, "payment-api/v1/beneficiary-check").json(&json!({
+        "debitedAccountId":from,"beneficiaryAccountId":to,"async":false,"regulatory":true
+    }));
+    let data = s.json(req)?;
+    s.retain_session = true;
+    if data["activeFeature"] != true {
+        return Err("Fortuneo could not check this beneficiary.");
+    }
+    Ok(json!({"title":label(&data["title"]).ok_or(BAD)?,"text":plain(&data["message"])?}))
+}
+
+#[derive(Default)]
+pub(super) struct Workspace {
+    version: u64,
+    choices: Vec<Choice>,
+    reviewed: Option<(Instant, Change)>,
+}
+
+enum Choice {
+    Message(i64, String),
+    Alert(Value),
+    Contact([i64; 3], String),
+    Region(forms::Region),
+}
+enum Change {
+    Alert(Value, i64),
+    Contact([i64; 3], String),
+    Region(forms::Region, bool, bool),
+}
+
+impl Workspace {
+    pub(super) fn run(
+        &mut self,
+        s: &mut Session,
+        key: &HeaderValue,
+        action: Action,
+        reading: Option<&crate::engine::Reading>,
+    ) -> Result<Value> {
+        let result = match action {
+            Action::Open { page, account } => {
+                self.version += 1;
+                self.choices.clear();
+                self.reviewed = None;
+                self.open(
+                    s,
+                    key,
+                    &page,
+                    reading
+                        .and_then(|r| r.accounts().nth(account))
+                        .filter(|a| a.product == crate::engine::Product::Current)
+                        .map(|a| a.reference.as_str()),
+                )
+                .map(|rows| json!({"version":self.version,"rows":rows}))
+            }
+            Action::Select { version, index } if self.version == version => {
+                match self.choices.get(index) {
+                    Some(Choice::Message(id, kind)) => message(s, key, *id, kind),
+                    _ => Err(STALE),
+                }
+            }
+            Action::Review {
+                version,
+                index,
+                input,
+            } if self.version == version => {
+                self.reviewed = None;
+                self.review(index, &input)
+            }
+            Action::Confirm { version } if self.version == version => {
+                self.version += 1;
+                self.choices.clear();
+                match self.reviewed.take() {
+                    Some((at, change)) if at.elapsed() < Duration::from_secs(120) => {
+                        change.submit(s, key)
+                    }
+                    _ => Err(STALE),
+                }
+            }
+            _ => Err(STALE),
+        };
+        if matches!(result, Err(BAD | STALE | UNKNOWN)) {
+            s.retain_session = true;
+        }
+        result
+    }
+
+    fn open(
+        &mut self,
+        s: &mut Session,
+        key: &HeaderValue,
+        page: &str,
+        current: Option<&str>,
+    ) -> Result<Vec<Value>> {
+        let mut rows = Vec::new();
+        match page {
+            "inbox" => {
+                let body=s.json(post(s,key,"cockpit-bff/graphql").json(&json!({
+                    "operationName":"Messages",
+                    "query":r#"query Messages { cockpit { messages { list(pageNumber:1, pageSize:100, publicationType:"SYNTHESE_TC", order:"mention") { content { id messageType subject startDate isRead } } } } }"#
+                })))?;
+                for item in body["data"]["cockpit"]["messages"]["list"]["content"]
+                    .as_array()
+                    .ok_or(BAD)?
+                {
+                    rows.push(json!({"title":label(&item["subject"]).ok_or(BAD)?,"detail":label(&item["startDate"]),"unread":item["isRead"]==false,"edit":"read"}));
+                    self.choices.push(Choice::Message(
+                        item["id"].as_i64().ok_or(BAD)?,
+                        label(&item["messageType"]).ok_or(BAD)?,
+                    ));
+                }
+            }
+            "thresholds" => {
+                let list = get(s, key, ALERTS)?;
+                for item in list.as_array().ok_or(BAD)? {
+                    if item["threshold"]["ccy"] != "EUR" {
+                        continue;
+                    }
+                    let value =
+                        cents(item["threshold"]["value"].as_str().ok_or(BAD)?).map_err(|_| BAD)?;
+                    let title = label(&item["type"]).ok_or(BAD)?;
+                    let status = label(&item["status"]).ok_or(BAD)?;
+                    let channels = item["media"]
+                        .as_array()
+                        .ok_or(BAD)?
+                        .iter()
+                        .filter_map(|m| label(&m["type"]))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    rows.push(json!({"title":title,"detail":format!("{status} · {channels} · {}",euros(value)),"edit":"amount"}));
+                    self.choices.push(Choice::Alert(item.clone()));
+                }
+            }
+            "contact" => {
+                let form = get(s, key, &format!("{CONTACT}/choices"))?;
+                for need in form["needs"].as_array().ok_or(BAD)? {
+                    for theme in need["themes"].as_array().ok_or(BAD)? {
+                        for q in theme["queries"].as_array().ok_or(BAD)? {
+                            if q["requiredAttachment"] != false
+                                || q["blockedMessageInput"] != false
+                                || q["procedure"] != ""
+                                || !q["releaseKey"].is_null()
+                            {
+                                continue;
+                            }
+                            let title = label(&q["label"]).ok_or(BAD)?;
+                            let path = format!(
+                                "{} / {}",
+                                label(&need["label"]).ok_or(BAD)?,
+                                label(&theme["label"]).ok_or(BAD)?
+                            );
+                            rows.push(json!({"title":title,"detail":path,"edit":"message"}));
+                            self.choices.push(Choice::Contact(
+                                [
+                                    need["id"].as_i64().ok_or(BAD)?,
+                                    theme["id"].as_i64().ok_or(BAD)?,
+                                    q["id"].as_i64().ok_or(BAD)?,
+                                ],
+                                format!("{path} / {title}"),
+                            ));
+                        }
+                    }
+                }
+            }
+            "region" => {
+                let setting = forms::region(s, key, current.ok_or(STALE)?)?;
+                rows.push(setting.row());
+                self.choices.push(Choice::Region(setting));
+            }
+            _ => return forms::read(s, key, page, current.ok_or(STALE)?),
+        }
+        Ok(rows)
+    }
+
+    fn review(&mut self, index: usize, input: &str) -> Result<Value> {
+        let (change, summary) = match self.choices.get(index).ok_or(STALE)? {
+            Choice::Alert(old) => {
+                let amount = cents(input).map_err(|_| STALE)?;
+                let was = cents(old["threshold"]["value"].as_str().ok_or(BAD)?).map_err(|_| BAD)?;
+                if amount <= 0 || was == amount {
+                    return Err(STALE);
+                }
+                (
+                    Change::Alert(old.clone(), amount),
+                    format!(
+                        "{} · {} → {}",
+                        old["type"].as_str().ok_or(BAD)?,
+                        euros(was),
+                        euros(amount)
+                    ),
+                )
+            }
+            Choice::Contact(ids, subject)
+                if !input.trim().is_empty() && input.chars().count() <= 2000 =>
+            {
+                (
+                    Change::Contact(*ids, input.trim().to_owned()),
+                    format!("{subject}\n\n{}", input.trim()),
+                )
+            }
+            Choice::Region(old) => old.change(input)?,
+            _ => return Err(STALE),
+        };
+        self.version += 1;
+        self.reviewed = Some((Instant::now(), change));
+        Ok(json!({"version":self.version,"summary":summary}))
+    }
+}
+
+fn euros(minor: i64) -> String {
+    format!("{}.{:02} EUR", minor / 100, minor % 100)
+}
+
+fn message(s: &mut Session, key: &HeaderValue, id: i64, kind: &str) -> Result<Value> {
+    let data=s.json(post(s,key,"cockpit-bff/graphql").json(&json!({
+        "operationName":"Message","variables":{"id":id,"messageType":kind},
+        "query":"query Message($id:Int, $messageType:String) { cockpit { message(id:$id,messageType:$messageType) { id subject messageType body attachments { name expired } } } }"
+    })))?;
+    let msg = &data["data"]["cockpit"]["message"];
+    if msg["id"] != id || msg["messageType"] != kind {
+        return Err(BAD);
+    }
+    let mut text = plain(&msg["body"])?;
+    if let Some(files) = msg["attachments"].as_array() {
+        for file in files {
+            text.push_str(&format!(
+                "\n\nAttachment · {}",
+                label(&file["name"]).ok_or(BAD)?
+            ));
+        }
+    }
+    Ok(json!({"title":label(&msg["subject"]).ok_or(BAD)?,"text":text}))
+}
+
+impl Change {
+    fn submit(self, s: &mut Session, key: &HeaderValue) -> Result<Value> {
+        let result = match self {
+            Self::Contact([need, theme, query], message) => {
+                let mut bytes = [0u8; 16];
+                getrandom::fill(&mut bytes).map_err(|_| BAD)?;
+                bytes[6] = bytes[6] & 15 | 64;
+                bytes[8] = bytes[8] & 63 | 128;
+                let id = format!("{:032x}", u128::from_be_bytes(bytes));
+                let session = format!(
+                    "{}-{}-{}-{}-{}",
+                    &id[..8],
+                    &id[8..12],
+                    &id[12..16],
+                    &id[16..20],
+                    &id[20..]
+                );
+                let req=post(s,key,&format!("{CONTACT}/send")).json(&json!({"needId":need,"themeId":theme,"queryId":query,"message":message,"attachmentsSessionId":session}));
+                if s.send(req).map_err(|_| UNKNOWN)?.status() != 202 {
+                    return Err(UNKNOWN);
+                }
+                "Fortuneo accepted your message."
+            }
+            Self::Alert(old, amount) => {
+                let id = old["id"]
+                    .as_str()
+                    .filter(|v| {
+                        !v.is_empty()
+                            && v.bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+                    })
+                    .ok_or(BAD)?;
+                let list = get(s, key, ALERTS)?;
+                if list.as_array().ok_or(BAD)?.iter().find(|r| r["id"] == id) != Some(&old) {
+                    return Err(STALE);
+                }
+                let mut body = old.clone();
+                body["threshold"]["value"] = json!(euros(amount).trim_end_matches(" EUR"));
+                let req = s
+                    .client
+                    .patch(endpoint(&format!("{ALERTS}/{id}")))
+                    .header("apikey", key)
+                    .header(ORIGIN, SITE)
+                    .json(&body);
+                let reply = s.json(req).map_err(|_| UNKNOWN)?;
+                if reply["id"] != id
+                    || reply["threshold"]["ccy"] != "EUR"
+                    || cents(reply["threshold"]["value"].as_str().ok_or(UNKNOWN)?) != Ok(amount)
+                {
+                    return Err(UNKNOWN);
+                }
+                "Fortuneo confirmed the new alert threshold."
+            }
+            Self::Region(old, block, notify) => old.submit(s, key, block, notify)?,
+        };
+        Ok(json!({"result":result}))
+    }
+}

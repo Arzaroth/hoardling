@@ -12,6 +12,7 @@ pub enum Reply {
     Prompt(&'static str),
     Reading(Box<Snapshot>),
     Service(hoardling::engine::ServiceInfo),
+    Action(serde_json::Value),
     Error {
         kind: &'static str,
         message: Failure,

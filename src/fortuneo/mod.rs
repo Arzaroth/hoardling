@@ -1,4 +1,5 @@
 mod account;
+mod actions;
 mod auth;
 #[cfg(target_os = "linux")]
 mod local;

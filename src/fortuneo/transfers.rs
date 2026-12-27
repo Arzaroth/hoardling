@@ -23,6 +23,7 @@ pub(super) struct WebReader<'a> {
     key: HeaderValue,
     version: u64,
     directory: Vec<Pairing>,
+    actions: actions::Workspace,
 }
 
 impl<'a> WebReader<'a> {
@@ -32,6 +33,7 @@ impl<'a> WebReader<'a> {
             key,
             version: 0,
             directory: Vec::new(),
+            actions: actions::Workspace::default(),
         }
     }
 
@@ -51,6 +53,36 @@ impl Reader for WebReader<'_> {
         self.session
             .portfolio(&self.key, previous)
             .map_err(|error| self.error(error))
+    }
+
+    fn action(
+        &mut self,
+        action: crate::engine::Action,
+        reading: Option<&Reading>,
+    ) -> std::result::Result<Value, ReadError> {
+        if let crate::engine::Action::Verify {
+            version,
+            source,
+            target,
+        } = action
+        {
+            let row = self
+                .directory
+                .get(source)
+                .filter(|_| version == self.version)
+                .ok_or(STALE)?;
+            let from = row.source.as_ref().ok_or(STALE)?;
+            let to = row
+                .targets
+                .get(target)
+                .and_then(Option::as_ref)
+                .ok_or(STALE)?;
+            return actions::verify(&mut self.session, &self.key, &from.id, &to.id)
+                .map_err(|e| self.error(e));
+        }
+        self.actions
+            .run(&mut self.session, &self.key, action, reading)
+            .map_err(|e| self.error(e))
     }
 
     fn service_info(
