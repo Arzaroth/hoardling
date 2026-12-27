@@ -14,6 +14,12 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
         if i > FIRST_HISTORY {
             let mut req = builder.build().unwrap();
             let path = req.url().path().to_owned();
+            if path.ends_with("/rechercher-prelevement.jsp") {
+                assert_eq!(req.method(), reqwest::Method::POST);
+                let data = req.body().unwrap().as_bytes().unwrap();
+                assert!(data==b"creancierSelectionne=&mandatSelectionne=&montantMin=0&montantMax=0" ||
+                    data==b"creancierSelectionne=alpha&mandatSelectionne=M%2B1&montantMin=12&montantMax=100");
+            }
             if path.starts_with("/cockpit-bff/messages/attachments/") {
                 assert_eq!(req.method(), reqwest::Method::GET);
                 assert_eq!(path, "/cockpit-bff/messages/attachments/doc%2Ftest");
@@ -1259,6 +1265,38 @@ fn statement_type_is_bound_to_the_account_and_pdf() {
                 .unwrap()["archive"]
                     .is_string()
             );
+        },
+    );
+}
+
+#[test]
+fn debit_ranges_and_mandates_are_checked_against_the_current_directory() {
+    let directory = r#"<form name=RecherchePrelevementsForm><input name=mapCoupleCreancierMandatJSON value='{"alpha":{"nomCreancier":"Example","listeMandat":["M+1"]},"beta":{"nomCreancier":"Second","listeMandat":["M2"]}}'></form>"#;
+    let results = "<table id=tabPrelevements><tbody><tr><td>Monthly</td></tr></tbody></table>";
+    exercise(
+        vec![
+            body(directory),
+            body(directory),
+            body(directory.replace("M+1", "")),
+            body(directory),
+            body(results),
+        ],
+        |c| {
+            let query = |code: Option<&str>, max| Debits {
+                account: 0,
+                creditor: code.map(str::to_string),
+                mandate: Some("M+1".into()),
+                minimum: 12,
+                maximum: max,
+            };
+            assert!(c.action(query(None, 100)).is_err());
+            assert!(c.action(query(Some("alpha"), 10)).is_err());
+            assert!(c.action(query(Some("removed"), 100)).is_err());
+            assert!(c.action(query(Some("beta"), 100)).is_err());
+            assert!(c.action(query(Some("alpha"), 100)).is_err());
+            let reply = c.action(query(Some("alpha"), 100)).unwrap();
+            assert_eq!(reply["creditors"][0]["mandates"], json!(["M+1"]));
+            assert_eq!(reply["rows"][0]["title"], "Monthly");
         },
     );
 }

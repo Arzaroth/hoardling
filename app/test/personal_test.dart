@@ -1400,6 +1400,56 @@ void main() {
       );
     }
   });
+  testWidgets('direct debit filters constrain mandates and clear on reset', (
+    tester,
+  ) async {
+    await services(tester);
+    for (final version in [1, 2, 3]) {
+      client.events.add(
+        workflow({
+          'version': version,
+          'rows': [],
+          'creditors': [
+            {
+              'code': 'alpha',
+              'name': 'Example',
+              'mandates': ['M+1'],
+            },
+            {
+              'code': 'beta',
+              'name': 'Other',
+              'mandates': ['M2'],
+            },
+          ],
+        }),
+      );
+    }
+    await tap(tester, 'More');
+    await tap(tester, 'Direct debit search');
+    await tap(tester, 'Filter direct debits');
+    for (final label in ['Example · alpha', 'M+1']) {
+      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.pumpAndSettle();
+      expect(find.text('M2'), findsNothing);
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.byType(TextField).first, '12');
+    await tester.enterText(find.byType(TextField).last, '10');
+    await tester.pumpAndSettle();
+    expect(find.text('Maximum is below minimum.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '100');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Search direct debits');
+    final request = (client.queries.last as ActionQuery).request;
+    expect(request['creditor'], 'alpha');
+    expect(request['mandate'], 'M+1');
+    expect(request['minimum'], 12);
+    expect(request['maximum'], 100);
+    await tap(tester, 'Clear filters');
+    expect((client.queries.last as ActionQuery).request['creditor'], isNull);
+    expect(find.text('Clear filters'), findsNothing);
+  });
   testWidgets('protected statements only send an explicitly verified code', (
     tester,
   ) async {
