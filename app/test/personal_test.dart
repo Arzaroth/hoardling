@@ -576,6 +576,35 @@ void main() {
       expect(client.queries.last, isA<DirectoryQuery>());
     },
   );
+  testWidgets('a card setting is bound to the reviewed switch value', (
+    tester,
+  ) async {
+    await services(tester);
+    client.events.addAll([
+      workflow({
+        'version': 1,
+        'rows': [
+          {
+            'title': 'Internet blocking',
+            'detail': 'Selected',
+            'edit': 'control',
+            'selected': true,
+          },
+        ],
+      }),
+      workflow({'version': 2, 'summary': 'Check blocking change'}),
+      workflow({'result': 'Update confirmed'}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Internet payments');
+    await tap(tester, 'Internet blocking');
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Review');
+    expect((client.queries.last as ActionQuery).request['input'], 'false');
+    await tap(tester, 'Confirm change');
+    expect(find.text('Update confirmed'), findsOneWidget);
+  });
   testWidgets(
     'statement search uses the current account and accepts a date range',
     (tester) async {

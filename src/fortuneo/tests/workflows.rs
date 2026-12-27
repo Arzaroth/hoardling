@@ -348,3 +348,98 @@ fn edit_account_holder_and_label_only_for_the_reviewed_external_account() {
         });
     }
 }
+
+#[test]
+fn card_control_requires_an_enabled_form_and_the_same_active_card() {
+    let account = r#"[{"contractId":"id","cardNumber":"****1234","state":"ACTIVATED","cardDetailedStatus":"ACTIVE","associatedProducts":[{"id":"item-3"}]}]"#;
+    let form = r#"<form name="PaiementSecuriseForm" action="javascript:handleLegacyForm('fr/prive/mes-comptes/compte-courant/carte-bancaire/paiement-securise-internet.jsp', 'form')">
+    <input type=hidden name=numeroCtrScrCrt value='fixture'><input type=hidden name=etatBlocageCarte value='actif'><input type=hidden name=noContratCatalogueCarte value='product'><input type=hidden name=methode value='activerBlocage'>
+    <input type=radio name=radioBlocageInternet value=radioBoutonOui checked onclick="setMethode('activerBlocage')">
+    <input type=radio name=radioBlocageInternet value=radioBoutonNon onclick="setMethode('desactiverBlocage')"></form>"#;
+    for online in [true, false] {
+        let page = if online { "online" } else { "contactless" };
+        let form = if online {
+            form.to_owned()
+        } else {
+            form.replace("PaiementSecuriseForm", "PaiementSansContactForm")
+                .replace("paiement-securise-internet", "paiement-sans-contact")
+                .replace("radioBlocageInternet", "radioPaiementSansContact")
+                .replace("etatBlocageCarte", "etatPaiementSansContactCarte")
+                .replace("noContratCatalogueCarte", "libelleCarte")
+                .replace("verBlocage", "verSansContact")
+        };
+        let redirect = if online {
+            "initialiser-paiement-securise-internet.jsp"
+        } else {
+            "initialiser-paiement-sans-contact.jsp"
+        };
+        let updated = form
+            .replace("Oui checked", "Oui")
+            .replace("Non onclick", "Non checked onclick")
+            .replace("'actif'", "'inactif'");
+        let pending = updated.replace("'inactif'", "'EN_COURS_DESACTIVATION'");
+        for (ok, mut replies) in [
+            (
+                true,
+                vec![
+                    body(&*form),
+                    body(account),
+                    body(redirect),
+                    body(&*updated),
+                    body(account),
+                ],
+            ),
+            (
+                true,
+                vec![body(&*form), body(account), body(redirect), body(&*pending)],
+            ),
+            (false, vec![body(&*pending)]),
+            (
+                false,
+                vec![body(&*form), body(account), body("unrecognized")],
+            ),
+            (
+                false,
+                vec![
+                    body(&*form),
+                    body(account),
+                    body(redirect),
+                    body(&*form),
+                    body(account),
+                ],
+            ),
+        ] {
+            let mut initial = vec![body(&*form), body(account)];
+            initial.append(&mut replies);
+            exercise(initial, |c| {
+                let reply = c.action(open(page)).unwrap();
+                assert_eq!(reply["rows"][0]["edit"], "control");
+                assert!(c.action(review(1, "true")).is_err());
+                assert!(
+                    c.action(review(1, "false")).unwrap()["summary"]
+                        .as_str()
+                        .unwrap()
+                        .contains("1234")
+                );
+                assert_eq!(c.action(Confirm { version: 2 }).is_ok(), ok);
+                assert!(c.action(Confirm { version: 2 }).is_err());
+            });
+        }
+        exercise(
+            vec![
+                body(&*pending),
+                body(form.replace("Oui checked", "Oui disabled checked")),
+            ],
+            |c| {
+                assert!(
+                    c.action(open(page)).unwrap()["rows"][0]["detail"]
+                        .as_str()
+                        .unwrap()
+                        .contains("pending")
+                );
+                assert!(c.action(review(1, "true")).is_err());
+                assert!(c.action(open(page)).unwrap()["rows"][0]["edit"].is_null());
+            },
+        );
+    }
+}
