@@ -118,6 +118,13 @@ The private Android build can protect one complete reading on disk.
 Its foreground handle gates each outbound request, including sign-in.
 See [the app boundary](flutter-app.md) for cancellation and offline access.
 
+## Account searches
+
+The [statement filter](../decisions/DEC-20261227-a3980c-fortuneo-statement-filters.md)
+and [direct debit search](../decisions/DEC-20261227-9e54e9-fortuneo-debit-search.md)
+operate on the selected current account. Results and filter directories
+stay in the active service session. Neither search changes the saved balance.
+
 ## Sources
 
 [Provider](../../src/provider.rs), [connection and data model](../../src/engine.rs),

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Set up card notifications and change thresholds, push, email or SMS with a separate confirmation.
+- Search up to 100 statements by document type and filter direct debits by creditor, mandate or amount.
+
 - Download supported inbox attachments, review individual message deletions and respond to pending document requests.
 - Attach up to 10 MiB of PDF or image files to a reviewed contact message when Fortuneo enables uploads.
 

@@ -208,6 +208,16 @@ signature. Statement search rejects a different returned account. Only a selecte
 and submits the separate code only to the document verification route.
 A successful response returns to the list. Unknown challenges stop the export.
 
+The [card alert client](../../src/fortuneo/actions/alerts.rs) compares
+the active all-card subscription against a fresh directory. It submits a
+single reviewed change and checks the returned ID, type, scope, status,
+threshold and channel set. Conflicting active entries disable editing.
+
+Document searches match a label to a code in the selected contract's
+directory and retain the result size and document code through PDF access.
+Direct debit searches check the supplied creditor and mandate against the
+account form before submitting whole-euro bounds.
+
 The [mail client](../../src/fortuneo/actions/mail.rs) reads the selected
 message and holds attachment references in the signed-in worker. Downloads
 require a non-expired attachment. Deletion rereads the message and requires

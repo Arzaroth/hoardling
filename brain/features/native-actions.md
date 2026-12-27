@@ -39,10 +39,15 @@ authority. The prototype can issue real requests when the owner confirms.
 | Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval, experimental order status and instant delivery checks | Standard and scheduled state response verification, settlement lookup, fees and timing quote, editing or cancelling existing orders |
 | Beneficiaries | External account and recipient lists, activation state and date, BIC search, name checks and edits to holder name or personal label | Adding, replacing an IBAN and removal |
 | Cards | Read linked accounts, service eligibility and weekly limit options, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
-| Accounts | IBAN, forecasts, statement search and PDF export with optional document OTP, direct debits, mandates, bank ZIP export and in-memory EUR history search | Other document challenges, mandate edits and complete in-app transaction coverage |
+| Accounts | IBAN, forecasts, statement type search up to 100 results and PDF export with optional document OTP, filtered direct debits, mandates, bank ZIP export and in-memory EUR history search | Other document challenges, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages and unread filter, message deletion, supported PDF and image attachments, contact topics and missing-document responses | Other file types, blocked topics and separate procedures |
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
-| Alerts | List, review and edit distinct EUR thresholds | New subscriptions and deletion |
+| Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
+
+The [card alert decision](../decisions/DEC-20261227-5028df-fortuneo-alerts.md)
+covers the web client's five notification categories. Removing the last
+channel turns delivery off. The subscription remains. The captured account
+balance alert form uses a separate flow with no verified success response.
 
 The remaining acceptance criteria below apply before relying on these
 operations for daily use. Keep the official app for approval and recovery.

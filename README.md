@@ -48,6 +48,13 @@ beneficiary, amount and reference in both apps.
   an unambiguous active card. **Manage virtual cards** includes card details,
   individual purchases and permanent deletion. Wait until all purchases
   have been debited before deleting a card.
+- In **Cards**, open **Card alerts** to change notifications for all cards.
+  Choose one threshold or delivery channel and review it before confirming.
+  Setting a threshold alone leaves delivery off on a new alert. Enabling
+  delivery first starts at €0. Check the SMS pricing warning.
+- **Statements** offers document types for the selected account and up to
+  100 results where available. Narrow the date range to find older documents.
+- **Direct debit search** can filter by creditor, mandate and whole euros.
 - **More** includes **Approval status**, **Inbox**, **Write to Fortuneo**,
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
   account details and **Export history**. Downloaded statements and ZIP files

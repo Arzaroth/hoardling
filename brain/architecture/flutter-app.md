@@ -210,6 +210,13 @@ Synthetic tests cover success, failure and cancellation. A live phone
 trial, iOS and the [monthly login requirement](../decisions/DEC-20261226-6c5bd6-biometric-access.md)
 remain open.
 
+## Notification and search controls
+
+The card alert sheet offers one change at a time. Review shows the old and
+new settings for all cards, including any applicable SMS warning. Statement
+type changes repeat the date search. Selecting a different creditor clears
+the mandate. Clearing direct debit filters repeats the unrestricted search.
+
 ## Sources
 
 [Build flavors](../../app/android/app/build.gradle.kts),

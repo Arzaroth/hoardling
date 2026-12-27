@@ -166,6 +166,12 @@ reuse. This works offline and leaves the server session alone.
 Other processes sharing the keyring may access the cookies. Use this
 option only on a trusted machine.
 
+## Private Android services
+
+Card alert settings, document types and creditor lists require an active
+session. The terminal reader never edits delivery settings. A new search
+invalidates the previous service selection and pending PDF challenge.
+
 ## Sources
 
 [Terminal](../../src/terminal.rs), [CLI](../../src/main.rs), [callback](../../src/fortuneo/auth.rs), [SMS](../../src/fortuneo/sms.rs), [comparison](../../src/lib.rs),
