@@ -23,11 +23,13 @@ typedef Json = Map<String, Object?>;
 class Directory {
   Directory.fromJson(Json json)
     : version = json['version']! as int,
+      partial = json['partial'] == true,
       sources = (json['sources']! as List)
           .cast<Json>()
           .map(Source.fromJson)
           .toList();
   final int version;
+  final bool partial;
   final List<Source> sources;
 }
 
@@ -37,14 +39,17 @@ class Source {
       recipients = (json['recipients']! as List)
           .cast<Json>()
           .map(
-            (item) => [
-              item['label']! as String,
-              if (item['bank'] case final String bank) bank,
-            ].join(' · '),
+            (item) => (
+              canCheckLimits: item['can_check_limits'] == true,
+              label: [
+                item['label']! as String,
+                if (item['bank'] case final String bank) bank,
+              ].join(' · '),
+            ),
           )
           .toList();
   final String label;
-  final List<String> recipients;
+  final List<({String label, bool canCheckLimits})> recipients;
 }
 
 class TransferLimit {

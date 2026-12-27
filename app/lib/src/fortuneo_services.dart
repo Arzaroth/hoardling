@@ -7,8 +7,19 @@ import 'model.dart';
 import 'services.dart';
 import 'theme.dart';
 
+enum FortuneoSection {
+  transfers('Transfers', Icons.swap_horiz),
+  beneficiaries('Beneficiaries', Icons.people_outline),
+  cards('Cards', Icons.credit_card);
+
+  const FortuneoSection(this.title, this.icon);
+  final String title;
+  final IconData icon;
+}
+
 class FortuneoServices extends StatefulWidget {
-  const FortuneoServices(this.account, this.reader, {super.key});
+  const FortuneoServices(this.account, this.reader, this.section, {super.key});
+  final FortuneoSection section;
   final Account account;
   final FortuneoReader reader;
 
@@ -53,7 +64,28 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     error = null;
   }
 
+  bool get cards => widget.section == FortuneoSection.cards;
+  bool get current =>
+      widget.account.displayed?.product == 'current' &&
+      widget.reader.lastReadAt == widget.account.reading?.receivedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.account.needsSignIn && (!cards || current)) load();
+    });
+  }
+
   void load() {
+    if (cards) {
+      setState(() => active = null);
+      read(
+        () => widget.reader.activeCard(widget.account.selected),
+        (result) => active = result,
+      );
+      return;
+    }
     setState(() {
       directory = null;
       selected = null;
@@ -77,85 +109,75 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final account = widget.account;
-    final signedIn = widget.reader.signedInAt != null;
-    final current =
-        account.displayed?.product == 'current' &&
-        widget.reader.lastReadAt != null;
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(title: const Text('Fortuneo')),
+      appBar: AppBar(title: Text(widget.section.title)),
       body: SafeArea(
-        child: Column(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
           children: [
-            if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Semantics(
+            if (widget.account.needsSignIn)
+              const Text('Return to the account and sign in to Fortuneo.')
+            else if (cards && !current)
+              const Text(
+                'Select a current account and refresh its balance to check card status.',
+              )
+            else ...[
+              Text(switch (widget.section) {
+                FortuneoSection.cards =>
+                  'Card status for the selected current account',
+                FortuneoSection.transfers =>
+                  'Choose a recipient to check standard, instant and scheduled transfer limits. Sending money is unavailable.',
+                FortuneoSection.beneficiaries =>
+                  'Recipients by debit account. Editing beneficiaries is unavailable.',
+              }, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 16),
+              if (busy) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                Text(
+                  cards
+                      ? 'Checking card status…'
+                      : recipient == null
+                      ? 'Loading beneficiaries…'
+                      : 'Checking limits…',
+                ),
+              ],
+              if (active case final status?)
+                Semantics(
+                  liveRegion: true,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      status ? Icons.credit_card : Icons.credit_card_off,
+                    ),
+                    title: Text(
+                      status ? 'Active card on file' : 'No active card on file',
+                    ),
+                  ),
+                ),
+              if (error case final message?)
+                Semantics(
                   liveRegion: true,
                   child: Text(
-                    error!,
+                    message,
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 ),
-              ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
-                children: [
-                  Text('Transfers', style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Check beneficiaries and limits. You can’t send money or change account details here.',
+              if (!busy)
+                OutlinedButton.icon(
+                  onPressed: load,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(
+                    error != null && recipient == null
+                        ? 'Retry'
+                        : cards
+                        ? 'Refresh card status'
+                        : 'Reload beneficiaries',
                   ),
-                  const SizedBox(height: 16),
-                  if (signedIn) ...[
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.people_outline),
-                      onPressed: busy ? null : load,
-                      label: Text(
-                        directory == null
-                            ? 'Load accounts and beneficiaries'
-                            : 'Reload accounts and beneficiaries',
-                      ),
-                    ),
-                    if (directory case final data?) ...directoryView(data),
-                    if (current) ...[
-                      const Divider(height: 36),
-                      Text('Card status', style: theme.textTheme.titleLarge),
-                      const Text(
-                        'For the current account selected on the balance screen.',
-                      ),
-                      const SizedBox(height: 8),
-                      if (active != null)
-                        Text(
-                          active!
-                              ? 'Active card on file'
-                              : 'No active card on file',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () {
-                                setState(() => active = null);
-                                read(
-                                  () => widget.reader.activeCard(
-                                    account.selected,
-                                  ),
-                                  (result) => active = result,
-                                );
-                              },
-                        icon: const Icon(Icons.credit_card),
-                        label: const Text('Check card status'),
-                      ),
-                    ],
-                  ] else
-                    const Text('Return to the account and sign in again.'),
-                ],
-              ),
-            ),
+                ),
+              if (directory case final data?) ...directoryView(data),
+            ],
           ],
         ),
       ),
@@ -168,10 +190,14 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     }
     final source = selected == null ? null : data.sources[selected!];
     final matches = source?.recipients.indexed.where(
-      (row) => row.$2.toLowerCase().contains(filter.toLowerCase()),
+      (row) => row.$2.label.toLowerCase().contains(filter.toLowerCase()),
     );
     return [
       const SizedBox(height: 16),
+      if (data.partial)
+        const Text(
+          'Some entries or limits were unavailable. This list may be incomplete.',
+        ),
       DropdownButtonFormField<int>(
         key: ValueKey(data.version),
         initialValue: selected,
@@ -197,7 +223,11 @@ class _FortuneoServicesState extends State<FortuneoServices> {
       if (source != null) ...[
         const SizedBox(height: 14),
         if (source.recipients.isEmpty)
-          const Text('No recipients for this account.')
+          Text(
+            data.partial
+                ? 'No recipients could be displayed for this account.'
+                : 'No recipients for this account.',
+          )
         else if (recipient == null) ...[
           TextField(
             key: ValueKey('search-$selected'),
@@ -210,17 +240,24 @@ class _FortuneoServicesState extends State<FortuneoServices> {
             onChanged: (v) => setState(() => filter = v.trim()),
           ),
           if (matches!.isEmpty) const Text('No matching recipient.'),
-          for (final (index, label) in matches)
+          for (final (index, entry) in matches)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(label),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: busy ? null : () => choose(index),
+              title: Text(entry.label),
+              subtitle: Text(
+                entry.canCheckLimits
+                    ? 'Check transfer limits'
+                    : 'Limits unavailable',
+              ),
+              trailing: entry.canCheckLimits
+                  ? const Icon(Icons.chevron_right)
+                  : null,
+              onTap: busy || !entry.canCheckLimits ? null : () => choose(index),
             ),
         ] else ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(source.recipients[recipient!]),
+            title: Text(source.recipients[recipient!].label),
             subtitle: const Text('Recipient'),
             trailing: TextButton(
               onPressed: busy ? null : () => setState(clearSelection),

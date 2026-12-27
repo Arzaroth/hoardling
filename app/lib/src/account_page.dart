@@ -165,24 +165,33 @@ class _Header extends StatelessWidget {
                       ),
                       child: const Text('Sign out'),
                     ),
-                  if (account.bank case final FortuneoReader bank
-                      when bank.signedInAt != null &&
-                          bank.choice.id == 'fortuneo')
-                    TextButton.icon(
-                      onPressed: account.busy
-                          ? null
-                          : () => Navigator.push<void>(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => FortuneoServices(account, bank),
-                              ),
-                            ),
-                      style: TextButton.styleFrom(foregroundColor: Hoard.gold),
-                      icon: const Icon(Icons.swap_horiz),
-                      label: const Text('Transfers & cards'),
-                    ),
                 ],
               ),
+              if (account.bank case final FortuneoReader bank
+                  when bank.choice.id == 'fortuneo')
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final section in FortuneoSection.values)
+                      OutlinedButton.icon(
+                        onPressed: account.busy
+                            ? null
+                            : () => Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      FortuneoServices(account, bank, section),
+                                ),
+                              ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Hoard.butter,
+                          side: BorderSide(color: Hoard.of(context).mist),
+                        ),
+                        icon: Icon(section.icon, size: 18),
+                        label: Text(section.title),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),
