@@ -195,11 +195,19 @@ matching reread. History export accepts a bank-generated archive name and ZIP
 signature. Statement search rejects a different returned account.
 
 [Order submission](../../src/fortuneo/transfers/operations.rs) verifies an
-active external recipient, standard EUR limit, balance and exact name match.
+active external recipient, execution-specific EUR limit, balance and exact name match.
 The reviewed pair is rechecked before order creation and the returned order
 must match before requesting approval. Virtual card requests stay on the
 customer origin. A validated challenge allows a separate reveal request
 checked against the source contract and amount. No automatic retries.
+
+The [virtual card manager](../../src/fortuneo/actions/cards.rs) binds a
+versioned selection to the source contract, card identifier, masked suffix,
+expiry and amounts. Detail checks precede deletion. A new complete list must
+show the selected identifier absent before success. The beneficiary editor
+uses an opaque form reference and checks the account, owner and nickname
+before and after the edit. The transfer client follows instant status links
+only under the bank event path and never forwards arbitrary absolute URLs.
 
 ## Sources
 

@@ -36,9 +36,9 @@ authority. The prototype can issue real requests when the owner confirms.
 
 | Area | Available | Missing or unverified |
 | --- | --- | --- |
-| Transfers | Directory, exact name check, standard external EUR requests, approval status and order lists | Final execution lookup, fees and timing quote, instant, schedule creation and changes |
-| Beneficiaries | External account and recipient lists, activation state and name checks | Create, edit and remove |
-| Cards | Read limits, contactless and internet status, change geographic protection, request a virtual card and reveal the approved result | Contactless and internet edits, limit changes, opposition and virtual card revocation |
+| Transfers | Exact name match, bank purpose list, standard, eligible instant and scheduled EUR requests, four recurring intervals, approval and instant delivery checks | Standard settlement lookup, fees and timing quote, editing or cancelling existing orders |
+| Beneficiaries | External account and recipient lists, activation state, name checks and edits to holder name or personal label | Adding, replacing an IBAN and removal |
+| Cards | Read limits, review eligible contactless, internet blocking and geographic settings, issue virtual cards, reveal, inspect purchases and delete an existing active virtual card | Limit changes, temporary lock and opposition |
 | Accounts | IBAN, forecasts, statement date search, direct debits, mandates and bank ZIP export | Document downloads, mandate edits and complete in-app transaction coverage |
 | Correspondence | Inbox pages, unread filter, plain text, contact topics without required attachments and service requests | Attachment transfer and special procedures |
 | Alerts | List, review and edit distinct EUR thresholds | New subscriptions and deletion |

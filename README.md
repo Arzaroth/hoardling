@@ -32,10 +32,18 @@ tests only. The bank may require its own app for approval. Review the
 beneficiary, amount and reference in both apps.
 
 - **Transfers** loads debit accounts, recipients and the limits for the
-  selected pair. Eligible external recipients support a standard EUR transfer
-  after an exact name match. Instant and scheduled limits are informational.
+  selected pair. Choose **New transfer** for an eligible external recipient.
+  Select standard, instant or scheduled execution, enter a reference and add
+  a transfer purpose if needed. Recurring orders continue until cancelled.
+  Instant transfers require a positive eligibility check. Check delivery
+  separately from approval. Keep Fortuneo for order changes and cancellation.
+- **Beneficiaries** includes editing the holder name and personal label.
+  The account identifier stays fixed. Review the old and new values.
 - **Cards** has status, limits, geographic protection and virtual card
-  creation. Review the card, maximum amount and duration before confirming.
+  creation. Contactless and internet settings depend on the bank form and
+  an unambiguous active card. **Manage virtual cards** includes card details,
+  individual purchases and permanent deletion. Wait until all purchases
+  have been debited before deleting a card.
 - **More** includes **Approval status**, **Inbox**, **Write to Fortuneo**,
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
   account details and **Export history**. An exported ZIP is outside the lock.

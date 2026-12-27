@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add scheduling and four recurring intervals, instant eligibility and delivery checks, transfer purposes, beneficiary edits, card controls and virtual card management. These private actions are tested offline only.
+
 - Add reviewed standard transfers and Fortuneo virtual card requests, bank approval status and a persistent unresolved-operation warning. These actions can send real requests. Tests used synthetic inputs only.
 - Read and send messages, adjust geographic protection and alert thresholds, search statements, inspect orders and direct debits, reveal the selected IBAN and export bank history.
 

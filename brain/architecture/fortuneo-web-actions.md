@@ -57,16 +57,27 @@ transfer there cannot establish failure.
 The main unknown is whether an independent client can use the customer
 workflow with bank authorization and retrieve a definitive result for
 the same instruction. The [private implementation](../features/native-actions.md)
-supports standard external transfers and virtual card requests. The captured
+supports external EUR transfers and virtual card requests. The captured
 transfer flow creates an order and requests approval against that order.
 Both flows show challenge validation. Neither proves final settlement.
 The virtual card flow includes a separate operation result. The app uses the
 first 16 digits as displayed by the customer client. It hides the details on
 background. No approval secrets or identifiers are written to disk.
 
-The observed contactless request returned the same selection. Balance alert
-creation returned an error. Neither establishes a successful update. No
-successful beneficiary edit or schedule creation was available to implement.
+The transfer client supplies the calendar payload and monthly, quarterly,
+six-monthly and yearly intervals. A dated one-time order has an empty calendar.
+The [timing guide][timing] specifies the three-month one-time limit. An instant
+request must pass the website eligibility check. The observed probes failed.
+After validation only the generated instant payment and its bank event can
+establish delivery. A pending result requires another status check.
+
+The [operations decision](../decisions/DEC-20261227-069ca7-fortuneo-operations.md)
+records the distinction between static client contracts and live verification.
+Contactless activation was pending even with the radio button selected.
+A card change requires a matching active card, an enabled form and a new
+read after submission. The external account editor changes two text fields
+on a fixed bank reference. Neither adding nor deleting a beneficiary has a
+verified final confirmation flow. Alert creation returned an error.
 
 For an approved test environment, check these cases before any live trial.
 

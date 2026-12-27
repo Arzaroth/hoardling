@@ -117,6 +117,11 @@ Locking hides the route and pauses bank access. After a restart only a pending
 flag survives. Verify the outcome in Fortuneo before clearing it. Automatic
 refresh, sign-in and status checks cannot retry submission.
 
+Changing a beneficiary, card control or virtual card requires an explicit
+single-use review. Neither form data nor card details are saved with the
+session. Pending contactless activation disables further changes. An instant
+payment can still be pending after the approval challenge validates.
+
 ## Reusing a local session
 
 `--session` uses one slot in the Linux session keyring. Use it on both

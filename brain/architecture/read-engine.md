@@ -41,6 +41,11 @@ The [operation handler](../../src/fortuneo/transfers/operations.rs) retains an
 approval reference in memory while the session lives. It discards the draft on
 refresh, selection change or submission. Review validity is two minutes.
 
+The transfer timing enum keeps instant and calendar options mutually
+exclusive. The bank must echo the reviewed execution type, calendar and UTC
+day before approval begins. The original order identifier stays in memory
+for instant delivery lookup. A lost session cannot resume that lookup.
+
 ## What is in a reading
 
 One connection covers a provider portfolio. The first successful refresh

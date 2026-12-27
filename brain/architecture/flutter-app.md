@@ -28,6 +28,12 @@ after 30 seconds and stay out of the balance cache. Export writes the ZIP only t
 a destination chosen through the Android document picker. The resulting copy
 is outside the app lock.
 
+The transfer editor shows the timing options with usable limits for the
+selected recipient. A schedule needs a date and shows the recurrence in the
+review. Reopening the beneficiary list after editing refreshes the directory.
+The virtual card manager hides revealed numbers on loss of focus and requires
+a separate permanent deletion confirmation.
+
 ## Personal build
 
 First use requires a strong biometric to protect an empty snapshot.

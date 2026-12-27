@@ -45,6 +45,8 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Add native reports for account details, forecasts, alerts, cards, virtual cards, virtual card activity, message subjects and service request statuses.
 - [x] Implement the private standard transfer and virtual card request flows through bank approval status with synthetic tests.
 - [x] Add statement search, history export, direct debits, scheduled order lists, messages, alert thresholds and geographic protection.
+- [x] Add reviewed calendar and instant transfers, instant status, existing virtual card controls, card settings and beneficiary name and label changes in the private prototype.
+
 - [ ] Verify the new read contracts against authorized bank responses. Confirm treatment of inactive recipients and missing limits.
 - [ ] Obtain authorized provider access and verify approval and status in a bank test environment.
 
