@@ -169,8 +169,9 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(site, (call) async {
             launches.add(call);
-            if (launches.length > 1)
+            if (launches.length > 1) {
               throw PlatformException(code: 'unavailable');
+            }
             return null;
           });
       await open(tester);
