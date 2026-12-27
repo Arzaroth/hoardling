@@ -58,6 +58,7 @@ pub(super) struct Workspace {
 }
 
 enum Choice {
+    Control(forms::Control),
     Payee(forms::Payee),
     Virtual(cards::Existing),
     Ambiguous,
@@ -67,6 +68,7 @@ enum Choice {
     Region(forms::Region),
 }
 enum Change {
+    Control(forms::Control),
     Payee(forms::Payee, String, String),
     Delete(cards::Existing),
     Alert(Value, i64),
@@ -292,6 +294,11 @@ impl Workspace {
                     .ok_or(BAD)?;
                 rows.push(json!({"title":"IBAN","detail":iban.as_bytes().chunks(4).map(|v|std::str::from_utf8(v).unwrap()).collect::<Vec<_>>().join(" ")}));
             }
+            "contactless" | "online" => {
+                let setting = forms::control(s, key, current.ok_or(STALE)?, page == "online")?;
+                rows.push(setting.row());
+                self.choices.push(Choice::Control(setting));
+            }
             "payees" => {
                 for p in forms::payees(s, key, current.ok_or(STALE)?)? {
                     rows.push(p.row());
@@ -336,6 +343,7 @@ impl Workspace {
                 )
             }
             Choice::Virtual(card) if input == "delete" => card.review(),
+            Choice::Control(old) => old.review(input)?,
             Choice::Payee(payee) => payee.review(input)?,
             Choice::Region(old) => old.change(input)?,
             _ => return Err(STALE),
@@ -425,6 +433,7 @@ impl Change {
                 }
                 "Fortuneo confirmed the new alert threshold."
             }
+            Self::Control(control) => control.submit(s, key)?,
             Self::Payee(payee, owner, nickname) => payee.update(s, key, owner, nickname)?,
             Self::Delete(card) => card.delete(s)?,
             Self::Region(old, block, notify) => old.submit(s, key, block, notify)?,

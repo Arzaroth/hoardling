@@ -584,6 +584,7 @@ class _EditorState extends State<_Editor> {
   late String nickname = widget.row['nickname'] as String? ?? '';
   bool allowed(String value) =>
       RegExp(r"^[A-Za-z0-9 /:().,'+-]*$").hasMatch(value);
+  late bool selected = widget.row['selected'] as bool? ?? false;
   late bool block = widget.row['block'] == true;
   late bool notify = widget.row['notify'] == true;
   @override
@@ -592,7 +593,10 @@ class _EditorState extends State<_Editor> {
     final amount = row['edit'] == 'amount';
     final region = row['edit'] == 'region';
     final payee = row['edit'] == 'payee';
-    final valid = payee
+    final control = row['edit'] == 'control';
+    final valid = control
+        ? selected != row['selected']
+        : payee
         ? owner.trim().isNotEmpty &&
               allowed(owner) &&
               allowed(nickname) &&
@@ -620,7 +624,14 @@ class _EditorState extends State<_Editor> {
             ),
             if (!region) Text(row['detail']! as String),
             const SizedBox(height: 18),
-            if (payee) ...[
+            if (control)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(row['title']! as String),
+                value: selected,
+                onChanged: (v) => setState(() => selected = v),
+              )
+            else if (payee) ...[
               TextFormField(
                 initialValue: owner,
                 maxLength: 70,
@@ -685,7 +696,9 @@ class _EditorState extends State<_Editor> {
                   ? null
                   : () => Navigator.pop(
                       context,
-                      payee
+                      control
+                          ? selected.toString()
+                          : payee
                           ? jsonEncode([owner.trim(), nickname.trim()])
                           : region
                           ? jsonEncode([block, notify])

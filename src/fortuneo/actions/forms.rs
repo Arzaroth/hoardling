@@ -170,14 +170,6 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
             "realiser-operations/gerer-comptes-externes/consulter-comptes-externes.jsp",
             "table.tableRender, #tableRender",
         ),
-        "contactless" => (
-            "carte-bancaire/initialiser-paiement-sans-contact.jsp",
-            "radioPaiementSansContact",
-        ),
-        "online" => (
-            "carte-bancaire/initialiser-paiement-securise-internet.jsp",
-            "radioBlocageInternet",
-        ),
         _ => return Err(BAD),
     };
     let mut doc = if page == "subscriptions" {
@@ -212,11 +204,6 @@ pub(super) fn read(s: &mut Session, key: &HeaderValue, page: &str, id: &str) -> 
                 ("montantMax", "0"),
             ]);
         doc = parse(s.body(request(req, key, id))?)?;
-    }
-    if matches!(page, "contactless" | "online") {
-        return Ok(vec![
-            json!({"title":if page=="online"{"Internet payment blocking"}else{"Contactless payments"},"detail":if flag(&doc,css)?{"Selected"}else{"Not selected"}}),
-        ]);
     }
     table_rows(&doc, page, css)
 }
@@ -562,5 +549,225 @@ impl Payee {
             return Err(UNKNOWN);
         }
         Ok("Fortuneo confirmed the updated beneficiary.")
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub(super) struct Control {
+    account: String,
+    online: bool,
+    selected: bool,
+    state: String,
+    hidden: Vec<(&'static str, String)>,
+    card: Option<(String, String)>,
+}
+
+pub(super) fn control(
+    s: &mut Session,
+    key: &HeaderValue,
+    id: &str,
+    online: bool,
+) -> Result<Control> {
+    let (page, radio, name, fields) = if online {
+        (
+            "paiement-securise-internet",
+            "radioBlocageInternet",
+            "PaiementSecuriseForm",
+            [
+                "numeroCtrScrCrt",
+                "etatBlocageCarte",
+                "noContratCatalogueCarte",
+            ],
+        )
+    } else {
+        (
+            "paiement-sans-contact",
+            "radioPaiementSansContact",
+            "PaiementSansContactForm",
+            [
+                "libelleCarte",
+                "numeroCtrScrCrt",
+                "etatPaiementSansContactCarte",
+            ],
+        )
+    };
+    let doc = fetch(
+        s,
+        key,
+        id,
+        &format!("carte-bancaire/initialiser-{page}.jsp"),
+    )?;
+    let selected = flag(&doc, radio)?;
+    let mut result = Control {
+        account: id.to_owned(),
+        online,
+        selected,
+        state: String::new(),
+        hidden: Vec::new(),
+        card: None,
+    };
+    let form_css = selector(&format!("form[name={name}]"));
+    let mut forms = doc.select(&form_css);
+    let Some(form) = forms.next() else {
+        return Ok(result);
+    };
+    if forms.next().is_some()
+        || !form
+            .value()
+            .attr("action")
+            .is_some_and(|v| v.contains(&format!("/carte-bancaire/{page}.jsp'")))
+    {
+        return Ok(result);
+    }
+    for field in fields {
+        let css = selector(&format!("input[type=hidden][name={field}]"));
+        let mut values = form.select(&css);
+        let value = values
+            .next()
+            .and_then(|n| n.value().attr("value"))
+            .ok_or(BAD)?;
+        if values.next().is_some() || value.len() > 512 {
+            return Err(BAD);
+        }
+        if field.starts_with("etat") {
+            result.state = value.to_owned();
+        }
+        result.hidden.push((field, value.to_owned()));
+    }
+    let radio_css = selector(&format!("input[type=radio][name={radio}]:not([disabled])"));
+    if result.pending()
+        || form.select(&selector("input[name]")).count() != 6
+        || form
+            .select(&selector("input[type=hidden][name=methode]"))
+            .count()
+            != 1
+        || ![true, false].iter().all(|v| {
+            form.select(&radio_css).any(|n| {
+                n.value().attr("value") == Some(button(*v))
+                    && n.value().attr("onclick").is_some_and(|f| {
+                        f.contains(&format!("setMethode('{}')", method(online, *v)))
+                    })
+            })
+        })
+    {
+        return Ok(result);
+    }
+    let data = get(s, key, "card-api/v1/cards")?;
+    let mut cards = data.as_array().ok_or(BAD)?.iter().filter(|v| {
+        v["associatedProducts"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|product| product["id"] == id))
+            && v["state"] == "ACTIVATED"
+            && v["cardDetailedStatus"] == "ACTIVE"
+    });
+    if let Some(card) = cards.next()
+        && cards.next().is_none()
+    {
+        result.card = Some((
+            label(&card["contractId"]).ok_or(BAD)?,
+            reports::ending(&card["cardNumber"]).ok_or(BAD)?,
+        ));
+    }
+    Ok(result)
+}
+fn button(enabled: bool) -> &'static str {
+    if enabled {
+        "radioBoutonOui"
+    } else {
+        "radioBoutonNon"
+    }
+}
+fn method(online: bool, enabled: bool) -> &'static str {
+    match (online, enabled) {
+        (true, true) => "activerBlocage",
+        (true, false) => "desactiverBlocage",
+        (false, true) => "activerSansContact",
+        (false, false) => "desactiverSansContact",
+    }
+}
+
+impl Control {
+    fn pending(&self) -> bool {
+        self.state.to_ascii_uppercase().contains("EN_COURS")
+    }
+    fn title(&self) -> &'static str {
+        if self.online {
+            "Internet payment blocking"
+        } else {
+            "Contactless payments"
+        }
+    }
+    pub(super) fn row(&self) -> Value {
+        let mut detail = if self.selected {
+            "Selected"
+        } else {
+            "Not selected"
+        }
+        .to_owned();
+        if self.pending() {
+            detail = format!("Change pending · {}", self.state);
+        }
+        if let Some((_, suffix)) = &self.card {
+            detail.push_str(&format!(" · •••• {suffix}"));
+        }
+        json!({"title":self.title(),"detail":detail,"edit":self.card.as_ref().map(|_|"control"),"selected":self.selected})
+    }
+    pub(super) fn review(&self, input: &str) -> Result<(Change, String)> {
+        let (_, suffix) = self.card.as_ref().ok_or(STALE)?;
+        if input != (!self.selected).to_string() {
+            return Err(STALE);
+        }
+        let change = if self.selected {
+            "On → Off"
+        } else {
+            "Off → On"
+        };
+        let warning = if self.online && self.selected {
+            "\n\nThis turns off internet payment blocking."
+        } else {
+            ""
+        };
+        Ok((
+            Change::Control(self.clone()),
+            format!("Card •••• {suffix}\n{}\n{change}{warning}", self.title()),
+        ))
+    }
+    pub(super) fn submit(self, s: &mut Session, key: &HeaderValue) -> Result<&'static str> {
+        if control(s, key, &self.account, self.online)? != self {
+            return Err(STALE);
+        }
+        let (page, radio) = if self.online {
+            ("paiement-securise-internet", "radioBlocageInternet")
+        } else {
+            ("paiement-sans-contact", "radioPaiementSansContact")
+        };
+        let path = endpoint(&format!("{ROOT}/carte-bancaire/{page}.jsp"));
+        let mut fields = self.hidden.clone();
+        fields.push(("methode", method(self.online, !self.selected).to_owned()));
+        fields.push((radio, button(!self.selected).to_owned()));
+        let req = request(s.client.post(path), key, &self.account).form(&fields);
+        let response = s.body(req).map_err(|_| UNKNOWN)?;
+        let text = std::str::from_utf8(&response).map_err(|_| UNKNOWN)?;
+        if !text.contains(&format!("initialiser-{page}.jsp")) {
+            return Err(UNKNOWN);
+        }
+        let now = control(s, key, &self.account, self.online).map_err(|_| UNKNOWN)?;
+        if now.selected == self.selected
+            || now.state == self.state
+            || now
+                .hidden
+                .iter()
+                .filter(|(k, _)| !k.starts_with("etat"))
+                .ne(self.hidden.iter().filter(|(k, _)| !k.starts_with("etat")))
+        {
+            return Err(UNKNOWN);
+        }
+        if now.pending() {
+            return Ok("Fortuneo reports that the change is pending. Check the card again later.");
+        }
+        if now.card != self.card {
+            return Err(UNKNOWN);
+        }
+        Ok("Fortuneo confirmed the new card setting.")
     }
 }
