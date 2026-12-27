@@ -56,9 +56,11 @@ the new package.
    Each prompt expires after five minutes. **Cancel
    sign-in** discards it immediately.
 3. If prompted, tap **Request one SMS** only for your own sign-in.
-   Android may ask to share one message. Check it is for this Fortuneo
-   sign-in before allowing access. **Code filled** confirms autofill.
-   You can also paste or type six digits.
+   Use a code suggestion if your phone offers one, or paste or type the
+   six digits. Hoardling does not request SMS access by default.
+   To use Google's one-message prompt, turn on **Fill from SMS** before
+   requesting the code. Check it is for this Fortuneo sign-in before
+   allowing access. This choice applies to one request.
    Tap **Verify sign-in** to submit. Cancel on any unexpected request,
    payment or recipient. Never share credentials, codes or account data.
 4. Compare the balance and receipt time with the bank before relying on

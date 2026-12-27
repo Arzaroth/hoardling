@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use Android code suggestions by default. Turn on **Fill from SMS** before requesting a code to use Google's one-message prompt for that sign-in.
+
 - Return from a password manager or Messages in under 30 seconds during sign-in without another biometric prompt. Leaving the account still locks immediately.
 - Recognize approved SMS codes without fixed login wording and show whether the six digits were filled.
 

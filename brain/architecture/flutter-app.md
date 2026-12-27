@@ -16,9 +16,17 @@ live option. **Sign in to Fortuneo** starts a connection. Pulling down
 cannot start one. Back closes the selected reader. A manual lock drops
 the handle and discards the navigator. Deletion returns to setup.
 
-After **Request one SMS**, the private build starts Android SMS User
-Consent before confirming delivery to Rust. The consent dialog can open
-only during code entry. Android shares one approved message with Kotlin.
+By default, **Request one SMS** confirms delivery to Rust without
+starting a listener. The first field accepts a whole-code autofill
+suggestion. All six fields advertise their Android SMS digit positions.
+Suggestions depend on the phone's keyboard and autofill service.
+
+The [optional SMS consent flow](../decisions/DEC-20261227-66f497-optional-sms-consent.md)
+starts only if the user turns on **Fill from SMS** before requesting the
+message. The switch resets for each request. In this mode, the private
+build starts Android SMS User Consent before confirming delivery to Rust.
+The consent dialog can open only during code entry. Android shares one
+approved message with Kotlin.
 Kotlin looks for one six-digit candidate, accepting spaces and dashes,
 without requiring the bank name or fixed login wording. Ambiguous codes
 and known payment or recipient wording result in a fixed failure indicator.
