@@ -600,17 +600,20 @@ impl Payee {
     }
     pub(super) fn review(&self, input: &str) -> Result<(Change, String)> {
         let (owner, nickname): (String, String) = serde_json::from_str(input).map_err(|_| BAD)?;
-        let valid = |text: &str| {
-            text.trim() == text
-                && text
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b" /-:().,'+".contains(&b))
+        let common = |c: char| c.is_ascii_alphanumeric() || " /-:().,'+".contains(c);
+        let label_char = |c: char| {
+            common(c)
+                || matches!(c, 'À'..='ÿ' | 'Œ' | 'œ' | 'Ÿ')
+                || "’ʼ°_&%@$£¥".contains(c)
+                || c.is_whitespace() && !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}')
         };
         if owner.is_empty()
             || owner.len() > 70
-            || nickname.len() > 40
-            || !valid(&owner)
-            || !valid(&nickname)
+            || owner.trim() != owner
+            || !owner.chars().all(common)
+            || nickname.chars().count() > 40
+            || nickname.trim() != nickname
+            || !nickname.chars().all(label_char)
             || (owner == self.owner && nickname == self.nickname)
         {
             return Err(BAD);

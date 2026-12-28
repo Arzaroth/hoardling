@@ -1114,8 +1114,13 @@ class _EditorState extends State<_Editor> {
   String input = '';
   late String owner = widget.row['owner'] as String? ?? '';
   late String nickname = widget.row['nickname'] as String? ?? '';
-  bool allowed(String value) =>
-      RegExp(r"^[A-Za-z0-9 /:().,'+-]*$").hasMatch(value);
+  bool validOwner(String value) =>
+      value.length <= 70 && RegExp(r"^[A-Za-z0-9 /:().,'+-]*$").hasMatch(value);
+  bool validLabel(String value) =>
+      value.length <= 40 &&
+      RegExp(
+        r"^[A-Za-z0-9À-ÿŒœŸ /:().,'+’ʼ°_&%@$£¥\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000-]*$",
+      ).hasMatch(value);
   late bool selected = widget.row['selected'] as bool? ?? false;
   late bool block = widget.row['block'] == true;
   late bool notify = widget.row['notify'] == true;
@@ -1130,8 +1135,8 @@ class _EditorState extends State<_Editor> {
         ? selected != row['selected']
         : payee
         ? owner.trim().isNotEmpty &&
-              allowed(owner) &&
-              allowed(nickname) &&
+              validOwner(owner) &&
+              validLabel(nickname) &&
               (owner.trim() != row['owner'] ||
                   nickname.trim() != row['nickname'])
         : region
@@ -1180,7 +1185,7 @@ class _EditorState extends State<_Editor> {
                 enableIMEPersonalizedLearning: false,
                 decoration: InputDecoration(
                   labelText: 'Account holder',
-                  errorText: allowed(owner)
+                  errorText: validOwner(owner)
                       ? null
                       : 'Use A-Z, digits and simple punctuation.',
                 ),
@@ -1194,9 +1199,9 @@ class _EditorState extends State<_Editor> {
                 enableIMEPersonalizedLearning: false,
                 decoration: InputDecoration(
                   labelText: 'Personal label',
-                  errorText: allowed(nickname)
+                  errorText: validLabel(nickname)
                       ? null
-                      : 'Use A-Z, digits and simple punctuation.',
+                      : 'Use letters, accents, digits and supported punctuation.',
                 ),
                 onChanged: (v) => setState(() => nickname = v),
               ),
