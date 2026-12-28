@@ -41,6 +41,39 @@ operations the bank would allow through an independent customer client.
 | Card controls | The site documents [payment and withdrawal limits][limits], [internet protection and geographic restrictions][protection]. Internet protection has merchant exceptions. | Approval per setting. The [temporary lock instructions][lock] describe the mobile app. Website support for that lock is unclear. |
 | Virtual cards | The account menu shows a separate service for active cards. The [website guide][virtual] covers amount and validity. The [FAQ][virtual-code] says a one-time code may be requested. | Code delivery channel, session continuity, and managing or revoking a previously issued number through an independent client. |
 
+## Offline comparison with the Android app
+
+On 28 December 2026 the review compared the two supplied web captures with
+the [verified Android 17.0.1 package](fortuneo-mobile.md#package-evidence).
+The four DEX files matched the signed base APK. The review followed calls,
+request models and return types. No bank request was sent.
+
+| Operation | Android finding | Evidence for Hoardling's website session |
+| --- | --- | --- |
+| Beneficiaries | The add, edit and delete commands open screens. The service behind those screens returns an external account for creation and no result body for removal. A separate approval flow references the mobile service origin and enrolled operation data. | The website submits a verification form for addition or removal. Neither resulting review nor the final response appears in the captures. The existing editor supports changing the name and label on a fixed account only. |
+| Scheduled orders | The app has separate remote calls for removing a scheduled instruction and confirming a periodic change. The latter includes the next date and recurrence and returns a verification label. | The website list was empty. There is no example tying an existing row to edit, skip or cancel actions. |
+| Cards | Eligibility, initialization, risk review and recording a limit increase are distinct mobile operations. The card screen has separate payment, withdrawal and opposition controls. | The website presents eligible amounts and a validation form. Its confirmation, challenge and resulting limit are missing. A blocking control does not establish a reversible whole-card lock. |
+| Account alerts | The mobile client distinguishes creation from modification. | Captured web scripts use separate review forms for removal and suspension. Both balance-alert creation attempts returned HTTP 500. |
+| Transfer receipts | The web client uses a link from payment details, then requests generation, status and download. | A supported concrete link and successful final receipt are still absent. The experimental exporter checks the payment identity and link before use. |
+
+The mobile origin and enrolled approvals cannot be assumed to work with the
+website session. Keep website cookies and approval material on their original
+flow. Never infer success from the presence of a screen, the absence of an
+exception in a different client or a successful sign-in.
+
+The comparison did establish different rules for the two beneficiary edit
+fields. The website binds the account holder to its Latin character validator
+and the personal label to a broader validator. The label permits common French
+accented letters, ligatures and punctuation. The [label decision](../decisions/DEC-20261228-f7d006-fortuneo-label-rules.md)
+records the single-line subset supported by the native editor.
+
+For a future offline review, prioritize sanitized examples from an existing
+scheduled order and the receipt of a completed transfer. Keep field names,
+types, status codes and relationships between placeholders. Exclude cookies,
+tokens, codes, personal data and actual document contents. For missing write
+outcomes use existing redacted records, bank documentation or an authorized
+test environment. Do not perform a real change to produce an example.
+
 ## Implications for Hoardling
 
 The [reader connection](../../src/fortuneo/mod.rs) exposes portfolio

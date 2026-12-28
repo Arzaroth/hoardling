@@ -46,6 +46,7 @@ beneficiary, amount and reference in both apps.
 - **Beneficiaries** searches owner names, personal labels and BICs. It shows
   activation times in UTC when supplied. Select an active recipient to
   check limits and start a transfer. You can edit the holder name and label.
+  Personal labels can include French accents and up to 40 characters.
   The account identifier stays fixed. Review the old and new values.
 - **Cards** has status, limits, geographic protection and virtual card
   creation. **My cards** links cards to matching current accounts. **Card

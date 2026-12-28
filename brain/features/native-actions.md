@@ -44,6 +44,9 @@ authority. The prototype can issue real requests when the owner confirms.
 | Security | Enrolled approval devices, bank biometric status and pending registration | Registering or revoking a device |
 | Alerts | Create card notifications and change delivery or eligible EUR thresholds across all cards | Separate account subscription creation and deletion |
 
+The [web and Android comparison](../architecture/fortuneo-web-actions.md#offline-comparison-with-the-android-app)
+records the remaining confirmation gaps and the verified beneficiary label rules.
+
 The [internal transfer decision](../decisions/DEC-20261227-bacf0e-fortuneo-own-accounts.md)
 covers EUR transfers between two accounts held by the signed-in customer.
 At least one must be a current account. The prototype excludes instant

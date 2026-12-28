@@ -49,7 +49,9 @@ tap. A successful code leaves the file picker closed until another selection.
 
 Search includes beneficiary owner, personal label and BIC. Activation times
 use UTC. Filtered entries keep their bank indices. Both the transfer and
-beneficiary views can open the same editor. The card limit panel expands
+beneficiary views can open the same editor. Its optional personal label accepts
+up to 40 characters, including French accents. Account holder names keep the
+separate 70-character rule. The card limit panel expands
 bank options locally and offers no submission.
 
 The [attachment picker](../../app/android/app/src/main/kotlin/dev/marcdown/hoardling/AttachmentPicker.kt)

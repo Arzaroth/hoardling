@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept French accents and supported punctuation in beneficiary labels, including labels that take more than 40 bytes to encode.
+
 - Show Fortuneo’s message tags and unread count across inbox pages.
 
 - Search live transactions by their original references and simplified labels. Read Fortuneo card notices in payment details.

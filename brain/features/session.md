@@ -125,7 +125,8 @@ Transfer validation notices leave the operation flag set. Only the flag
 survives a restart. No error code can trigger a repeat or change the timing.
 
 Changing a beneficiary, card control or virtual card requires an explicit
-single-use review. Neither form data nor card details are saved with the
+single-use review. Beneficiary labels retain their accents in the review
+and the bank reread. Neither form data nor card details are saved with the
 session. Pending contactless activation disables further changes. An instant
 payment can still be pending after the approval challenge validates.
 The approval view can show the reviewed transfer while the operation stays

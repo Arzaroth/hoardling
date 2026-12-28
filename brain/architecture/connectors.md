@@ -275,7 +275,9 @@ versioned selection to the source contract, card identifier, masked suffix,
 expiry and amounts. Detail checks precede deletion. A new complete list must
 show the selected identifier absent before success. The beneficiary editor
 uses an opaque form reference and checks the account, owner and nickname
-before and after the edit. The transfer client follows instant status links
+before and after the edit. It checks the label limit in characters before
+encoding the form as UTF-8. The [client comparison](fortuneo-web-actions.md#offline-comparison-with-the-android-app)
+records why mobile operations remain separate. The transfer client follows instant status links
 only under the bank event path and never forwards arbitrary absolute URLs.
 
 The [name check](../../src/fortuneo/transfers/name_check.rs) requires an active
