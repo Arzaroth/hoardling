@@ -69,9 +69,28 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
                 assert_eq!(req.method(), reqwest::Method::GET);
                 assert_eq!(path, "/cockpit-bff/messages/attachments/doc%2Ftest");
             }
+            if path == "/workplace-bff/graphql" {
+                assert_eq!(req.method(), reqwest::Method::POST);
+                let b: Value =
+                    serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(b["operationName"], "GetUnreadMessages");
+                assert_eq!(b["variables"], json!({}));
+                assert!(
+                    b["query"]
+                        .as_str()
+                        .unwrap()
+                        .contains("messages { unreadCount")
+                );
+            }
             if path == "/cockpit-bff/graphql" {
                 let b: Value =
                     serde_json::from_slice(req.body().unwrap().as_bytes().unwrap()).unwrap();
+                if matches!(b["operationName"].as_str(), Some("Messages" | "Message")) {
+                    assert!(b["query"].as_str().unwrap().contains("mention"));
+                }
+                if b["operationName"] == "Messages" {
+                    assert!(b["query"].as_str().unwrap().contains("numberOfElements"));
+                }
                 if b["operationName"] == "Mutation" {
                     assert_eq!(b["variables"], json!({"ids":[7],"messageType":"INFO"}));
                     assert!(b["query"].as_str().unwrap().contains("delete(ids:"));
@@ -1837,5 +1856,56 @@ fn receipts_reject_unbound_links_replays_and_bad_documents() {
             );
         }
         assert!(c.action(CheckReceipt { ticket: 11 }).is_err());
+    });
+}
+
+#[test]
+fn inbox_uses_the_matching_count_and_preserves_bank_tags() {
+    let list = INBOX
+        .replace("\"currentPage\"", "\"numberOfElements\":1,\"currentPage\"")
+        .replace("\"subject\"", "\"mention\":\" Avis \",\"subject\"");
+    let message = MAIL.replace("\"subject\"", "\"mention\":\"Avis\",\"subject\"");
+    let count = r#"{"data":{"messages":{"unreadCount":1}}}"#;
+    exercise(
+        vec![
+            body(list.clone()),
+            body(count),
+            body(message),
+            body(list.clone()),
+        ],
+        |c| {
+            let page = c.action(inbox()).unwrap();
+            assert_eq!(page["total"], 1);
+            assert_eq!(page["pages"], 1);
+            assert_eq!(page["unreadCount"], 1);
+            assert_eq!(page["rows"][0]["tag"], "Avis");
+            assert_eq!(c.action(first()).unwrap()["tag"], "Avis");
+            let filtered = c
+                .action(Mailbox {
+                    page: 1,
+                    unread: true,
+                })
+                .unwrap();
+            assert_eq!(filtered["unreadCount"], 1);
+        },
+    );
+    for reply in [
+        status(503),
+        status(429),
+        body("{}"),
+        body(r#"{"errors":[],"data":{"messages":{"unreadCount":0}}}"#),
+        body(count.replace(":1", ":2")),
+    ] {
+        exercise(vec![body(list.clone()), reply], |c| {
+            let page = c.action(inbox()).unwrap();
+            assert!(page["unreadCount"].is_null());
+            assert_eq!(page["rows"][0]["title"], "Update");
+        });
+    }
+    exercise(vec![body(list.clone()), body(r#"{"errors":[{}]}"#)], |c| {
+        assert!(matches!(c.action(inbox()), Err(ReadError::Stopped(_))));
+    });
+    exercise(vec![body(list), status(401)], |c| {
+        assert!(matches!(c.action(inbox()), Err(ReadError::SignInRequired)));
     });
 }

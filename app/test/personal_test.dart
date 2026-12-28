@@ -1511,6 +1511,48 @@ void main() {
     expect(find.text('New name confirmed'), findsOneWidget);
     expect(stored, same(original));
   });
+  testWidgets('inbox totals follow the filter and tags follow the message', (
+    tester,
+  ) async {
+    await services(tester);
+    final original = stored;
+    client.events.addAll([
+      workflow({
+        'version': 1,
+        'total': 14,
+        'unreadCount': 1,
+        'pages': 2,
+        'more': true,
+        'rows': [
+          {
+            'title': 'Update',
+            'edit': 'read',
+            'tag': 'Avis',
+            'detail': '2026-03-01',
+            'unread': true,
+          },
+        ],
+      }),
+      workflow({'title': 'Update', 'text': 'Test body', 'tag': 'Avis'}),
+      workflow({'version': 2, 'total': 14, 'rows': []}),
+      workflow({'version': 3, 'total': 1, 'rows': []}),
+    ]);
+    await tap(tester, 'More');
+    await tap(tester, 'Inbox');
+    expect(find.text('14 messages · 1 unread'), findsOneWidget);
+    expect(find.text('Page 1 of 2'), findsOneWidget);
+    expect(find.text('Avis · 2026-03-01'), findsOneWidget);
+    await tap(tester, 'Update');
+    expect(find.text('Avis'), findsOneWidget);
+    expect(find.text('14 messages · 1 unread'), findsNothing);
+    await tap(tester, 'Back to inbox');
+    expect(find.text('14 messages'), findsOneWidget);
+    expect(find.text('14 messages · 1 unread'), findsNothing);
+    await tap(tester, 'Unread only');
+    expect(find.text('1 unread message'), findsOneWidget);
+    expect(find.text('14 messages'), findsNothing);
+    expect(stored, original);
+  });
   testWidgets(
     'paged inbox keeps the unread filter and refreshes after composing',
     (tester) async {
