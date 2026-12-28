@@ -99,6 +99,14 @@ view is marked `CardsAndAtms`. Neither history view promises full coverage.
 The [probe](../features/session.md) still checks all supported labels
 and dates across two reads and rejects empty history.
 
+## Optional web session estimate
+
+A provider may supply a duration in minutes on its active connection.
+The sign-in reply then includes that duration. With no estimate it keeps
+the existing `done` reply. A duration is informational and is never part of
+a reading or a reason to clear a connection. Only a bank response can
+establish whether a subsequent request succeeded.
+
 ## Refresh failures
 
 - `Unavailable` leaves the reader available for a later explicit refresh.

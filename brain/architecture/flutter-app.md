@@ -160,8 +160,11 @@ cancels the autofill context on disposal. Managed strings, keyboard and
 system input handling remain outside the buffer wipe.
 
 A refresh cannot ask for input. An authenticated worker waits for explicit
-commands with no idle deadline. The sign-in time and SMS indicator last
-only for the current session. `hoardling_pause` gates subsequent requests
+commands with no idle deadline. The sign-in time, estimated end and SMS indicator
+last only for the current session. When Fortuneo includes a duration, the
+header shows the estimated local end time, a warning two minutes before it
+and a reminder to check the session by refreshing afterwards. These
+timers change the display only. `hoardling_pause` gates subsequent requests
 while the app is locked. Unlock makes no request. The next explicit refresh
 resumes dispatch. `hoardling_close` invalidates the handle on sign-out,
 deletion, termination or loss of the connection. The provider checks
@@ -192,6 +195,9 @@ ignores the offset.
   Cards also links to card and virtual card lists and virtual card purchases.
   Each report is requested separately and discarded on lock. Account details
   cover visible unrestricted products. They are separate from balance history.
+  Multi-entry reports support local filtering by label, ending, fields and
+  formatted amount. Refresh clears the filter. Selecting a filtered purchase
+  uses the original row's opaque selection.
 - The [design guide](../../DESIGN.md) records the approved visual direction.
   Both the Android foreground and the in-app emblem use the owner's requested
   ImageGen artwork of a curled dragon with a coin. Flutter draws the surrounding

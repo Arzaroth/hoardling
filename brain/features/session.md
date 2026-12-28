@@ -5,6 +5,9 @@ separates sign-in and portfolio reads and keeps a timestamped result in memory.
 The five-minute keyring limit applies only to the Linux probe. The private
 Android can reuse an authorized session across biometric locks. Opening
 a service after unlock makes a fresh request in that session.
+Fortuneo's website configuration can provide an estimated session length.
+The [web client review](../architecture/fortuneo-web-actions.md#website-session-timing)
+explains why this estimate neither guarantees access nor ends an Android session.
 The Android report views also discard their contents when the app locks.
 The probe never requests the [app's optional transfer directory, limits
 or card status](../architecture/read-engine.md#optional-service-reads).

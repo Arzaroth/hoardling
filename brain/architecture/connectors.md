@@ -183,6 +183,12 @@ and the status of service requests. They never request a message body or send
 a reply. Each virtual card view reads the eligible card list from the customer
 origin and uses its contract references only on that origin. It requests
 active cards or their transactions. No API key is copied to that origin.
+Account details include the bank's named balances with status codes.
+A named amount that cannot be represented in EUR is marked unavailable.
+Never combine balances or use one as a substitute for another.
+The virtual card reports show the last four digits of the source card when
+all entries for that contract agree. Active cards include their creation
+date. Historical purchases can include the original limit and card expiry.
 The card report matches associated product identifiers to current accounts
 in the reading and returns only the account display name. The limit form
 supplies temporary and permanent weekly options. Skip the slider baseline,

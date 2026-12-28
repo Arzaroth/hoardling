@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show Fortuneo’s estimated session end and a two-minute warning. Refresh stays available until Fortuneo rejects the session.
+- Search reports on the phone and see account balance types and source card endings in virtual card activity.
+
 - Accept French accents and supported punctuation in beneficiary labels, including labels that take more than 40 bytes to encode.
 
 - Show Fortuneo’s message tags and unread count across inbox pages.

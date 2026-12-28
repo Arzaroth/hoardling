@@ -96,6 +96,9 @@ beneficiary, amount and reference in both apps.
   beneficiary name**. For an eligible close match, **Review suggested name**
   shows the old and new names and masked IBAN. **Replace name** updates the
   saved beneficiary. Starting a transfer requires a separate review.
+- In **More**, **Account details** shows separate balances under Fortuneo’s own
+  labels. Search reports with multiple entries by name, last four digits or
+  displayed amount. Virtual cards show the source card ending when available.
 - In **More**, open **Virtual card activity** and tap **Card purchases**
   for a linked transaction. The initial amount less the returned purchases
   gives the estimated remainder. Check **Virtual cards** for Fortuneo’s
@@ -169,7 +172,9 @@ the new package.
    Use **All months** to filter a multi-month reading. Other supported
    groups show balances or mortgage principal only.
 5. Tap **Refresh** or pull down while connected. The app shows the sign-in
-   time and whether it used SMS. Locking or switching apps pauses the
+   time and whether it used SMS. When Fortuneo provides a session duration,
+   the app shows an estimated end time and warns two minutes beforehand.
+   You can still refresh after that time. Locking or switching apps pauses the
    connection. The app keeps the session only in memory and sends no
    keepalive requests. Fortuneo can reject it at any time.
 6. Unlock offline to see the last successful reading and its original time.

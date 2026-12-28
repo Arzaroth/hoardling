@@ -41,6 +41,27 @@ operations the bank would allow through an independent customer client.
 | Card controls | The site documents [payment and withdrawal limits][limits], [internet protection and geographic restrictions][protection]. Internet protection has merchant exceptions. | Approval per setting. The [temporary lock instructions][lock] describe the mobile app. Website support for that lock is unclear. |
 | Virtual cards | The account menu shows a separate service for active cards. The [website guide][virtual] covers amount and validity. The [FAQ][virtual-code] says a one-time code may be requested. | Code delivery channel, session continuity, and managing or revoking a previously issued number through an independent client. |
 
+## Website session timing
+
+On 28 December 2026 the supplied page-load capture included a module manifest
+and website configuration. The layout used a 30-minute session setting, a
+warning two minutes before the estimated end and a separate 15-minute idle
+timer. It also scheduled a keepalive shortly before the 15-minute mark.
+The presence of the closed timeout dialog in page HTML alone says nothing
+about whether a session expired.
+
+Hoardling reads the duration from the configuration it already requests.
+The estimate starts when native sign-in succeeds. Idle handling and
+keepalive behavior differ, so the app does not promise that the bank will
+accept a request for the entire interval. Refresh does not reset the estimate.
+
+The review followed the manifest and static imports for account items,
+account actions, transactions, payments, banking alerts, the legacy website
+container, navigation, cockpit, tabs and tasks. No session cookies or account
+identifiers were used to fetch public modules. The payment client routes to
+the external account manager. The legacy container loads bank-generated forms
+on demand. Its JavaScript lacks the missing follow-up responses described below.
+
 ## Offline comparison with the Android app
 
 On 28 December 2026 the review compared the two supplied web captures with

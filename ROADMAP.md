@@ -14,6 +14,8 @@ See the [glossary](brain/glossary.md) and [decision register](brain/decisions/RE
 - [ ] Verify independent discovery of a Caisse d’Épargne Livret A and its history.
 - [x] Verify short-term session reuse between Linux probe runs privately.
 - [x] Exercise a second provider offline with synthetic savings data.
+- [x] Show the website session estimate and two-minute warning without forcing expiry.
+- [x] Search web reports and include named balances and masked virtual card sources.
 - [x] Show the active sign-in time and SMS use, and distinguish saved copies from fresh reads.
 - [ ] Measure reauthentication requirements and distinguish repeatable access from cached results.
 
