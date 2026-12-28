@@ -2178,3 +2178,70 @@ fn inbox_and_requests_read_summaries_only() {
 mod workflows;
 
 mod operations;
+
+#[test]
+fn web_duration_is_an_optional_hint_from_configuration() {
+    for (duration, expected) in [(27, Some(27)), (0, None), (-1, None), (1441, None)] {
+        let mut responses = replies();
+        let mut env: Value = serde_json::from_str(ENV).unwrap();
+        env["sessionDuration"] = duration.into();
+        env["durationBeforeKeepalive"] = 12.into();
+        responses[0] = body(env.to_string());
+        let mut replies = responses.into_iter();
+        let mut bank = Fortuneo(|_| Ok(replies.next().unwrap()));
+        let mut connection = bank.connect(&mut synthetic_answer).unwrap();
+        assert_eq!(connection.session_minutes(), expected);
+        connection.refresh().unwrap();
+        assert_eq!(connection.session_minutes(), expected);
+    }
+}
+
+#[test]
+fn web_reports_bind_masked_sources_and_preserve_distinct_balance_types() {
+    use crate::engine::ServiceQuery::*;
+    let accounts = r#"[{"visible":true,"restricted":false,"label":{"label":"Savings"},"usage":"INDIVIDUAL","holderLink":"private","pendingForFirstCredit":true,"balances":[{"name":"Solde","status":"CLBD","amount":{"currency":"EUR","value":"-12.40"}},{"name":"Available","amount":{"currency":"EUR","value":0}},{"name":"Foreign","amount":{"currency":"USD","value":90}},{"amount":{"currency":"EUR","value":42}}]},{"visible":false,"restricted":false,"label":{"label":"private"}}]"#;
+    let sources = r#"[{"contractId":"first","cardNumber":"private1122"},{"contractId":"second","cardNumber":"private3344"}]"#;
+    let active = r#"{"activeCardsList":[{"maskedPan":"private7777","creationDate":"2026-03-01","availableAmount":{"value":8,"currency":"EUR"},"maxAmount":{"value":10,"currency":"EUR"}}]}"#;
+    let purchase = r#"[{"merchant":{"name":"Store"},"card":{"maskedPan":"private0000","expirationDate":"2027-01-01","maxAvailableAmount":{"currency":"EUR","value":10}},"transaction":{"amount":{"currency":"EUR","value":2}}}]"#;
+    let mut replies = replies().into_iter().take(FIRST_HISTORY + 1).chain([
+        body(accounts),
+        body(sources),
+        body(active),
+        body(active),
+        body(sources),
+        body(purchase),
+        body(purchase.replacen("EUR", "GBP", 1)),
+        body(sources.replace("second", "first")),
+        body(active),
+    ]);
+    let mut bank = Fortuneo(|_| Ok(replies.next().unwrap()));
+    let mut conn = bank.connect(&mut synthetic_answer).unwrap();
+    let time = conn.refresh().unwrap().received_at;
+    let mut report = |query| {
+        let data = serde_json::to_value(conn.service_info(query).unwrap()).unwrap();
+        assert!(!data.to_string().contains("private"));
+        data["report"].clone()
+    };
+    let accounts = report(AccountDetails);
+    assert_eq!(accounts.as_array().unwrap().len(), 1);
+    assert_eq!(
+        accounts[0]["amounts"],
+        serde_json::json!([["Solde · CLBD", -1240], ["Available", 0]])
+    );
+    assert!(accounts.to_string().contains("Pending"));
+    assert!(accounts.to_string().contains("Unavailable"));
+    let cards = report(VirtualCards);
+    assert!(cards[0].to_string().contains("2026-03-01"));
+    assert!(cards[0].to_string().contains("•••• 1122"));
+    assert!(cards[1].to_string().contains("•••• 3344"));
+    let purchases = report(VirtualActivity);
+    assert!(purchases[0].to_string().contains("2027-01-01"));
+    assert!(purchases[0].to_string().contains("•••• 1122"));
+    assert_eq!(
+        purchases[0]["amounts"][1],
+        serde_json::json!(["Initial limit", 1000])
+    );
+    assert!(purchases[1].to_string().contains("Unavailable"));
+    assert!(!report(VirtualCards).to_string().contains("Source card"));
+    assert_eq!(conn.cached().unwrap().received_at, time);
+}

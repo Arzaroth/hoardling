@@ -416,6 +416,34 @@ void main() {
     expect(client.requests, [false, true]);
   });
 
+  testWidgets('web session estimate never ends or renews the bank session', (
+    tester,
+  ) async {
+    await open(tester);
+    client.events.addAll([
+      {
+        'session': {'minutes': 27},
+      },
+      result(500),
+      result(250),
+    ]);
+    await tap(tester, 'Sign in to Fortuneo');
+    expect(find.textContaining('Estimated session end'), findsOneWidget);
+    final original = stored;
+    await tester.pump(const Duration(minutes: 25, seconds: 1));
+    expect(find.textContaining('sign in again soon'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 2));
+    expect(find.textContaining('Refresh to check'), findsOneWidget);
+    expect(client.requests, [false, true]);
+    expect(stored, original);
+    await tap(tester, 'Refresh');
+    expect(client.requests, [false, true, true]);
+    expect(find.text('Sign out'), findsOneWidget);
+    await tap(tester, 'Sign out');
+    expect(find.textContaining('Refresh to check'), findsNothing);
+    expect(find.text('Sign in to Fortuneo'), findsOneWidget);
+  });
+
   testWidgets(
     'service menu opens only the requested report and keeps it out of saved data',
     (tester) async {
@@ -691,6 +719,62 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'report search filters locally and keeps original purchase selections',
+    (tester) async {
+      await services(tester);
+      final original = stored;
+      final report = service({
+        'report': [
+          for (final (merchant, suffix, selection) in [
+            ('Market', '1111', 5),
+            ('Books', '2222', 13),
+          ])
+            {
+              'title': merchant,
+              'ending': suffix,
+              'purchases': selection,
+              'fields': [
+                ['Source card', '•••• $suffix'],
+              ],
+              'amounts': [
+                ['Amount', selection * 100],
+              ],
+            },
+        ],
+      });
+      client.events.addAll([
+        report,
+        workflow({'rows': []}),
+        report,
+      ]);
+      await tap(tester, 'More');
+      await tap(tester, 'Virtual card activity');
+      Future<void> search(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.pumpAndSettle();
+      }
+
+      await search('missing');
+      expect(find.text('No matching entries.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      await search('marKET');
+      expect(find.textContaining('Books'), findsNothing);
+      await search('€13.00');
+      expect(find.textContaining('Market'), findsNothing);
+      await search('•••• 2222');
+      expect(find.textContaining('Books'), findsOneWidget);
+      expect(client.queries, hasLength(1));
+      await tap(tester, 'Card purchases');
+      expect((client.queries.last as ActionQuery).request['selection'], 13);
+      await tap(tester, 'Close');
+      await tap(tester, 'Refresh');
+      expect(find.textContaining('Market'), findsOneWidget);
+      expect(stored, same(original));
+    },
+  );
 
   testWidgets(
     'virtual history opens purchases and shows the remaining amount',

@@ -283,6 +283,12 @@ mod tests {
     }
 
     #[test]
+    fn session_estimate_only_discloses_the_duration() {
+        let reply = serde_json::to_value(Reply::Session { minutes: 27 }).unwrap();
+        assert_eq!(reply, json!({"session":{"minutes":27}}));
+    }
+
+    #[test]
     fn a_changed_account_is_reported() {
         let reply = serde_json::to_value(Reply::from(ReadError::AccountChanged)).unwrap();
         assert_eq!(reply["error"]["kind"], "account_changed");
