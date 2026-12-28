@@ -96,6 +96,12 @@ fn date(field: &Value, error: &'static str) -> Result<Option<TransactionDate>> {
     }
 }
 
+fn card_warning(value: &Value) -> Option<(String, String)> {
+    let title = super::transfers::label(&value["title"])?;
+    let message = super::transfers::label(&value["message"])?;
+    Some((title, message))
+}
+
 fn payment_rows(list: &[Value]) -> Result<Vec<Payment>> {
     let mut rows = Vec::with_capacity(list.len());
     for line in list {
@@ -418,23 +424,34 @@ impl Session<'_> {
                     Ok(payment_rows(list)?
                         .into_iter()
                         .zip(list)
-                        .map(|(row, item)| Transaction {
-                            detail: detail_reference(id, item),
-                            amount_minor: row.amount,
-                            label: row
-                                .labels
-                                .into_iter()
-                                .rev()
-                                .flatten()
-                                .next()
-                                .expect("validated label"),
-                            pending: row.pending,
-                            category: row.category,
-                            kind: row.kind,
-                            transaction_date: row.transaction,
-                            booking_date: row.booking,
-                            accounting_date: row.accounting,
-                            value_date: row.value,
+                        .map(|(row, item)| {
+                            let [original, simplified, display] = row.labels;
+                            let label = display
+                                .or_else(|| simplified.clone())
+                                .or_else(|| original.clone())
+                                .expect("validated label");
+                            let other = |s: Option<String>| {
+                                s.and_then(|v| super::transfers::label(&Value::String(v)))
+                                    .filter(|v| v != label.trim())
+                            };
+                            let original_label = other(original);
+                            let simplified_label =
+                                other(simplified).filter(|v| Some(v) != original_label.as_ref());
+                            Transaction {
+                                original_label,
+                                simplified_label,
+                                card_warning: card_warning(&item["cardOperationWarning"]),
+                                detail: detail_reference(id, item),
+                                amount_minor: row.amount,
+                                label,
+                                pending: row.pending,
+                                category: row.category,
+                                kind: row.kind,
+                                transaction_date: row.transaction,
+                                booking_date: row.booking,
+                                accounting_date: row.accounting,
+                                value_date: row.value,
+                            }
                         })
                         .collect())
                 })?;

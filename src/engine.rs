@@ -37,6 +37,9 @@ pub enum TransactionDate {
 pub struct TransactionDetail(pub(crate) String);
 
 pub struct Transaction {
+    pub original_label: Option<String>,
+    pub simplified_label: Option<String>,
+    pub card_warning: Option<(String, String)>,
     pub detail: Option<TransactionDetail>,
     pub amount_minor: i64,
     pub label: String,

@@ -36,6 +36,12 @@ pub struct Snapshot {
 struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     has_details: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    simplified_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card_warning: Option<(String, String)>,
     amount_minor: i64,
     label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -143,6 +149,9 @@ impl From<&Transaction> for Row {
         };
         Self {
             has_details: row.detail.as_ref().map(|_| true),
+            original_label: row.original_label.clone(),
+            simplified_label: row.simplified_label.clone(),
+            card_warning: row.card_warning.clone(),
             amount_minor: row.amount_minor,
             label: row.label.clone(),
             pending: row.pending,
@@ -219,6 +228,9 @@ mod tests {
     fn a_reading_keeps_units_order_and_every_date_form() {
         let row = |label: &str, booking_date| Transaction {
             detail: None,
+            original_label: None,
+            simplified_label: None,
+            card_warning: None,
             amount_minor: i64::MIN,
             label: label.into(),
             pending: Some(true),
