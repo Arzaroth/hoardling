@@ -827,13 +827,21 @@ void main() {
       await tap(tester, 'Beneficiaries');
       await tap(tester, 'Edit beneficiaries');
       await tap(tester, 'Old holder');
+      await tester.enterText(find.byType(TextField).first, 'Été');
+      await tester.enterText(find.byType(TextField).last, '<Home>');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Use A-Z, digits and simple punctuation.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Use letters, accents'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'New holder');
-      await tester.enterText(find.byType(TextField).last, 'Home');
+      await tester.enterText(find.byType(TextField).last, 'Été & cœur');
       await tester.pumpAndSettle();
       await tap(tester, 'Review');
       expect(
         (client.queries.last as ActionQuery).request['input'],
-        '["New holder","Home"]',
+        '["New holder","Été & cœur"]',
       );
       await tap(tester, 'Confirm change');
       expect(find.text('Update confirmed'), findsOneWidget);

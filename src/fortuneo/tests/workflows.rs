@@ -179,7 +179,7 @@ fn exercise(responses: Vec<Response>, run: impl FnOnce(&mut Connection)) {
             }
             if req.url().path().ends_with("/modifier-compte-externe.jsp") {
                 assert_eq!(req.method(), reqwest::Method::POST);
-                assert_eq!(req.body().unwrap().as_bytes().unwrap(),b"ribMiseAJour=test-key&nomTitulaireMiseAjour=Updated&libellePersonnaliseMiseAJour=Home");
+                assert_eq!(req.body().unwrap().as_bytes().unwrap(),b"ribMiseAJour=test-key&nomTitulaireMiseAjour=Updated&libellePersonnaliseMiseAJour=%C3%89t%C3%A9+%26+c%C5%93ur");
             }
             if path.starts_with("/customer-alert/")
                 && req.method() != reqwest::Method::GET
@@ -493,9 +493,9 @@ fn edit_account_holder_and_label_only_for_the_reviewed_external_account() {
     </td></tr></tbody></table>"#;
     let new = form
         .replace("Example", "Updated")
-        .replace("value=\"\"", "value=\"Home\"");
+        .replace("value=\"\"", "value=\"Été &amp; cœur\"");
     let success = r#"{"miseAjour":"OK"}"#;
-    let input = r#"["Updated","Home"]"#;
+    let input = r#"["Updated","Été & cœur"]"#;
     for (expected, mut results) in [
         (true, vec![body(form), body(success), body(&*new)]),
         (true, vec![body(form), body(r#"{"miseAjour":"KO"}"#)]),
@@ -513,10 +513,20 @@ fn edit_account_holder_and_label_only_for_the_reviewed_external_account() {
                 r#"["Example",""]"#,
                 r#"["","Home"]"#,
                 r#"["<script>","Home"]"#,
+                r#"["Été","Home"]"#,
+                r#"["Example","<Home>"]"#,
+                r#"["Example","Home\nTwo"]"#,
+                r#"["Example","Home\u2028Two"]"#,
             ] {
                 assert!(c.action(review(1, bad)).is_err());
             }
             let summary = c.action(review(1, input)).unwrap();
+            assert!(
+                summary["summary"]
+                    .as_str()
+                    .unwrap()
+                    .contains("No label → Été & cœur")
+            );
             assert!(
                 summary["summary"]
                     .as_str()
@@ -527,6 +537,12 @@ fn edit_account_holder_and_label_only_for_the_reviewed_external_account() {
             assert!(c.action(Confirm { version: 2 }).is_err());
         });
     }
+    exercise(vec![body(form)], |c| {
+        c.action(open("payees")).unwrap();
+        let change = |length| review(1, &json!(["Example", "é".repeat(length)]).to_string());
+        assert!(c.action(change(41)).is_err());
+        assert!(c.action(change(40)).is_ok());
+    });
     for bad in [
         form.replace("test-key", ".."),
         form.replace("ribMiseAJour", "missing"),
