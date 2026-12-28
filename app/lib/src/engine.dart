@@ -147,6 +147,7 @@ class FortuneoReader implements BankReader {
   bool _refreshing = false;
   @override
   DateTime? signedInAt;
+  DateTime? webSessionEnd;
   @override
   DateTime? lastReadAt;
   @override
@@ -172,6 +173,7 @@ class FortuneoReader implements BankReader {
   void close() {
     _revision++;
     signedInAt = null;
+    webSessionEnd = null;
     lastReadAt = null;
     usedSms = false;
     _refreshing = false;
@@ -204,8 +206,18 @@ class FortuneoReader implements BankReader {
     try {
       while (true) {
         final event = await _receive(handle, false);
-        if (event == 'done') {
-          signedInAt = DateTime.now();
+        final minutes = switch (event) {
+          {'session': {'minutes': final int value}}
+              when value > 0 && value <= 1440 =>
+            value,
+          _ => null,
+        };
+        if (event == 'done' || minutes != null) {
+          final now = DateTime.now();
+          signedInAt = now;
+          if (minutes != null) {
+            webSessionEnd = now.add(Duration(minutes: minutes));
+          }
           _stopSms();
           return;
         }

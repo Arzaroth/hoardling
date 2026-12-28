@@ -77,7 +77,10 @@ fn run(mut bank: Box<dyn Provider>, events: Sender<Reply>, commands: Receiver<Co
             return;
         }
     };
-    let mut event = Reply::Done;
+    let mut event = match connection.session_minutes() {
+        Some(minutes) => Reply::Session { minutes },
+        None => Reply::Done,
+    };
     while events.send(event).is_ok() {
         event = match commands.recv() {
             Ok(Command::Refresh) => connection.refresh().into(),

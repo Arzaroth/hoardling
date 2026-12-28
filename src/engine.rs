@@ -317,6 +317,10 @@ pub struct Recipient {
 }
 
 pub(crate) trait Reader {
+    fn session_minutes(&self) -> Option<u16> {
+        None
+    }
+
     fn read(&mut self, previous: Option<&Reading>) -> Result<Vec<Account>, ReadError>;
 
     fn action(
@@ -368,6 +372,10 @@ impl<'a> Connection<'a> {
 
     pub fn provider_id(&self) -> &'static str {
         self.provider_id
+    }
+
+    pub fn session_minutes(&self) -> Option<u16> {
+        self.reader.as_ref()?.session_minutes()
     }
 
     pub fn cached(&self) -> Option<&Reading> {

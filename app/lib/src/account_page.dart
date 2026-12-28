@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -73,6 +74,54 @@ class _AccountPageState extends State<AccountPage>
       ),
     );
   }
+}
+
+class _SessionNotice extends StatefulWidget {
+  const _SessionNotice(this.end, {super.key});
+  final DateTime end;
+
+  @override
+  State<_SessionNotice> createState() => _SessionNoticeState();
+}
+
+class _SessionNoticeState extends State<_SessionNotice> {
+  Timer? warning;
+  Timer? elapsed;
+  bool soon = false;
+  bool past = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final remaining = widget.end.difference(DateTime.now());
+    final delay = remaining - const Duration(minutes: 2);
+    soon = delay <= Duration.zero;
+    past = remaining <= Duration.zero;
+    if (!soon) warning = Timer(delay, () => setState(() => soon = true));
+    if (!past) elapsed = Timer(remaining, () => setState(() => past = true));
+  }
+
+  @override
+  void dispose() {
+    warning?.cancel();
+    elapsed?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: soon,
+    child: Text(
+      past
+          ? 'Refresh to check whether Fortuneo needs a new sign-in.'
+          : soon
+          ? 'Fortuneo may ask you to sign in again soon.'
+          : 'Estimated session end · ${DateFormat('HH:mm').format(widget.end)}',
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: soon ? Hoard.gold : Hoard.of(context).mist,
+      ),
+    ),
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -179,6 +228,10 @@ class _Header extends StatelessWidget {
                         color: Hoard.of(context).mist,
                       ),
                     ),
+                  if (account.bank case FortuneoReader(
+                    webSessionEnd: final end?,
+                  ) when !account.needsSignIn)
+                    _SessionNotice(end, key: ValueKey(end)),
                   const SizedBox(height: 14),
                   Wrap(
                     spacing: 12,

@@ -62,6 +62,10 @@ impl<'a> WebReader<'a> {
 }
 
 impl Reader for WebReader<'_> {
+    fn session_minutes(&self) -> Option<u16> {
+        self.session.session_minutes
+    }
+
     fn read(&mut self, previous: Option<&Reading>) -> std::result::Result<Vec<Account>, ReadError> {
         self.directory.clear();
         self.actions.purchases.clear();

@@ -9,6 +9,9 @@ use std::time::UNIX_EPOCH;
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
     Done,
+    Session {
+        minutes: u16,
+    },
     Prompt(&'static str),
     Reading(Box<Snapshot>),
     Service(hoardling::engine::ServiceInfo),

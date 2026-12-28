@@ -135,6 +135,7 @@ const MAX_BODY: u64 = 4 * 1024 * 1024;
 struct Session<'a> {
     client: Client,
     retain_session: bool,
+    session_minutes: Option<u16>,
     exchange: &'a mut dyn FnMut(RequestBuilder) -> Result<Response>,
 }
 
@@ -284,6 +285,10 @@ impl Session<'_> {
         if env["apigeeUrl"].as_str().map(|s| s.trim_end_matches('/')) != Some(API) {
             return Err(CONFIG);
         }
+        self.session_minutes = env["sessionDuration"]
+            .as_u64()
+            .filter(|n| (1..=1440).contains(n))
+            .map(|n| n as u16);
         let value = env["apigeeApiKey"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
@@ -318,6 +323,7 @@ fn open_session<'a>(
     let mut session = Session {
         client: client.build().map_err(|_| "Cannot initialize HTTPS.")?,
         retain_session: false,
+        session_minutes: None,
         exchange,
     };
     eprintln!("Checking Fortuneo site configuration.");
