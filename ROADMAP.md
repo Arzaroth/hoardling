@@ -51,6 +51,7 @@ Each capability needs a supported provider contract and its own delivery scope.
 - [x] Drill into virtual card activity by card and show purchase totals and the calculated remainder.
 - [x] Review standard and eligible scheduled internal transfers and verify bank approval handling with synthetic responses.
 - [x] Search alternate bank labels and display card operation warnings in live activity.
+- [x] Show inbox page totals, message tags and the bank's unread count.
 - [x] Support inbox attachments, confirmed message deletion, contact files and responses to missing document requests.
 - [x] Handle bank-offered operation SMS for transfers and virtual cards with explicit selection and confirmation.
 - [x] Check pending approvals for expiry or cancellation and support confirmed withdrawal.

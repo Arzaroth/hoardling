@@ -71,7 +71,9 @@ beneficiary, amount and reference in both apps.
   **Alert thresholds**, **Statements**, scheduled orders, direct debits,
   account details and **Export history**. Downloaded statements and ZIP files
   are outside the app lock. Choose a private destination.
-- In **Inbox** open a message to save a supported attachment or review a
+- **Inbox** shows Fortuneo’s tags, total messages, page count and unread count
+  when available. Choose **Unread only** to see how many messages still need
+  attention. Open a message to save a supported attachment or review a
   deletion. The downloaded copy stays outside the app lock.
 - **Write to Fortuneo** supports PDF, JPEG, PNG, BMP and TIFF files when the
   bank enables uploads. Choose up to 10 MiB in total. Review the message and

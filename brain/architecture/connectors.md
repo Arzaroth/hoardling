@@ -208,6 +208,12 @@ signature. Statement search rejects a different returned account. Only a selecte
 and submits the separate code only to the document verification route.
 A successful response returns to the list. Unknown challenges stop the export.
 
+The [inbox decision](../decisions/DEC-20261228-3284da-fortuneo-inbox.md)
+uses the cockpit list total for the selected filter. For a nonempty unfiltered
+mailbox, a separate workplace query asks for the unread count. Missing or
+out-of-range counts and temporary transport failures leave that count hidden.
+Sign-in, challenge and bank errors still stop the request.
+
 The [activity client](../../src/fortuneo/actions/activity.rs) reads the
 selected current account’s upcoming operations, cheque holds and card
 authorizations separately. Deferred cards use the bank’s accounting dates

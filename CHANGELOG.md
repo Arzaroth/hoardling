@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show Fortuneo’s message tags and unread count across inbox pages.
+
 - Search live transactions by their original references and simplified labels. Read Fortuneo card notices in payment details.
 
 - Review transfers between eligible Fortuneo current and savings accounts. Verify both accounts again before submitting. Tested offline only.

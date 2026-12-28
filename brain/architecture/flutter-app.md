@@ -17,6 +17,10 @@ and local indexes cross back for the [limit check](../../app/lib/src/services.da
 The amount is compared in integer cents in Flutter. A lock discards the route
 and a late response cannot update the next visit. No browser channel remains.
 
+The inbox shows the bank’s message tags in both the list and the detail view.
+Opening a message can change the unread count. Returning to the list clears
+old totals and reloads the current page with the same unread filter.
+
 The [service screens](../../app/lib/src/workflow.dart) bind taps to original
 row positions even after filtering. The [operation screen](../../app/lib/src/operation.dart)
 shows the reviewed values before requesting a transfer or virtual card. Android
