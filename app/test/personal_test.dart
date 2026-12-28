@@ -358,6 +358,43 @@ void main() {
     },
   );
 
+  testWidgets(
+    'live bank references are searchable and card notices stay out of storage',
+    (tester) async {
+      await open(tester);
+      final data = result(500) as Json;
+      final reading = data['reading']! as Json;
+      final entries = reading['transactions']! as List;
+      final row = entries.cast<Json>().firstWhere(
+        (v) => v['label'] == 'Refund',
+      );
+      row['original_label'] = 'ORIGINAL 123';
+      row['simplified_label'] = 'Merchant credit';
+      row['card_warning'] = ['Bank message', 'Credit subject to confirmation'];
+      client.events.addAll(['done', data]);
+      await tap(tester, 'Sign in to Fortuneo');
+      await tester.tap(find.byTooltip('Search activity'));
+      await tester.pumpAndSettle();
+      for (final search in ['merchant', 'original 123']) {
+        await tester.enterText(find.byType(TextField), search);
+        await tester.pumpAndSettle();
+        expect(find.text('Refund'), findsOneWidget);
+        expect(find.text('Bakery'), findsNothing);
+      }
+      await tap(tester, 'Refund');
+      for (final label in [
+        'ORIGINAL 123',
+        'Merchant credit',
+        'Bank message',
+        'Credit subject to confirmation',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+        expect(utf8.decode(stored!), isNot(contains(label)));
+      }
+      expect(client.queries, isEmpty);
+    },
+  );
+
   testWidgets('activity search filters locally and resets on close', (
     tester,
   ) async {

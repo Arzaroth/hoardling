@@ -228,9 +228,9 @@ mod tests {
     fn a_reading_keeps_units_order_and_every_date_form() {
         let row = |label: &str, booking_date| Transaction {
             detail: None,
-            original_label: None,
-            simplified_label: None,
-            card_warning: None,
+            original_label: Some("Original".into()),
+            simplified_label: Some("Short".into()),
+            card_warning: Some(("Pending".into(), "Check later".into())),
             amount_minor: i64::MIN,
             label: label.into(),
             pending: Some(true),
@@ -271,6 +271,9 @@ mod tests {
         assert_eq!(rows[0]["pending"], true);
         assert_eq!(rows[0]["kind"], "Carte");
         assert_eq!(rows[0]["category"], "Transport");
+        assert_eq!(rows[0]["original_label"], "Original");
+        assert_eq!(rows[0]["simplified_label"], "Short");
+        assert_eq!(rows[0]["card_warning"], json!(["Pending", "Check later"]));
         assert_eq!(rows[0]["booking"], json!(-5));
         assert_eq!(rows[1]["booking"], json!("2026-12-01"));
         assert_eq!(rows[1]["value"], json!(null));

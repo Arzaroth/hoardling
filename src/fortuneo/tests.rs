@@ -1577,7 +1577,7 @@ fn one_sign_in_can_refresh_without_reprompting_or_mixing_cache_and_live_results(
         body(r#"{"enabled":true}"#),
         equipment(&ACCOUNT.replace("-12.40", "999.99")),
         body(format!(r#"{{"transactions":[{ROW}],"nextCursor":"more"}}"#)),
-        body(r#"{"transactions":[{"valueDate":1773619200123,"coming":true,"description":{"type":"Carte"},"metadata":{"category":{"label":"Transport"}},"label":{"originalLabel":"raw","simplifiedLabel":"short","label":"display"},"amount":{"value":0.04,"currency":"EUR"}}]}"#),
+        body(r#"{"transactions":[{"valueDate":1773619200123,"coming":true,"description":{"type":"Carte"},"metadata":{"category":{"label":"Transport"}},"label":{"originalLabel":"raw","simplifiedLabel":"short","label":"display"},"cardOperationWarning":{"title":"Pending","message":"Merchant notice"},"amount":{"value":0.04,"currency":"EUR"}}]}"#),
         body(r#"{"enabled":false}"#),
         equipment(ACCOUNT),
         body("[]"),
@@ -1602,6 +1602,9 @@ fn one_sign_in_can_refresh_without_reprompting_or_mixing_cache_and_live_results(
     assert_eq!(first.transactions.len(), 3);
     for row in &first.transactions[..2] {
         assert_eq!(row.label, "Market");
+        assert!(row.original_label.is_none());
+        assert!(row.simplified_label.is_none());
+        assert!(row.card_warning.is_none());
         assert_eq!(row.amount_minor, -960);
         assert!(row.transaction_date == Some(TransactionDate::Iso("2026-03-16".into())));
         assert!(row.booking_date == Some(TransactionDate::Iso("2026-03-17".into())));
@@ -1614,6 +1617,18 @@ fn one_sign_in_can_refresh_without_reprompting_or_mixing_cache_and_live_results(
     assert_eq!(second.balance_minor, 99999);
     assert_eq!(second.transactions.len(), 2);
     assert_eq!(second.transactions[1].label, "display");
+    assert_eq!(
+        second.transactions[1].original_label.as_deref(),
+        Some("raw")
+    );
+    assert_eq!(
+        second.transactions[1].simplified_label.as_deref(),
+        Some("short")
+    );
+    assert_eq!(
+        second.transactions[1].card_warning,
+        Some(("Pending".into(), "Merchant notice".into()))
+    );
     assert_eq!(second.transactions[1].pending, Some(true));
     assert_eq!(second.transactions[1].kind.as_deref(), Some("Carte"));
     assert_eq!(
