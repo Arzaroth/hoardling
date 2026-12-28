@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search live transactions by their original references and simplified labels. Read Fortuneo card notices in payment details.
+
 - Review transfers between eligible Fortuneo current and savings accounts. Verify both accounts again before submitting. Tested offline only.
 
 - Open per-card purchases from virtual card activity, see spending totals and recognize empty virtual card lists.

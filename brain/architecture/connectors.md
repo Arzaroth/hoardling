@@ -305,6 +305,10 @@ must be visible and unrestricted with OK status and no pending first credit. Bef
 labels, masked account endings, product types and limits to the review.
 The created order must repeat the product types before approval can start.
 
+For live activity the connector preserves the usual display label and
+returns distinct original and simplified labels. Card notices require
+both title and message. Unknown fields and incomplete notices are omitted.
+
 ## Sources
 
 [Launcher](../../probe), [terminal boundary](../../src/terminal.rs),

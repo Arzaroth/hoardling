@@ -137,6 +137,10 @@ session owns the operation reference and verifies its status before sending.
 
 ## Activity references
 
+The reading may carry distinct original and simplified labels alongside
+the displayed transaction name. An optional pair of strings holds a bank
+warning. None of these requires a follow-up service request.
+
 A live transaction can carry an opaque connector reference. A detail
 lookup includes the account index, transaction index and reading timestamp.
 A refresh invalidates older selections. Terminal snapshot comparisons

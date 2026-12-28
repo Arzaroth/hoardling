@@ -73,6 +73,10 @@ uses eligible execution types from the reader and displays the masked
 account endings in the review. Beneficiary verification is available only
 for external recipients. Flutter cannot choose the provider or account IDs.
 
+Transaction search includes live original references and simplified labels.
+A card notice appears in the activity list and opens with the transaction.
+These extra strings do not enter the protected snapshot.
+
 The transfer notice screen displays the local explanation and reviewed
 summary. There is no approval reference to query. The account holder can
 clear the warning only after confirming an independent check with Fortuneo.

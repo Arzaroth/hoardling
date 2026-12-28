@@ -79,7 +79,9 @@ beneficiary, amount and reference in both apps.
   an upload even if the final send fails. Check with the bank before retrying.
 - Open **Pending requests** to read the bank's instructions. **Reply to
   request** is available for requests marked as missing documents.
-- In **Activity**, search by label, category or type. Search for "pending"
+- In **Activity**, search by label, category or type. Fresh activity also
+  supports original bank references and simplified labels. Open a row
+  marked **Fortuneo notice** to read the warning. Search for "pending"
   to find upcoming entries marked by Fortuneo. Open **More** then
   **Approval devices** to see registered devices and pending enrollment.
 - In **More**, choose **Search bank history**, select a date range and tap
