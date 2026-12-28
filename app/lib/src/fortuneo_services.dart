@@ -202,6 +202,24 @@ class _FortuneoServicesState extends State<FortuneoServices> {
   String? error;
   String filter = '';
   String amount = '';
+  final reportSearch = TextEditingController();
+
+  @override
+  void dispose() {
+    reportSearch.dispose();
+    super.dispose();
+  }
+
+  bool matchesReport(ReportRow row) {
+    if (filter.isEmpty) return true;
+    bool matches(String value) => value.toLowerCase().contains(filter);
+    return matches(row.title) ||
+        matches(row.ending ?? '') ||
+        row.fields.any((field) => matches(field.$1) || matches(field.$2)) ||
+        row.amounts.any(
+          (amount) => matches(amount.$1) || matches(money(amount.$2, 'EUR', 2)),
+        );
+  }
 
   Future<void> read<T>(Future<T> Function() task, ValueChanged<T> apply) async {
     if (busy) return;
@@ -251,7 +269,11 @@ class _FortuneoServicesState extends State<FortuneoServices> {
 
   void load() {
     if (widget.section.report case final kind?) {
-      setState(() => report = null);
+      reportSearch.clear();
+      setState(() {
+        filter = '';
+        report = null;
+      });
       read(
         () => widget.reader.report(kind, widget.account.selected),
         (result) => report = result,
@@ -571,7 +593,37 @@ class _FortuneoServicesState extends State<FortuneoServices> {
                       style: theme.textTheme.bodyLarge,
                     ),
                   ),
-                for (final row in rows)
+                if (rows.length > 1) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: reportSearch,
+                    enableIMEPersonalizedLearning: false,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: 'Search ${widget.section.title.toLowerCase()}',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: filter.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(Icons.close),
+                              onPressed: () {
+                                reportSearch.clear();
+                                setState(() => filter = '');
+                              },
+                            ),
+                    ),
+                    onChanged: (v) =>
+                        setState(() => filter = v.trim().toLowerCase()),
+                  ),
+                  if (filter.isNotEmpty && !rows.any(matchesReport))
+                    const Padding(
+                      padding: EdgeInsets.only(top: 18),
+                      child: Text('No matching entries.'),
+                    ),
+                ],
+                for (final row in rows.where(matchesReport))
                   _ReportEntry(
                     row,
                     onPurchases: busy || row.purchases == null

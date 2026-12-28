@@ -106,6 +106,24 @@ fn details(value: &Value) -> Result<ReportRow> {
     row.field("Currency", &value["currency"]);
     row.field("Status", &value["status"]);
     row.field("Opened", &value["creationDate"]);
+    row.field("Usage", &value["usage"]);
+    if value["pendingForFirstCredit"] == true {
+        row.fields.push(("First deposit".into(), "Pending".into()));
+    }
+    if let Some(balances) = value["balances"].as_array() {
+        for balance in balances {
+            let Some(name) = label(&balance["name"]) else {
+                continue;
+            };
+            let caption = match label(&balance["status"]) {
+                Some(status) if status != name => format!("{name} · {status}"),
+                _ => name,
+            };
+            if row.amount(&caption, &balance["amount"]).is_err() {
+                row.fields.push((caption, "Unavailable".into()));
+            }
+        }
+    }
     if let Some(last) = ending(&value["maskedIban"]) {
         row.fields.push(("IBAN ending".into(), last));
     }
@@ -124,6 +142,7 @@ fn virtual_card(value: &Value) -> Result<ReportRow> {
     let mut row = ReportRow::new(&Value::from("Virtual card"), &value["maskedPan"])?;
     row.ending = virtual_ending(&value["maskedPan"]);
     row.field("Last merchant", &value["lastTransactionMerchant"]["name"]);
+    row.field("Created", &value["creationDate"]);
     row.field("Expires", &value["expiryDate"]);
     row.amount("Available", &value["availableAmount"])?;
     row.amount("Limit", &value["maxAmount"])?;
@@ -134,7 +153,13 @@ fn activity(value: &Value) -> Result<ReportRow> {
     let mut row = ReportRow::new(&value["merchant"]["name"], &value["card"]["maskedPan"])?;
     row.ending = virtual_ending(&value["card"]["maskedPan"]);
     row.field("Date", &value["transaction"]["date"]);
+    row.field("Card expiry", &value["card"]["expirationDate"]);
     row.amount("Amount", &value["transaction"]["amount"])?;
+    let limit = &value["card"]["maxAvailableAmount"];
+    if !limit.is_null() && row.amount("Initial limit", limit).is_err() {
+        row.fields
+            .push(("Initial limit".into(), "Unavailable".into()));
+    }
     Ok(row)
 }
 
@@ -326,6 +351,7 @@ impl Session<'_> {
             else {
                 continue;
             };
+            let start = rows.len();
             if transactions {
                 for item in list(&data)? {
                     let mut row = activity(item)?;
@@ -335,6 +361,17 @@ impl Session<'_> {
             } else {
                 for item in list(&data["activeCardsList"])? {
                     rows.push(virtual_card(item)?);
+                }
+            }
+            if let Some(last) = ending(&card["cardNumber"])
+                && cards
+                    .iter()
+                    .filter(|item| item["contractId"] == card["contractId"])
+                    .all(|item| ending(&item["cardNumber"]).as_ref() == Some(&last))
+            {
+                for row in &mut rows[start..] {
+                    row.fields
+                        .push(("Source card".into(), format!("•••• {last}")));
                 }
             }
         }
