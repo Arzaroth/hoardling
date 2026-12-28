@@ -102,6 +102,9 @@ class Transaction {
     required this.amountMinor,
     required this.label,
     this.hasDetails = false,
+    this.originalLabel,
+    this.simplifiedLabel,
+    this.cardWarning,
     this.pending,
     this.category,
     this.kind,
@@ -115,6 +118,12 @@ class Transaction {
     : amountMinor = json['amount_minor']! as int,
       label = json['label']! as String,
       hasDetails = json['has_details'] == true,
+      originalLabel = json['original_label'] as String?,
+      simplifiedLabel = json['simplified_label'] as String?,
+      cardWarning = switch (json['card_warning']) {
+        [final String title, final String message] => (title, message),
+        _ => null,
+      },
       pending = json['pending'] as bool?,
       category = json['category'] as String?,
       kind = json['kind'] as String?,
@@ -126,6 +135,9 @@ class Transaction {
   final int amountMinor;
   final String label;
   final bool hasDetails;
+  final String? originalLabel;
+  final String? simplifiedLabel;
+  final (String, String)? cardWarning;
   final bool? pending;
   final String? category;
   final String? kind;

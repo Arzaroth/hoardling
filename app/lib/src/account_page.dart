@@ -372,6 +372,8 @@ class _HistoryState extends State<_History> {
                 (row) =>
                     [
                       row.label,
+                      row.originalLabel,
+                      row.simplifiedLabel,
                       row.category,
                       row.kind,
                       if (row.pending == true) 'Pending',
@@ -531,6 +533,13 @@ class _Row extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(row.label, style: text.bodyLarge),
+                    if (row.cardWarning != null)
+                      Text(
+                        'Fortuneo notice',
+                        style: text.labelMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
                     if (row.pending == true || row.category != null)
                       Text(
                         [
@@ -627,9 +636,46 @@ class _Details extends StatelessWidget {
                   color: Theme.of(context).colorScheme.primary,
                 ),
               ),
+            if (row.cardWarning case (final title, final message))
+              Container(
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.info_outline, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(title, style: text.titleMedium)),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(message, style: text.bodyMedium),
+                  ],
+                ),
+              ),
             if (row.category case final category?)
               Text(category, style: text.titleMedium),
             if (row.kind case final kind?) Text(kind, style: text.bodyMedium),
+            for (final (name, value) in [
+              ('Original reference', row.originalLabel),
+              ('Simplified label', row.simplifiedLabel),
+            ])
+              if (value != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  name,
+                  style: text.labelMedium?.copyWith(
+                    color: Hoard.of(context).quiet,
+                  ),
+                ),
+                Text(value, style: text.bodyLarge),
+              ],
             if (account.bank case final FortuneoReader bank
                 when row.hasDetails &&
                     bank.lastReadAt == reading.receivedAt &&
