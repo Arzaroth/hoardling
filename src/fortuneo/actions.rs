@@ -352,7 +352,7 @@ impl Workspace {
         let body = s.json(post(s,key,"cockpit-bff/graphql").json(&json!({
             "operationName":"Messages",
             "variables":{"pageNumber":page,"pageSize":10,"onlyUnread":unread},
-            "query": "query Messages($pageNumber:Int,$pageSize:Int,$onlyUnread:Boolean=false) { cockpit { messages { list(pageNumber:$pageNumber,pageSize:$pageSize,onlyUnread:$onlyUnread) { currentPage numberOfPages content { id messageType subject startDate isRead } } } } }"
+            "query": "query Messages($pageNumber:Int,$pageSize:Int,$onlyUnread:Boolean=false) { cockpit { messages { list(pageNumber:$pageNumber,pageSize:$pageSize,onlyUnread:$onlyUnread) { currentPage numberOfPages numberOfElements content { id messageType mention subject startDate isRead } } } } }"
         })))?;
         let data = &body["data"]["cockpit"]["messages"]["list"];
         if data["currentPage"] != page || !body["errors"].is_null() {
@@ -362,14 +362,22 @@ impl Workspace {
         let mut rows = Vec::new();
         let mut choices = Vec::new();
         for item in data["content"].as_array().ok_or(BAD)? {
-            rows.push(json!({"title":label(&item["subject"]).ok_or(BAD)?,"detail":label(&item["startDate"]),"unread":item["isRead"]==false,"edit":"read"}));
+            rows.push(json!({"title":label(&item["subject"]).ok_or(BAD)?,"detail":label(&item["startDate"]),"tag":label(&item["mention"]),"unread":item["isRead"]==false,"edit":"read"}));
             choices.push(Choice::Message(
                 item["id"].as_i64().ok_or(BAD)?,
                 label(&item["messageType"]).ok_or(BAD)?,
             ));
         }
+        let total = data["numberOfElements"].as_u64();
+        let unread_count = match total {
+            Some(n) if !unread && n > 0 => mail::unread_count(s, key)?.filter(|count| *count <= n),
+            _ => total,
+        };
         self.choices = choices;
-        Ok(json!({"version":self.version,"rows":rows,"more":u64::from(page)<pages}))
+        Ok(
+            json!({"version":self.version,"rows":rows,"more":u64::from(page)<pages,
+            "pages":pages,"total":total,"unreadCount":unread_count}),
+        )
     }
 
     fn open(

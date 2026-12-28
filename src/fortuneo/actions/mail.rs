@@ -16,6 +16,20 @@ fn graphql(s: &mut Session, key: &HeaderValue, body: Value) -> Result<Value> {
     Ok(reply)
 }
 
+pub(super) fn unread_count(s: &mut Session, key: &HeaderValue) -> Result<Option<u64>> {
+    let request = post(s, key, "workplace-bff/graphql").json(&json!({
+        "operationName":"GetUnreadMessages","variables":{},
+        "query":"query GetUnreadMessages { messages { unreadCount __typename } }"
+    }));
+    match s.json(request) {
+        Ok(reply) if reply["errors"].is_null() => {
+            Ok(reply["data"]["messages"]["unreadCount"].as_u64())
+        }
+        Ok(_) | Err(NETWORK | UNAVAILABLE | RATE_LIMIT) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 fn uploads_enabled(s: &mut Session) -> Result<bool> {
     let response = s.dispatch(s.client.get(endpoint("flag-bff/flags/UPLOAD_FCA")))?;
     if response.status() == 404 && !sca_header(&response) {
@@ -60,6 +74,7 @@ pub(super) struct Message {
     title: String,
     text: String,
     date: Option<String>,
+    tag: Option<String>,
     files: Vec<Value>,
 }
 impl Message {
@@ -69,7 +84,7 @@ impl Message {
             key,
             json!({
                 "operationName":"Message","variables":{"id":id,"messageType":kind},
-                "query":"query Message($id:Int, $messageType:String) { cockpit { message(id:$id,messageType:$messageType) { id subject messageType startDate body attachments { id name expired } } } }"
+                "query":"query Message($id:Int, $messageType:String) { cockpit { message(id:$id,messageType:$messageType) { id subject messageType mention startDate body attachments { id name expired } } } }"
             }),
         )?;
         let msg = &data["data"]["cockpit"]["message"];
@@ -97,12 +112,13 @@ impl Message {
             title: label(&msg["subject"]).ok_or(BAD)?,
             text,
             date: label(&msg["startDate"]),
+            tag: label(&msg["mention"]),
             files,
         })
     }
     pub(super) fn view(&self) -> Value {
         let names = self.files.iter().map(|f| &f["name"]).collect::<Vec<_>>();
-        json!({"title":self.title,"text":self.text,"date":self.date,"files":names,"deletable":true})
+        json!({"title":self.title,"text":self.text,"date":self.date,"tag":self.tag,"files":names,"deletable":true})
     }
     pub(super) fn download(
         &self,

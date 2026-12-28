@@ -97,6 +97,19 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
   int page = 1;
   bool unread = false;
   bool more = false;
+  int? pages;
+  int? total;
+  int? unreadCount;
+
+  String? get inboxSummary {
+    final count = total;
+    if (count == null) return null;
+    final noun = count == 1 ? 'message' : 'messages';
+    if (unread) return '$count unread $noun';
+    final suffix = unreadCount == null ? '' : ' · $unreadCount unread';
+    return '$count $noun$suffix';
+  }
+
   String search = '';
   bool busy = false;
   String? error;
@@ -366,6 +379,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       message = null;
       result = null;
       more = false;
+      pages = total = unreadCount = null;
       search = '';
     });
     final response = await run(
@@ -391,6 +405,11 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     setState(() {
       version = response['version']! as int;
       more = response['more'] == true;
+      if (widget.task == BankTask.inbox) {
+        pages = response['pages'] as int?;
+        total = response['total'] as int?;
+        unreadCount = response['unreadCount'] as int?;
+      }
       if (widget.task == BankTask.debits) {
         creditors = (response['creditors']! as List).cast<Json>();
       }
@@ -794,7 +813,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 12),
               ],
-              if (task == BankTask.inbox && message == null)
+              if (task == BankTask.inbox && message == null) ...[
+                if (inboxSummary case final summary?)
+                  Text(summary, style: theme.textTheme.titleMedium),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   children: [
@@ -830,7 +851,15 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
+              ],
               if (message case final data?) ...[
+                if (data['tag'] case final String tag)
+                  Text(
+                    tag,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
                 Text(
                   data['title']! as String,
                   style: theme.textTheme.headlineSmall,
@@ -961,7 +990,14 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(row['title']! as String),
-                        subtitle: row['detail'] == null
+                        subtitle: row['tag'] is String
+                            ? Text(
+                                [
+                                  row['tag'],
+                                  row['detail'],
+                                ].whereType<String>().join(' · '),
+                              )
+                            : row['detail'] == null
                             ? null
                             : Text(row['detail']! as String),
                         leading: row['unread'] == true
@@ -997,7 +1033,11 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                                 load();
                               },
                       ),
-                      Text('Page $page'),
+                      Text(
+                        pages != null && pages! >= page
+                            ? 'Page $page of $pages'
+                            : 'Page $page',
+                      ),
                       IconButton(
                         tooltip: 'Next page',
                         icon: const Icon(Icons.chevron_right),
