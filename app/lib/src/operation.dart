@@ -526,7 +526,6 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                     const SizedBox(height: 12),
                     OtpFields(
                       key: ValueKey(codeEpoch),
-                      useSmsConsent: false,
                       allowAutofill: false,
                       onChanged: (v) => setState(() => operationCode = v),
                     ),

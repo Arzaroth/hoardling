@@ -16,11 +16,12 @@ class MainActivity : FlutterActivity() {
     private var archive: ByteArray? = null
     private val attachments = AttachmentPicker(this)
     private var sms: SmsHandler? = null
+    private val automaticSms by lazy { AutomaticSms(this) }
     private val snapshots by lazy { SnapshotStore(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        sms = installSms(flutterEngine)
+        sms = installSms(flutterEngine, automaticSms)
         val journal = getSharedPreferences("operation", MODE_PRIVATE)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoardling/operation")
             .setMethodCallHandler { call, result ->
@@ -72,6 +73,14 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(snapshots)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        if (!automaticSms.onPermission(requestCode, permissions, grantResults)) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (attachments.onResult(requestCode, resultCode, data)) return
         if (requestCode == 29047) {
@@ -105,6 +114,7 @@ class MainActivity : FlutterActivity() {
         archive?.fill(0)
         archive = null
         attachments.close()
+        automaticSms.close()
         sms?.stop()
         snapshots.lock()
         super.onDestroy()
@@ -116,6 +126,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        automaticSms.stop()
         snapshots.background()
         super.onStop()
     }

@@ -448,10 +448,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                 'Only enter a Fortuneo code for opening this document.',
               ),
               const SizedBox(height: 16),
-              OtpFields(
-                useSmsConsent: false,
-                onChanged: (value) => update(() => code = value),
-              ),
+              OtpFields(onChanged: (value) => update(() => code = value)),
             ],
           ),
           actions: [

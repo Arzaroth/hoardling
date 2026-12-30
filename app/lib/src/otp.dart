@@ -5,12 +5,12 @@ import 'sms.dart';
 
 class OtpFields extends StatefulWidget {
   const OtpFields({
-    required this.useSmsConsent,
+    this.smsFill = SmsFill.off,
     this.allowAutofill = true,
     required this.onChanged,
     super.key,
   });
-  final bool useSmsConsent;
+  final SmsFill smsFill;
   final bool allowAutofill;
   final ValueChanged<String> onChanged;
 
@@ -32,12 +32,20 @@ class _OtpFieldsState extends State<OtpFields> {
   @override
   void initState() {
     super.initState();
-    if (widget.useSmsConsent) _read();
+    if (widget.smsFill != SmsFill.off) _read();
   }
 
   Future<void> _read() async {
-    final code = await SmsConsent.read();
-    if (!mounted || edited || code == null) return;
+    final code = await SmsConsent.read(widget.smsFill);
+    if (!mounted || edited) return;
+    if (code == null) {
+      if (widget.smsFill == SmsFill.automatic) {
+        setState(
+          () => feedback = 'Autofill stopped. Paste or type the sign-in code.',
+        );
+      }
+      return;
+    }
     if (RegExp(r'^[0-9]{6}$').hasMatch(code)) {
       setState(
         () => feedback =
@@ -95,7 +103,7 @@ class _OtpFieldsState extends State<OtpFields> {
   }
 
   void _change(int index, String value) {
-    if (!edited && widget.useSmsConsent) SmsConsent.stop();
+    if (!edited && widget.smsFill != SmsFill.off) SmsConsent.stop();
     edited = true;
     final digits = value.replaceAll(_empty, '');
     if (digits.length == 6) {

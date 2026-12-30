@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+enum SmsFill { off, once, automatic }
+
 class SmsConsent {
   static const _channel = MethodChannel('hoardling/sms');
 
@@ -13,8 +15,17 @@ class SmsConsent {
     }
   }
 
-  static Future<void> start() =>
-      _call('start').timeout(const Duration(seconds: 2), onTimeout: () => null);
-  static Future<String?> read() => _call('read');
+  static Future<bool> automaticEnabled() async =>
+      await _call('automaticEnabled') == 'enabled';
+
+  static Future<bool> setAutomatic(bool enable) async =>
+      await _call(enable ? 'enableAutomatic' : 'disableAutomatic') ==
+      (enable ? 'enabled' : 'disabled');
+
+  static Future<void> start(SmsFill mode) => _call(
+    mode == SmsFill.automatic ? 'startAutomatic' : 'start',
+  ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+  static Future<String?> read(SmsFill mode) =>
+      _call(mode == SmsFill.automatic ? 'readAutomatic' : 'read');
   static void stop() => _call('stop').ignore();
 }

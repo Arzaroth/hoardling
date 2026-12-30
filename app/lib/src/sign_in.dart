@@ -3,26 +3,27 @@ import 'package:flutter/material.dart';
 import 'engine.dart';
 import 'otp.dart';
 import 'protection.dart';
+import 'sms.dart';
 
 Future<SignInAnswer?> askSignIn(
   BuildContext context,
   String bank,
   Prompt prompt,
   Access access, {
-  required bool useSmsConsent,
+  required SmsFill smsFill,
 }) => showModalBottomSheet<SignInAnswer>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   builder: (_) => AutofillGroup(
     onDisposeAction: AutofillContextAction.cancel,
-    child: _SignIn(bank, prompt, access, useSmsConsent),
+    child: _SignIn(bank, prompt, access, smsFill),
   ),
 );
 
 class _SignIn extends StatefulWidget {
-  const _SignIn(this.bank, this.prompt, this.access, this.useSmsConsent);
-  final bool useSmsConsent;
+  const _SignIn(this.bank, this.prompt, this.access, this.smsFill);
+  final SmsFill smsFill;
   final String bank;
   final Prompt prompt;
   final Access access;
@@ -35,7 +36,45 @@ class _SignInState extends State<_SignIn> {
   final input = TextEditingController();
   final password = TextEditingController();
   bool submitted = false;
-  bool shareSms = false;
+  SmsFill fill = SmsFill.off;
+  bool changing = false;
+  String? permissionHint;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.prompt == Prompt.confirm && widget.bank == 'Fortuneo') {
+      _loadPreference();
+    }
+  }
+
+  Future<void> _loadPreference() async {
+    changing = true;
+    final enabled = await SmsConsent.automaticEnabled();
+    if (!mounted) return;
+    setState(() {
+      if (enabled) fill = SmsFill.automatic;
+      changing = false;
+    });
+  }
+
+  Future<void> _setAutomatic(bool enable) async {
+    if (changing || submitted || widget.access.locked) return;
+    setState(() => changing = true);
+    final saved = await SmsConsent.setAutomatic(enable);
+    if (!mounted) return;
+    setState(() {
+      changing = false;
+      if (saved) {
+        fill = enable ? SmsFill.automatic : SmsFill.off;
+        permissionHint = null;
+      } else {
+        permissionHint = enable
+            ? 'SMS access unavailable. Use one-message sharing, paste or type the code.'
+            : 'Couldn’t turn off autofill. Revoke SMS access in Android Settings.';
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -45,7 +84,7 @@ class _SignInState extends State<_SignIn> {
   }
 
   void submit() {
-    if (submitted || widget.access.locked) return;
+    if (changing || submitted || widget.access.locked) return;
     final value = widget.prompt == Prompt.confirm ? 'yes' : input.text;
     final secret = widget.prompt == Prompt.customer ? password.text : null;
     if (widget.prompt == Prompt.code && value.length != 6) return;
@@ -53,11 +92,7 @@ class _SignInState extends State<_SignIn> {
     submitted = true;
     input.clear();
     password.clear();
-    Navigator.pop(context, (
-      value: value,
-      password: secret,
-      useSmsConsent: shareSms,
-    ));
+    Navigator.pop(context, (value: value, password: secret, smsFill: fill));
   }
 
   @override
@@ -122,26 +157,45 @@ class _SignInState extends State<_SignIn> {
               _field('Customer ID', input, AutofillHints.username),
               _field('Password', password, AutofillHints.password),
             ],
-            if (prompt == Prompt.confirm)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Fill from SMS'),
-                subtitle: const Text(
-                  'Ask Google to share this message with Hoardling. Leave off to use keyboard autofill or paste.',
+            if (prompt == Prompt.confirm) ...[
+              if (widget.bank == 'Fortuneo')
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Autofill future sign-ins'),
+                  subtitle: const Text(
+                    'Android can share all incoming texts. Hoardling listens for up to two minutes per sign-in. Turn this off here.',
+                  ),
+                  value: fill == SmsFill.automatic,
+                  onChanged: changing ? null : (value) => _setAutomatic(value!),
                 ),
-                value: shareSms,
-                onChanged: (value) => setState(() => shareSms = value),
-              ),
+              if (permissionHint case final hint?)
+                Semantics(liveRegion: true, child: Text(hint)),
+              if (fill != SmsFill.automatic)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Fill from SMS'),
+                  subtitle: const Text(
+                    'Ask Google to share this message with Hoardling. Leave off to use keyboard autofill or paste.',
+                  ),
+                  value: fill == SmsFill.once,
+                  onChanged: changing
+                      ? null
+                      : (value) => setState(
+                          () => fill = value ? SmsFill.once : SmsFill.off,
+                        ),
+                ),
+            ],
             if (prompt == Prompt.code)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: OtpFields(
-                  useSmsConsent: widget.useSmsConsent,
+                  smsFill: widget.smsFill,
                   onChanged: (code) => setState(() => input.text = code),
                 ),
               ),
             FilledButton(
-              onPressed: prompt == Prompt.code && input.text.length != 6
+              onPressed:
+                  changing || (prompt == Prompt.code && input.text.length != 6)
                   ? null
                   : submit,
               child: Text(action),

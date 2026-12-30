@@ -88,6 +88,7 @@ void main() {
     receive = () async => null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(sms, (call) async {
+          if (call.method == 'automaticEnabled') return 'disabled';
           calls.add(call.method);
           if (call.method == 'read') return receive();
           return null;

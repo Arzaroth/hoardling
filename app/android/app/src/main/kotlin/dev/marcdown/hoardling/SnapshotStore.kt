@@ -116,6 +116,7 @@ internal class SnapshotStore(private val activity: Activity) : MethodChannel.Met
                     lock()
                     store.deleteEntry(ALIAS)
                     file.delete()
+                    activity.getSharedPreferences("sign_in", Context.MODE_PRIVATE).edit().clear().apply()
                     check(!exists())
                     check(!lockMarker.exists() || lockMarker.delete())
                     result.success(null)
