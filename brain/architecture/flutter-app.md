@@ -130,7 +130,23 @@ The six masked fields accept typing, paste and platform autofill. A late
 consent result cannot replace manual input. Verification always requires
 a tap. Missing Play services or refusal leaves manual entry available. No inbox permission is requested.
 
-Run the synthetic parser tests from `app/android` with
+**Autofill future sign-ins** is a [separate opt-in](../decisions/DEC-20261230-48eefe-sign-in-sms-autofill.md)
+on the Fortuneo sign-in sheet. Only this choice requests Android RECEIVE_SMS.
+The app remembers a boolean and checks that permission is still granted.
+Disabling the option or deleting saved data clears the choice. If the
+installer blocks permission, the user can still use one-message sharing.
+
+For automatic fill, Kotlin registers a receiver just before Rust requests
+the sign-in message. The broadcaster must hold BROADCAST_SMS. The receiver
+accepts a Fortuneo sender or a short number with Fortuneo in the body,
+requires explicit sign-in wording and rejects known unrelated operations.
+It joins same-sender parts and keeps only one matching code until Flutter
+asks for it. No SMS body crosses the channel. The receiver stops on a match,
+manual input, cancellation, activity stop, or after two minutes. Keyboard
+suggestions and manual entry remain available. No SMS receiver is declared
+in the manifest. No automatic mode is used for payment or document prompts.
+
+Run the synthetic Android tests from `app/android` with
 `mise x -- ./gradlew :app:testPersonalDebugUnitTest -Ptarget-platform=android-arm64`
 after setting up the Android build.
 
@@ -241,7 +257,7 @@ The build hook compiles `bridge/` with Cargo for Android ARM64, Android
 x86_64 and Linux x86_64, which the tests use. Other targets stop with an
 error. The hook copies the library to its own output directory so a cached
 Flutter build still has its input after Cargo artifacts are cleaned.
-`mise run apk` builds Hoardling Private for ARM64 with internet permission. Set
+`mise run apk` builds Hoardling Private for ARM64 with internet and optional incoming SMS permissions. Set
 `TARGET=android-x64` for an emulator. The release build uses the local
 debug key and is not for distribution.
 
@@ -278,6 +294,7 @@ the mandate. Clearing direct debit filters repeats the unrestricted search.
 [personal manifest](../../app/android/app/src/personal/AndroidManifest.xml),
 [bank picker](../../app/lib/src/banks.dart),
 [OTP fields](../../app/lib/src/otp.dart),
+[Automatic SMS](../../app/android/app/src/personal/kotlin/dev/marcdown/hoardling/AutomaticSms.kt),
 [SMS consent](../../app/android/app/src/personal/kotlin/dev/marcdown/hoardling/SmsConsent.kt),
 [private prompts](../../app/lib/src/sign_in.dart),
 [live worker](../../bridge/src/live.rs),

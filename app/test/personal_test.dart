@@ -88,6 +88,7 @@ void main() {
     receive = () async => null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(sms, (call) async {
+          if (call.method == 'automaticEnabled') return 'disabled';
           calls.add(call.method);
           if (call.method == 'read') return receive();
           return null;
@@ -1437,6 +1438,7 @@ void main() {
     expect((client.queries.last as ActionQuery).request['op'], 'approval');
     await tap(tester, '•• 12');
     await tap(tester, 'Send code');
+    expect(calls, isEmpty);
     expect((client.queries.last as ActionQuery).request, {
       'op': 'request_operation_code',
       'review': 5,
@@ -2390,6 +2392,145 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'automatic SMS persists, waits for verification and can be disabled',
+    (tester) async {
+      var enabled = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(sms, (call) async {
+            calls.add(call.method);
+            switch (call.method) {
+              case 'enableAutomatic':
+                enabled = true;
+                return 'enabled';
+              case 'disableAutomatic':
+                enabled = false;
+                return 'disabled';
+              case 'automaticEnabled':
+                return enabled ? 'enabled' : 'disabled';
+              case 'readAutomatic':
+                return '012345';
+            }
+            return null;
+          });
+      await open(tester);
+      for (var attempt = 0; attempt < 3; attempt++) {
+        client.events.addAll([
+          {'prompt': 'confirm'},
+          {'prompt': 'code'},
+        ]);
+        await action(tester, 'Sign in to Fortuneo');
+        expect(
+          tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+          attempt != 0,
+        );
+        if (attempt != 1) await action(tester, 'Autofill future sign-ins');
+        expect(
+          find.text('Fill from SMS'),
+          attempt == 2 ? findsOneWidget : findsNothing,
+        );
+        expect(client.answers.length, attempt);
+        await action(tester, 'Request one SMS');
+        expect(client.answers, List.filled(attempt + 1, 'yes'));
+        expect(
+          find.textContaining('Code filled'),
+          attempt == 2 ? findsNothing : findsOneWidget,
+        );
+        await tap(tester, 'Cancel');
+      }
+      expect(calls, [
+        'automaticEnabled',
+        'enableAutomatic',
+        'startAutomatic',
+        'readAutomatic',
+        'stop',
+        'automaticEnabled',
+        'startAutomatic',
+        'readAutomatic',
+        'stop',
+        'automaticEnabled',
+        'disableAutomatic',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'automatic SMS denial leaves sign-in manual without requesting a second prompt',
+    (tester) async {
+      await open(tester);
+      client.events.addAll([
+        {'prompt': 'confirm'},
+        {'prompt': 'code'},
+        'done',
+        result(987),
+      ]);
+      await action(tester, 'Sign in to Fortuneo');
+      await action(tester, 'Autofill future sign-ins');
+      expect(find.textContaining('SMS access unavailable'), findsOneWidget);
+      expect(client.answers, isEmpty);
+      await action(tester, 'Request one SMS');
+      expect(client.answers, ['yes']);
+      await tester.enterText(find.byType(TextField).first, '012345');
+      await tester.pump();
+      await tap(tester, 'Verify sign-in');
+      expect(client.answers, ['yes', '012345']);
+      expect(calls, ['enableAutomatic']);
+    },
+  );
+
+  testWidgets(
+    'automatic SMS respects manual edits and cannot submit on arrival',
+    (tester) async {
+      final arriving = Completer<String?>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(sms, (call) async {
+            calls.add(call.method);
+            if (call.method == 'automaticEnabled') return 'enabled';
+            if (call.method == 'readAutomatic') return arriving.future;
+            return null;
+          });
+      await open(tester);
+      client.events.addAll([
+        {'prompt': 'confirm'},
+        {'prompt': 'code'},
+        'done',
+        result(987),
+      ]);
+      await action(tester, 'Sign in to Fortuneo');
+      await action(tester, 'Request one SMS');
+      await tester.enterText(find.byType(TextField).first, '012345');
+      await tester.pump();
+      expect(calls.last, 'stop');
+      arriving.complete('999999');
+      await tester.pump();
+      expect(client.answers, ['yes']);
+      await tap(tester, 'Verify sign-in');
+      expect(client.answers, ['yes', '012345']);
+      expect(utf8.decode(stored!), isNot(contains('012345')));
+    },
+  );
+
+  testWidgets('automatic SMS timeout keeps manual input available', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          sms,
+          (call) async => call.method == 'automaticEnabled' ? 'enabled' : null,
+        );
+    await open(tester);
+    client.events.addAll([
+      {'prompt': 'confirm'},
+      {'prompt': 'code'},
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Request one SMS');
+    expect(find.textContaining('Autofill stopped'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(6));
+    expect(client.answers, ['yes']);
+    await tap(tester, 'Cancel');
+  });
 
   testWidgets('choosing the SMS prompt affects one request only', (
     tester,

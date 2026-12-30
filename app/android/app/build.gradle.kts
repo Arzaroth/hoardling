@@ -50,4 +50,5 @@ flutter {
 dependencies {
     "personalImplementation"("com.google.android.gms:play-services-auth-api-phone:18.0.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

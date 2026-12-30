@@ -64,10 +64,27 @@ private. The package name is `dev.marcdown.hoardling`.
    This sets up encrypted storage on the phone.
 2. Select **Fortuneo** and sign in with your website credentials. You can
    switch to a password manager for up to 30 seconds with the screen on.
-3. If prompted, request one SMS for your sign-in. Enter the six digits or
-   enable **Fill from SMS** before requesting the code. Check the purpose
-   of the message. Never use a sign-in code to approve a transaction.
+3. If prompted, choose how to fill the code before tapping **Request one
+   SMS**. Check the message is for this sign-in, then tap **Verify sign-in**.
+   Never use a sign-in code to approve a transaction.
 4. Compare the balance and timestamp with Fortuneo before relying on them.
+
+### Filling the six digits
+
+By default, type, paste or use a keyboard suggestion. **Fill from SMS** asks
+Google to share one message for this request only.
+
+To skip repeated prompts, choose **Autofill future sign-ins** and grant
+Android SMS access. This permission covers all incoming texts. Hoardling
+listens only while you wait for a sign-in code, for up to two minutes.
+It stops when you leave the app or start typing. It never reads your inbox.
+Payment approval codes stay manual.
+
+If Android or the installer blocks access, or a message goes unrecognized,
+enter the code yourself. Uncheck the option at the next sign-in to stop
+listening, or revoke the SMS permission in Android Settings.
+
+### Sessions and saved balances
 
 The app keeps the bank session in memory. Fortuneo decides when it expires.
 An estimated end time can appear on screen. Refresh still works while the

@@ -5,6 +5,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FortuneoCodeTest {
+    @Test fun automaticFillRequiresBankAndSignInContext() {
+        assertEquals("012345", automaticSignInCode("FORTUNEO", "Votre code de connexion : 012 345"))
+        assertEquals("012345", automaticSignInCode("38000", "Fortuneo : pour vous connecter 01-23-45"))
+        assertEquals("012345", automaticSignInCode("Fortuneo", "Accès à votre espace client : 012345"))
+        assertNull(automaticSignInCode("Other", "Fortuneo connexion 012345"))
+        assertNull(automaticSignInCode("38000", "Connexion 012345"))
+        assertNull(automaticSignInCode("38000", "FakeFortuneo connexion 012345"))
+        assertNull(automaticSignInCode("+33600000000", "Fortuneo connexion 012345"))
+        for (text in listOf(
+            "Code de sécurité 012345", "012345", "Déconnexion 012345",
+            "Connexion 012345 et 654321", "Connexion 0123456", "Connexion carte 012345",
+            "Connexion opération 012345", "Connexion et virement 012345",
+            "Paiement connexion 012345", "Connexion bénéficiaire 012345",
+            "Connexion et modification 012345", "Connexion document 012345",
+            "Connexion mot de passe 012345", "Connexion 3D Secure 012345"
+        )) assertNull(text, automaticSignInCode("Fortuneo", text))
+    }
+
     @Test fun onlyOneUnambiguousLoginCode() {
         for (text in listOf(
             "FORTUNEO : code de connexion 012345.", "Fortuneo 012345",

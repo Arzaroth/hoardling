@@ -31,16 +31,15 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     final reader = widget.bank;
-    reader.ask = (prompt, {required useSmsConsent}) =>
-        widget.access.duringInput(
-          () => askSignIn(
-            context,
-            reader.choice.name,
-            prompt,
-            widget.access,
-            useSmsConsent: useSmsConsent,
-          ),
-        );
+    reader.ask = (prompt, {required smsFill}) => widget.access.duringInput(
+      () => askSignIn(
+        context,
+        reader.choice.name,
+        prompt,
+        widget.access,
+        smsFill: smsFill,
+      ),
+    );
     final choice = reader.choice;
     account = Account(
       reader,

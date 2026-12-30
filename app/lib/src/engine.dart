@@ -115,12 +115,9 @@ class LiveClient {
 
 enum Prompt { customer, confirm, code }
 
-typedef SignInAnswer = ({String value, String? password, bool useSmsConsent});
+typedef SignInAnswer = ({String value, String? password, SmsFill smsFill});
 typedef Ask =
-    Future<SignInAnswer?> Function(
-      Prompt prompt, {
-      required bool useSmsConsent,
-    });
+    Future<SignInAnswer?> Function(Prompt prompt, {required SmsFill smsFill});
 
 abstract interface class BankReader implements Reader {
   AccountChoice get choice;
@@ -142,7 +139,7 @@ class FortuneoReader implements BankReader {
   @override
   Ask? ask;
   int? _handle;
-  bool _listening = false;
+  SmsFill _smsFill = SmsFill.off;
   int _revision = 0;
   bool _refreshing = false;
   @override
@@ -164,8 +161,8 @@ class FortuneoReader implements BankReader {
   }
 
   void _stopSms() {
-    if (!_listening) return;
-    _listening = false;
+    if (_smsFill == SmsFill.off) return;
+    _smsFill = SmsFill.off;
     SmsConsent.stop();
   }
 
@@ -223,11 +220,11 @@ class FortuneoReader implements BankReader {
         }
         final name = (event as Map<String, Object?>)['prompt'] as String;
         final prompt = Prompt.values.byName(name);
-        final answer = await ask!(prompt, useSmsConsent: _listening);
+        final answer = await ask!(prompt, smsFill: _smsFill);
         if (answer == null || _handle != handle) throw _cancelled;
-        if (prompt == Prompt.confirm && answer.useSmsConsent) {
-          _listening = true;
-          await SmsConsent.start();
+        if (prompt == Prompt.confirm && answer.smsFill != SmsFill.off) {
+          _smsFill = answer.smsFill;
+          await SmsConsent.start(_smsFill);
           if (_handle != handle) throw _cancelled;
         }
         if (prompt == Prompt.code) {

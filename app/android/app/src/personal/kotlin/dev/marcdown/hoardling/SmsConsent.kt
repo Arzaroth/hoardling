@@ -12,14 +12,27 @@ import com.google.android.gms.common.api.Status
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-internal fun MainActivity.installSms(engine: FlutterEngine): SmsHandler {
+internal fun MainActivity.installSms(engine: FlutterEngine, automatic: AutomaticSms): SmsHandler {
     val sms = SmsConsent(this)
     MethodChannel(engine.dartExecutor.binaryMessenger, "hoardling/sms")
         .setMethodCallHandler { call, result ->
             when (call.method) {
-                "start" -> sms.start(result)
+                "automaticEnabled" -> result.success(if (automatic.enabled()) "enabled" else "disabled")
+                "enableAutomatic" -> automatic.setEnabled(true, result)
+                "disableAutomatic" -> automatic.setEnabled(false, result)
+                "startAutomatic" -> {
+                    sms.stop()
+                    automatic.start()
+                    result.success(null)
+                }
+                "readAutomatic" -> automatic.read(result)
+                "start" -> {
+                    automatic.stop()
+                    sms.start(result)
+                }
                 "read" -> sms.read(result)
                 "stop" -> {
+                    automatic.stop()
                     sms.stop()
                     result.success(null)
                 }
