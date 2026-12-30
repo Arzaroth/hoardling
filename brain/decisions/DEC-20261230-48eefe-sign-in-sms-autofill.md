@@ -14,7 +14,7 @@
 
 **Where** `app/android/app/src/personal/AndroidManifest.xml`, `app/android/app/src/personal/kotlin/dev/marcdown/hoardling/AutomaticSms.kt`, `app/android/app/src/personal/kotlin/dev/marcdown/hoardling/FortuneoCode.kt`, `app/android/app/src/personal/kotlin/dev/marcdown/hoardling/SmsConsent.kt`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/MainActivity.kt`, `app/android/app/src/main/kotlin/dev/marcdown/hoardling/SnapshotStore.kt`, `app/lib/src/sms.dart`, `app/lib/src/engine.dart`, `app/lib/src/home.dart`, `app/lib/src/sign_in.dart`, `app/lib/src/otp.dart`, `app/lib/src/operation.dart`, `app/lib/src/workflow.dart`, `app/android/app/build.gradle.kts`
 
-**Tests** `app/test/personal_test.dart` covers the sign-in and operation boundaries. `app/android/app/src/testPersonal/kotlin/dev/marcdown/hoardling/FortuneoCodeTest.kt` covers synthetic messages.
+**Tests** `app/test/personal_test.dart` covers the sign-in and operation boundaries. `app/android/app/src/testPersonal/kotlin/dev/marcdown/hoardling/FortuneoCodeTest.kt` covers synthetic messages. `app/android/app/src/testPersonal/kotlin/dev/marcdown/hoardling/AutomaticSmsTest.kt` exercises permissions, broadcast delivery and teardown with synthetic Android messages.
 
 **Evidence** Android documents the [installer restriction](https://developer.android.com/reference/android/Manifest.permission#RECEIVE_SMS), [incoming SMS broadcast](https://developer.android.com/reference/android/provider/Telephony.Sms.Intents#SMS_RECEIVED_ACTION) and [Android 17 OTP delays](https://developer.android.com/about/versions/17/behavior-changes-17).
 
