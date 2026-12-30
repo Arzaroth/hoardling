@@ -11,12 +11,12 @@ card changes and virtual card issuance require separate authorization and
 explicit confirmation by the account holder for each action.
 
 Use the new-repo skill to check for shared template updates. Run `mise run audit`
-on committed history. For a branch based on local master, run
-`BASE_REF=master mise run gate` before integrating it.
+on committed history. Fetch the PR target and run
+`BASE_REF=origin/master mise run gate` for changes targeting master.
 
-Local project on master. Publication, licence and merge strategy remain undecided.
-Use topic branches and integrate locally after checks. If hosting is authorized,
-use the shared babysit-pr skill and a ready PR for every change. Never push
+[Arzaroth/hoardling](https://github.com/Arzaroth/hoardling) is public on GitHub.
+Use topic branches, the shared babysit-pr skill and a ready PR for every
+change. Merge through GitHub after checks and review. Never push
 directly to the default branch. There is no hosted OCR enrollment. Keep the
 single approved local review limit. Continue fixing verified defects, especially
 High and Critical findings, even after that review. Verify corrections directly
