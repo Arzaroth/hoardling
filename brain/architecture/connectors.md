@@ -128,7 +128,8 @@ The comparison retains the timestamp precision and offset as received.
 The [modern reader decision](../decisions/DEC-20261220-c08ce2-modern-reader.md)
 records the assumptions and limits.
 
-The launcher disables core dumps. The CLI clears its input strings on drop
+The Linux CLI disables core dumps and checks logging settings before a live run.
+It clears its input strings on drop
 and never dumps a response. Copies may exist in process memory, network
 buffers or swap. Normal bank-side logs and session lifetimes are outside
 its control.
@@ -325,7 +326,7 @@ both title and message. Unknown fields and incomplete notices are omitted.
 
 ## Sources
 
-[Launcher](../../probe), [terminal boundary](../../src/terminal.rs),
+[CLI](../../src/main.rs), [terminal boundary](../../src/terminal.rs),
 [session](../../src/fortuneo/mod.rs), [keyring](../../src/fortuneo/local.rs), [sign-in](../../src/fortuneo/auth.rs),
 [SMS verification](../../src/fortuneo/sms.rs),
 [read operations](../../src/fortuneo/account.rs) and

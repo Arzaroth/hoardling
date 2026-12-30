@@ -17,7 +17,7 @@ use terminal::{live, prompt};
 
 fn help(providers: &[&mut dyn Provider]) -> String {
     let mut usage = String::from(
-        "Usage: ./probe --live <provider> [--session] [--verify-balance]\n       ./probe --forget-session [provider]\nCompare two read-only snapshots. No automatic retries.\n",
+        "Usage: hoardling --live <provider> [--session] [--verify-balance]\n       hoardling --forget-session [provider]\nCompare two read-only snapshots. No automatic retries.\n",
     );
     for provider in providers {
         let info = provider.info();
@@ -88,8 +88,26 @@ fn execute(
 }
 
 fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    if args.first().is_some_and(|arg| arg == "--live") {
+        use nix::sys::resource::{Resource, setrlimit};
+
+        if setrlimit(Resource::RLIMIT_CORE, 0, 0).is_err() {
+            eprintln!("Cannot disable core dumps. No connection made.");
+            return ExitCode::FAILURE;
+        }
+        for name in ["SSLKEYLOGFILE", "RUST_LOG", "RUST_BACKTRACE"] {
+            if std::env::var_os(name).is_some_and(|value| {
+                !value.is_empty() && (name != "RUST_BACKTRACE" || value != "0")
+            }) {
+                eprintln!("Unset {name} before signing in. No connection made.");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     execute(
-        &std::env::args_os().skip(1).collect::<Vec<_>>(),
+        &args,
         &mut [&mut fortuneo::provider()],
         io::stdin().is_terminal() && io::stderr().is_terminal(),
         &mut prompt,
