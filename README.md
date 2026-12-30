@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/assets/dragon.webp" width="128" alt="A dragon guarding a gold coin">
+  <img src="icon.svg" width="128" alt="A dragon guarding a gold coin">
 </p>
 
 # Hoardling
