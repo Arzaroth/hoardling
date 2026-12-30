@@ -17,7 +17,8 @@ on committed history. Fetch the PR target and run
 [Arzaroth/hoardling](https://github.com/Arzaroth/hoardling) is public on GitHub.
 Use topic branches, the shared babysit-pr skill and a ready PR for every
 change. Merge through GitHub after checks and review. Never push
-directly to the default branch. There is no hosted OCR enrollment. Keep the
+directly to the default branch. Check [reviewer limits](.repo/reviewers.json)
+before pushing. There is no hosted OCR enrollment. Keep the
 single approved local review limit. Continue fixing verified defects, especially
 High and Critical findings, even after that review. Verify corrections directly
 and respect all required checks and approvals.
