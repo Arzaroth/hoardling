@@ -12,7 +12,10 @@ The Android report views also discard their contents when the app locks.
 The probe never requests the [app's optional transfer directory, limits
 or card status](../architecture/read-engine.md#optional-service-reads).
 
-The CLI lists registered providers with `./probe --help`. A live run
+After `mise run setup`, use `target/debug/hoardling --help` to list providers.
+On Linux, live reads require core dumps to be disabled by the binary and
+logging variables (`SSLKEYLOGFILE`, `RUST_LOG`, `RUST_BACKTRACE`) to be unset
+or empty. A disabled backtrace (`RUST_BACKTRACE=0`) is also allowed. A live run
 selects one provider by ID. The following sign-in prompts and session
 limits apply to Fortuneo. Other providers can request different input
 or decline session reuse. See [the provider guide](../architecture/providers.md).
@@ -171,7 +174,7 @@ an upper bound. The bank may
 end the session sooner or issue no eligible cookies. A saved entry
 alone does not establish that the bank will accept it.
 
-Use `./probe --forget-session fortuneo` to remove the local copy in the same
+Use `target/debug/hoardling --forget-session fortuneo` to remove the local copy in the same
 Linux session. The shorter form works when only one provider supports
 reuse. This works offline and leaves the server session alone.
 Other processes sharing the keyring may access the cookies. Use this

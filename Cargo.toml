@@ -27,6 +27,7 @@ zip = { version = "9.10.0", default-features = false, features = ["deflate-flate
 [target.'cfg(target_os = "linux")'.dependencies]
 cookie_store = "0.22.1"
 linux-keyutils = "0.2.6"
+nix = { version = "0.31", features = ["resource"] }
 reqwest_cookie_store = "0.9.0"
 
 [profile.dev]
