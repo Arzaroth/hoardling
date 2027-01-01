@@ -86,11 +86,14 @@ class AutomaticSmsTest {
         val read = Reply()
         sms.read(read)
         incoming("Connexion 123456")
+        assertEquals("unmatched", read.values.single())
+        val next = Reply()
+        sms.read(next)
         incoming("Fortuneo paiement 123456")
-        assertTrue(read.values.isEmpty())
+        assertTrue(next.values.isEmpty())
         incoming("Fortuneo : connexion ", "012 345")
         incoming("Fortuneo : connexion 654321")
-        assertEquals("012345", read.values.single())
+        assertEquals("012345", next.values.single())
     }
 
     @Test fun earlyCodeIsConsumedOnceOrDiscardedOnStop() {
