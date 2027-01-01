@@ -40,11 +40,16 @@ class AutomaticSmsTest {
         assertTrue(sms.enabled())
     }
 
-    private fun incoming(vararg bodies: String) {
+    private fun incoming(vararg bodies: String, namedSender: Boolean = false) {
+        val sender = if (namedSender) {
+            // GSM 7-bit packed "Fortuneo" originating address.
+            byteArrayOf(14, 0xd0.toByte(), -58, -73, -100, 94, 119, -105, -33)
+        } else {
+            byteArrayOf(5, 0x81.toByte(), 0x83.toByte(), 0, 0xf0.toByte())
+        }
         val parts = bodies.map { text ->
             val bytes = text.toByteArray(Charsets.UTF_16BE)
-            val header = byteArrayOf(0, 0, 5, 0x81.toByte(), 0x83.toByte(), 0, 0xf0.toByte(),
-                0, 8, 0x62, 0x21, 0x03, 0x01, 0, 0, 0, bytes.size.toByte())
+            val header = byteArrayOf(0, 0) + sender + byteArrayOf(0, 8, 0x62, 0x21, 0x03, 0x01, 0, 0, 0, bytes.size.toByte())
             header + bytes
         }
         activity.sendBroadcast(Intent(Intents.SMS_RECEIVED_ACTION)
@@ -94,6 +99,16 @@ class AutomaticSmsTest {
         incoming("Fortuneo : connexion ", "012 345")
         incoming("Fortuneo : connexion 654321")
         assertEquals("012345", next.values.single())
+    }
+
+    @Test fun namedSenderAndIdentityCheckCanArriveBeforeTheForm() {
+        enable()
+        sms.start()
+        incoming("Other message")
+        incoming("012345 : code Fortuneo pour vérifier ", "votre identité (25/12, 07:45).", namedSender = true)
+        val read = Reply()
+        sms.read(read)
+        assertEquals("012345", read.values.single())
     }
 
     @Test fun earlyCodeIsConsumedOnceOrDiscardedOnStop() {

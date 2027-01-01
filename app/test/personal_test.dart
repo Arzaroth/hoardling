@@ -2511,6 +2511,47 @@ void main() {
     },
   );
 
+  testWidgets('an unmatched SMS leaves autofill listening for the sign-in', (
+    tester,
+  ) async {
+    final first = Completer<String?>();
+    final second = Completer<String?>();
+    final messages = [first, second];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(sms, (call) async {
+          if (call.method == 'automaticEnabled') return 'enabled';
+          if (call.method == 'readAutomatic') {
+            return messages.removeAt(0).future;
+          }
+          return null;
+        });
+    await open(tester);
+    client.events.addAll([
+      {'prompt': 'confirm'},
+      {'prompt': 'code'},
+      'done',
+      result(987),
+    ]);
+    await action(tester, 'Sign in to Fortuneo');
+    await action(tester, 'Request one SMS');
+    expect(find.textContaining('Waiting for a Fortuneo'), findsOneWidget);
+    first.complete('unmatched');
+    await tester.pump();
+    expect(find.textContaining('Still listening'), findsOneWidget);
+    second.complete('012345');
+    await tester.pump();
+    expect(find.textContaining('Code filled'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<TextField>(find.byType(TextField))
+          .map((f) => f.controller!.text),
+      '012345'.split(''),
+    );
+    expect(client.answers, ['yes']);
+    await tap(tester, 'Verify sign-in');
+    expect(client.answers, ['yes', '012345']);
+  });
+
   testWidgets('automatic SMS timeout keeps manual input available', (
     tester,
   ) async {

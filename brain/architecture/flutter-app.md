@@ -139,7 +139,9 @@ installer blocks permission, the user can still use one-message sharing.
 For automatic fill, Kotlin registers a receiver just before Rust requests
 the sign-in message. The broadcaster must hold BROADCAST_SMS. The receiver
 accepts a Fortuneo sender or a short number with Fortuneo in the body,
-requires explicit sign-in wording and rejects known unrelated operations.
+requires sign-in or [identity verification wording](../decisions/DEC-20270101-bf79eb-sms-recognition.md)
+and rejects known unrelated operations. A fixed mismatch notice tells the
+user that an SMS arrived. The receiver continues waiting for a match.
 It joins same-sender parts and keeps only one matching code until Flutter
 asks for it. No SMS body crosses the channel. The receiver stops on a match,
 manual input, cancellation, activity stop, or after two minutes. Keyboard
