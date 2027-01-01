@@ -36,8 +36,18 @@ class _OtpFieldsState extends State<OtpFields> {
   }
 
   Future<void> _read() async {
-    final code = await SmsConsent.read(widget.smsFill);
+    final automatic = widget.smsFill == SmsFill.automatic;
+    if (automatic) feedback = 'Waiting for a Fortuneo sign-in SMS…';
+    var code = await SmsConsent.read(widget.smsFill);
     if (!mounted || edited) return;
+    if (automatic && code == 'unmatched') {
+      setState(
+        () => feedback =
+            'SMS received, but it didn’t match a Fortuneo sign-in. Still listening.',
+      );
+      code = await SmsConsent.read(widget.smsFill);
+      if (!mounted || edited) return;
+    }
     if (code == null) {
       if (widget.smsFill == SmsFill.automatic) {
         setState(

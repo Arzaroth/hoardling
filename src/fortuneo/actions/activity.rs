@@ -237,7 +237,10 @@ fn card_info(data: &Value) -> Result<Value> {
         && currency.bytes().all(|b| b.is_ascii_uppercase())
         && currency != "EUR"
     {
-        lines.push(format!("Merchant amount · {amount} {currency}"));
+        lines.push(format!(
+            "Merchant amount · {}",
+            display::merchant(amount, currency)
+        ));
     }
     if lines.is_empty() {
         return Err(BAD);
@@ -298,7 +301,7 @@ pub(super) fn booked(
                 label(&audit["auditDate"]),
                 label(&audit["simplifiedAuditLabel"]),
             ) {
-                info.push(format!("{date} · {event}"));
+                info.push(format!("{} · {event}", display::bank_date(&date)));
             }
         }
     }

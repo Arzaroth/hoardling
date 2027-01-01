@@ -20,6 +20,8 @@ internal class AutomaticSms(private val activity: Activity) {
     private var permission: MethodChannel.Result? = null
     private var receiver: BroadcastReceiver? = null
     private var pending: MethodChannel.Result? = null
+    private enum class Mismatch { NONE, PENDING, SHOWN }
+    private var mismatch = Mismatch.NONE
     private var code: String? = null
     private var deadline = 0L
     private val expire = Runnable { stop() }
@@ -81,9 +83,13 @@ internal class AutomaticSms(private val activity: Activity) {
                     automaticSignInCode(sender, parts.joinToString("") { it.messageBody })
                 } catch (_: RuntimeException) {
                     null
-                } ?: return
-                unregister()
-                code = match
+                }
+                if (match == null) {
+                    if (mismatch == Mismatch.NONE) mismatch = Mismatch.PENDING
+                } else {
+                    unregister()
+                    code = match
+                }
                 deliver()
             }
         }
@@ -118,7 +124,14 @@ internal class AutomaticSms(private val activity: Activity) {
             stop()
             return
         }
-        val value = code ?: return
+        val value = code
+        if (value == null) {
+            if (mismatch != Mismatch.PENDING) return
+            mismatch = Mismatch.SHOWN
+            pending = null
+            reply.success("unmatched")
+            return
+        }
         pending = null
         stop()
         reply.success(value)
@@ -133,6 +146,7 @@ internal class AutomaticSms(private val activity: Activity) {
         handler.removeCallbacks(expire)
         unregister()
         code = null
+        mismatch = Mismatch.NONE
         pending?.success(null)
         pending = null
     }

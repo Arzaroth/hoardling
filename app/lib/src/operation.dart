@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'account.dart';
 import 'engine.dart';
+import 'format.dart';
 import 'model.dart';
 import 'otp.dart';
 import 'services.dart';
@@ -172,7 +173,7 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
       OutlinedButton.icon(
         icon: const Icon(Icons.calendar_today_outlined),
         onPressed: busy ? null : pickDate,
-        label: Text(day == null ? 'Choose first date' : date),
+        label: Text(day == null ? 'Choose first date' : displayDate(day!)),
       ),
       if (repeat != null)
         const Text(
@@ -649,8 +650,10 @@ class _OperationState extends State<OperationPage> with WidgetsBindingObserver {
                     ),
                     decoration: InputDecoration(
                       labelText: card ? 'Maximum amount' : 'Amount',
-                      suffixText: 'EUR',
-                      helperText: card ? '1.00 to 99,999.99 EUR' : null,
+                      suffixText: '€',
+                      helperText: card
+                          ? '${money(100, 'EUR', 2)} to ${money(9999999, 'EUR', 2)}'
+                          : null,
                     ),
                     onChanged: (v) => setState(() => amount = v),
                   ),
@@ -714,7 +717,9 @@ class VirtualDetails extends StatelessWidget {
                     .trim(),
                 style: theme.textTheme.titleLarge,
               ),
-              Text("Expires ${data['expiry']}   CVV ${data['code']}"),
+              Text(
+                "Expires ${bankDate(data['expiry']! as String)}   CVV ${data['code']}",
+              ),
             ],
           ),
         ),

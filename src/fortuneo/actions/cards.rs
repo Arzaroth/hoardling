@@ -94,10 +94,10 @@ impl Existing {
     fn description(&self) -> String {
         format!(
             "{} available of {}\nCreated {} · Expires {}",
-            euros(self.remaining),
-            euros(self.limit),
-            self.created,
-            self.expires
+            display::euros(self.remaining),
+            display::euros(self.limit),
+            display::bank_date(&self.created),
+            display::bank_date(&self.expires)
         )
     }
     fn summary(&self) -> String {
@@ -191,8 +191,8 @@ pub(super) fn purchases(s: &mut Session, id: &str) -> Result<Value> {
             }
             initial = Some(value);
         }
-        let sign = if minor < 0 { "-" } else { "" };
-        rows.push(json!({"title":label(&row["merchant"]["name"]).ok_or(BAD)?,"detail":format!("{} · {sign}{}",label(&row["transaction"]["date"]).ok_or(BAD)?,euros(minor.abs()))}));
+        let day = label(&row["transaction"]["date"]).ok_or(BAD)?;
+        rows.push(json!({"title":label(&row["merchant"]["name"]).ok_or(BAD)?,"detail":format!("{} · {}",display::bank_date(&day),display::euros(minor))}));
     }
     let mut result = json!({"rows":rows});
     if let Some(limit) = initial {

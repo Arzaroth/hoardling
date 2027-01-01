@@ -1,6 +1,7 @@
 mod account;
 mod actions;
 mod auth;
+mod display;
 #[cfg(target_os = "linux")]
 mod local;
 mod reports;

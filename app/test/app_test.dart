@@ -103,13 +103,13 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    expect(find.text('€1,234.56'), findsOneWidget);
+    expect(find.text('1\u202f234,56\u00a0€'), findsOneWidget);
     expect(find.text('Read today at 09:05'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('Bakery'), findsNWidgets(2));
-    expect(find.text('\u2212€4.20'), findsOneWidget);
+    expect(find.text('\u22124,20\u00a0€'), findsOneWidget);
     expect(find.text('No date given'), findsOneWidget);
-    expect(find.text('+€50.00'), findsOneWidget);
+    expect(find.text('+50,00\u00a0€'), findsOneWidget);
     expect(find.textContaining('Older payments may exist'), findsOneWidget);
   });
 
@@ -126,7 +126,7 @@ void main() {
     engine.replies.add(const Problem(ProblemKind.unavailable, 'Bank down.'));
     await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();
-    expect(find.text('€1,234.56'), findsOneWidget);
+    expect(find.text('1\u202f234,56\u00a0€'), findsOneWidget);
     expect(
       find.text('Bank down. This is what we read today at 09:05.'),
       findsOneWidget,
@@ -145,7 +145,7 @@ void main() {
     await tester.tap(find.text('Refresh'));
     await tester.pumpAndSettle();
     expect(engine.connected, ['a']);
-    expect(find.text('€1,234.56'), findsOneWidget);
+    expect(find.text('1\u202f234,56\u00a0€'), findsOneWidget);
 
     await tester.drag(
       find.byType(CustomScrollView).first,
@@ -159,7 +159,7 @@ void main() {
     await tester.tap(find.text('Sign in to Everyday'));
     await tester.pumpAndSettle();
     expect(engine.connected, ['a', 'a']);
-    expect(find.text('€1.00'), findsOneWidget);
+    expect(find.text('1,00\u00a0€'), findsOneWidget);
   });
 
   testWidgets('a first read that fails shows no balance', (tester) async {
@@ -203,7 +203,7 @@ void main() {
   testWidgets('a bank can return an empty history', (tester) async {
     engine.replies.add(reading(balance: 900, rows: const []));
     await open(tester);
-    expect(find.text('€9.00'), findsOneWidget);
+    expect(find.text('9,00\u00a0€'), findsOneWidget);
     expect(
       find.text('The bank returned no payments for this account.'),
       findsOneWidget,

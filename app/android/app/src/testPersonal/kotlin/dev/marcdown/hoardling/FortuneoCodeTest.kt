@@ -5,6 +5,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FortuneoCodeTest {
+    @Test fun recognizesFortuneoIdentityChecksWithoutWeakeningActionGuards() {
+        val identity = "012345 : code Fortuneo pour vérifier votre identité (25/12, 07:45)."
+        assertEquals("012345", automaticSignInCode("Fortuneo", identity))
+        assertEquals("012345", automaticSignInCode("FORTUNEO", "Verifier votre identite : 012 345"))
+        assertNull(automaticSignInCode("Other", identity))
+        assertNull(automaticSignInCode("Fortuneo", "$identity Autre code 123456"))
+        for (purpose in listOf("paiement", "virement", "bénéficiaire", "carte", "opération", "IBAN")) {
+            assertNull(automaticSignInCode("Fortuneo", "$identity Validation $purpose"))
+        }
+    }
+
     @Test fun automaticFillRequiresBankAndSignInContext() {
         assertEquals("012345", automaticSignInCode("FORTUNEO", "Votre code de connexion : 012 345"))
         assertEquals("012345", automaticSignInCode("38000", "Fortuneo : pour vous connecter 01-23-45"))

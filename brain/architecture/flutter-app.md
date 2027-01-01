@@ -5,6 +5,11 @@ uses the Fortuneo website sign-in. Its package is `dev.marcdown.hoardling`.
 Only configured banks appear and only their saved readings are restored.
 The Keystore alias stays unchanged to preserve existing encrypted readings.
 
+The [amount and date formatters](../../app/lib/src/format.dart) use
+[French banking conventions](../decisions/DEC-20270101-89a26c-banking-formats.md).
+Amounts keep their exact minor units. English date pickers start on Monday
+and use day, month, year order. Scheduled requests retain ISO calendar dates.
+
 ## Banking actions
 
 **Transfers**, **Beneficiaries** and **Cards** open the
@@ -139,7 +144,9 @@ installer blocks permission, the user can still use one-message sharing.
 For automatic fill, Kotlin registers a receiver just before Rust requests
 the sign-in message. The broadcaster must hold BROADCAST_SMS. The receiver
 accepts a Fortuneo sender or a short number with Fortuneo in the body,
-requires explicit sign-in wording and rejects known unrelated operations.
+requires sign-in or [identity verification wording](../decisions/DEC-20270101-bf79eb-sms-recognition.md)
+and rejects known unrelated operations. A fixed mismatch notice tells the
+user that an SMS arrived. The receiver continues waiting for a match.
 It joins same-sender parts and keeps only one matching code until Flutter
 asks for it. No SMS body crosses the channel. The receiver stops on a match,
 manual input, cancellation, activity stop, or after two minutes. Keyboard

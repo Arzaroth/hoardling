@@ -106,7 +106,7 @@ fn describe(rule: &Rule, body: &Value) -> Result<String> {
         media.join(" · ")
     };
     if !rule.amounts.is_empty() {
-        text.push_str(&format!(" · Above {value} EUR"));
+        text.push_str(&format!(" · Above {value}\u{a0}€"));
     }
     if media.contains(&"SMS")
         && value < 200
@@ -115,7 +115,7 @@ fn describe(rule: &Rule, body: &Value) -> Result<String> {
             "CARD_REMOTE" | "CARD_PROXIMITY" | "CARD_WITHDRAWAL"
         )
     {
-        text.push_str("\nFortuneo charges for SMS below a 200 EUR threshold.");
+        text.push_str("\nFortuneo charges for SMS below a 200\u{a0}€ threshold.");
     }
     Ok(text)
 }

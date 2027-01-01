@@ -326,7 +326,7 @@ fn thresholds_refetch_and_reject_duplicate_or_stale_confirmation() {
         |c| {
             for v in [1, 4, 7] {
                 let data = c.action(open("thresholds")).unwrap();
-                assert_eq!(data["rows"][0]["detail"], "On · SMS · 4.00 EUR");
+                assert_eq!(data["rows"][0]["detail"], "On · SMS · 4,00\u{a0}€");
                 assert!(c.action(review(v, "4")).is_err());
                 assert!(
                     c.action(Select {
@@ -1467,7 +1467,7 @@ fn pending_card_details_keep_references_private_and_preserve_the_original_index(
                     "Online",
                     "Card · •••• 3456",
                     "Digital card · •••• 7788",
-                    "Merchant amount · 7.5 GBP"
+                    "Merchant amount · 7,5\u{a0}GBP"
                 ])
             );
         },
@@ -1588,7 +1588,7 @@ fn booked_activity_only_follows_the_matching_account_and_original_operation() {
         "Reference · Reimbursement",
         "Recipient · A. Example",
         "IBAN ending · 5678",
-        "2026-03-16 · Completed",
+        "16/03/2026 · Completed",
     ] {
         assert!(result.contains(field));
     }

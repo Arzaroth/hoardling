@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'src/banks.dart';
 import 'src/engine.dart';
@@ -36,6 +37,8 @@ class HoardlingApp extends StatelessWidget {
     builder: (context, access) => MaterialApp(
       key: ValueKey(access.showLockScreen),
       title: 'Hoardling',
+      supportedLocales: const [Locale('en', 'GB')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: light,
       darkTheme: dark,

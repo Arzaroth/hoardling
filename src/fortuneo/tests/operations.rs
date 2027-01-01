@@ -1,4 +1,21 @@
 use super::*;
+
+#[test]
+fn review_display_preserves_amounts_and_bank_days() {
+    assert_eq!(
+        display::euros(i64::MIN),
+        "−92\u{202f}233\u{202f}720\u{202f}368\u{202f}547\u{202f}758,08\u{a0}€"
+    );
+    assert_eq!(display::euros(-1), "−0,01\u{a0}€");
+    assert_eq!(display::euros(0), "0,00\u{a0}€");
+    assert_eq!(
+        display::merchant(&1234.into(), "JPY"),
+        "1\u{202f}234\u{a0}JPY"
+    );
+    assert_eq!(display::bank_date("2028-02-29"), "29/02/2028");
+    assert_eq!(display::bank_date("2027-02-29"), "2027-02-29");
+    assert_eq!(display::bank_date("03/27"), "03/27");
+}
 use crate::engine::{Action::*, Connection, ServiceQuery};
 use serde_json::json;
 
@@ -182,7 +199,7 @@ fn transfer_approval_and_single_submission() {
         |c| {
             c.service_info(ServiceQuery::Directory).unwrap();
             let review = c.action(transfer(835)).unwrap();
-            assert!(review["summary"].as_str().unwrap().contains("8.35 EUR"));
+            assert!(review["summary"].as_str().unwrap().contains("8,35\u{a0}€"));
             assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
             assert!(c.action(Submit { review: 1 }).is_err());
             assert_eq!(c.action(Approval).unwrap()["state"], "pending");
@@ -350,7 +367,7 @@ fn scheduled_and_recurring_orders_require_exact_bank_confirmation() {
                     }))
                     .unwrap();
                 let summary = review["summary"].as_str().unwrap();
-                assert!(summary.contains(&date));
+                assert!(summary.contains(&date.split('-').rev().collect::<Vec<_>>().join("/")));
                 assert_eq!(summary.contains("No end date"), period.is_some());
                 assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
                 assert_eq!(c.action(Approval).unwrap()["summary"], summary);
@@ -533,7 +550,7 @@ fn existing_card_reveal_purchases_and_deletion() {
             assert_eq!(c.action(show(true)).unwrap()["code"], "000");
             assert_eq!(
                 c.action(show(false)).unwrap()["rows"][0]["detail"],
-                "2029-12-03 · -6.35 EUR"
+                "03/12/2029 · −6,35\u{a0}€"
             );
             assert_eq!(c.action(show(false)).unwrap()["rows"], json!([]));
             assert!(c.action(show(false)).is_err());
@@ -1325,7 +1342,7 @@ fn own_transfers_bind_the_review_to_both_held_accounts_and_bank_order() {
                 assert!(summary.contains("From Primary · •••• 1000"));
                 assert!(summary.contains("To Livret · •••• 2000"));
                 assert!(summary.contains("Between your Fortuneo accounts"));
-                assert!(summary.contains("8.35 EUR"));
+                assert!(summary.contains("8,35\u{a0}€"));
                 assert!(!summary.contains("checking"));
                 assert_eq!(c.action(Submit { review: 1 }).unwrap()["state"], "pending");
                 assert!(c.action(Submit { review: 1 }).is_err());

@@ -216,7 +216,9 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
       return (direction == 0 || minor.sign == direction) &&
           (matches(r) ||
               (r['day']! as String).contains(search) ||
-              (r['value']! as String).contains(search));
+              (r['value']! as String).contains(search) ||
+              bankDate(r['day']! as String).contains(search) ||
+              bankDate(r['value']! as String).contains(search));
     }).toList();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
@@ -281,15 +283,15 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
         }
         final row = entries[index - 1];
         final minor = row['minor']! as int;
-        final day = row['day'];
-        final value = row['value'];
+        final day = bankDate(row['day']! as String);
+        final value = bankDate(row['value']! as String);
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                day == value ? '$day' : '$day  ·  Value $value',
+                day == value ? day : '$day  ·  Value $value',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 4),
@@ -421,10 +423,12 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
     });
   }
 
-  bool matches(Json row) => [
-    row['title'],
-    row['detail'],
-  ].whereType<String>().any((v) => v.toLowerCase().contains(search));
+  bool matches(Json row) =>
+      [row['title'], row['detail']].whereType<String>().any(
+        (v) =>
+            v.toLowerCase().contains(search) ||
+            bankDetail(v).toLowerCase().contains(search),
+      );
 
   Future<void> verifyDocument(int index, int challenge) async {
     var code = '';
@@ -556,7 +560,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
             children: [
               ListTile(
                 title: Text(row['title']! as String),
-                subtitle: Text(row['detail']! as String),
+                subtitle: Text(bankDetail(row['detail']! as String)),
               ),
               ListTile(
                 leading: const Icon(Icons.visibility_outlined),
@@ -862,7 +866,7 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                   style: theme.textTheme.headlineSmall,
                 ),
                 if (data['date'] case final String date)
-                  Text(date, style: theme.textTheme.bodySmall),
+                  Text(bankDetail(date), style: theme.textTheme.bodySmall),
                 const SizedBox(height: 18),
                 Text(data['text']! as String, style: theme.textTheme.bodyLarge),
                 const SizedBox(height: 20),
@@ -991,12 +995,13 @@ class _WorkflowState extends State<WorkflowPage> with WidgetsBindingObserver {
                             ? Text(
                                 [
                                   row['tag'],
-                                  row['detail'],
+                                  if (row['detail'] case final String detail)
+                                    bankDetail(detail),
                                 ].whereType<String>().join(' · '),
                               )
                             : row['detail'] == null
                             ? null
-                            : Text(row['detail']! as String),
+                            : Text(bankDetail(row['detail']! as String)),
                         leading: row['unread'] == true
                             ? Icon(
                                 Icons.mark_email_unread_outlined,
@@ -1159,7 +1164,7 @@ class _EditorState extends State<_Editor> {
               row['title']! as String,
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            if (!region) Text(row['detail']! as String),
+            if (!region) Text(bankDetail(row['detail']! as String)),
             if (row['procedure'] case final String procedure)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -1223,7 +1228,7 @@ class _EditorState extends State<_Editor> {
                 enableIMEPersonalizedLearning: false,
                 decoration: InputDecoration(
                   labelText: amount ? 'New threshold' : 'Message',
-                  suffixText: amount ? 'EUR' : null,
+                  suffixText: amount ? '€' : null,
                 ),
                 keyboardType: amount
                     ? const TextInputType.numberWithOptions(decimal: true)
@@ -1333,7 +1338,7 @@ class _CardAlert extends StatelessWidget {
                 children: [
                   for (final value in levels)
                     ChoiceChip(
-                      label: Text('€$value'),
+                      label: Text(money(value, 'EUR', 0)),
                       selected: level == value,
                       onSelected: (selected) {
                         if (selected) Navigator.pop(context, value.toString());
@@ -1343,7 +1348,7 @@ class _CardAlert extends StatelessWidget {
               ),
               if (level == null)
                 const Text(
-                  'Set a threshold first or enable a channel starting at €0.',
+                  'Set a threshold first or enable a channel starting at 0\u00a0€.',
                 ),
             ],
             const SizedBox(height: 20),
@@ -1367,7 +1372,7 @@ class _CardAlert extends StatelessWidget {
               ),
             if (row['smsPricing'] == true)
               Text(
-                'Fortuneo charges for SMS below a €200 threshold.',
+                'Fortuneo charges for SMS below a 200\u00a0€ threshold.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.error,
                 ),
@@ -1510,7 +1515,8 @@ class _DebitFiltersState extends State<_DebitFilters> {
 }
 
 class _ForecastEntry extends StatelessWidget {
-  const _ForecastEntry(this.row, {this.onTap});
+  const _ForecastEntry(this.row, {this.onTap, this.showArrow = true});
+  final bool showArrow;
   final Json row;
   final VoidCallback? onTap;
 
@@ -1529,11 +1535,14 @@ class _ForecastEntry extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    row['title']! as String,
+                    row['edit'] == 'forecastDetail'
+                        ? bankDate(row['title']! as String)
+                        : row['title']! as String,
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
-                if (row['edit'] != null) const Icon(Icons.chevron_right),
+                if (showArrow && row['edit'] != null)
+                  const Icon(Icons.chevron_right),
               ],
             ),
             const SizedBox(height: 6),
@@ -1544,7 +1553,7 @@ class _ForecastEntry extends StatelessWidget {
               runSpacing: 4,
               children: [
                 Text(
-                  row['detail']! as String,
+                  bankDetail(row['detail']! as String),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: Hoard.of(context).quiet,
                   ),
@@ -1582,7 +1591,7 @@ class _ForecastDetail extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _ForecastEntry({...row, 'edit': null}),
+              _ForecastEntry(row, showArrow: false),
               const Divider(),
               Expanded(
                 child: ListView.builder(
@@ -1596,7 +1605,9 @@ class _ForecastDetail extends StatelessWidget {
                     return Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
-                        lines.isEmpty ? 'No entries to display.' : lines[index],
+                        lines.isEmpty
+                            ? 'No entries to display.'
+                            : bankDetail(lines[index]),
                       ),
                     );
                   },
@@ -1657,7 +1668,7 @@ Future<void> showCardPurchases(
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(item['title']! as String),
-              subtitle: Text(item['detail']! as String),
+              subtitle: Text(bankDetail(item['detail']! as String)),
             ),
         ],
       ),

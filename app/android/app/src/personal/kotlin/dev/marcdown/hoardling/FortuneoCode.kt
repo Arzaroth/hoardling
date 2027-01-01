@@ -7,7 +7,7 @@ private val otherAction = Regex(
 private val bank = Regex("""(?<![\p{L}\p{M}\p{N}_])fortuneo(?![\p{L}\p{M}\p{N}_])""", RegexOption.IGNORE_CASE)
 private val shortNumber = Regex("""[0-9]{3,8}""")
 private val login = Regex(
-    """(?<![\p{L}\p{M}\p{N}_])(?:connexion|connecter|connectez|login|sign[ -]?in|acc[èe]s [aà] (?:votre |l['’])?espace client)(?![\p{L}\p{M}\p{N}_])""",
+    """(?<![\p{L}\p{M}\p{N}_])(?:connexion|connecter|connectez|login|sign[ -]?in|v[ée]rifier[\p{Zs}\s]+votre[\p{Zs}\s]+identit[ée]|acc[èe]s [aà] (?:votre |l['’])?espace client)(?![\p{L}\p{M}\p{N}_])""",
     RegexOption.IGNORE_CASE
 )
 private val otherPurpose = Regex(

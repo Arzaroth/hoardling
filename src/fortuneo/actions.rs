@@ -442,7 +442,7 @@ impl Workspace {
                         .filter_map(|m| label(&m["type"]))
                         .collect::<Vec<_>>()
                         .join(", ");
-                    rows.push(json!({"title":title,"detail":format!("{status} · {channels} · {}",euros(value)),"edit":"amount"}));
+                    rows.push(json!({"title":title,"detail":format!("{status} · {channels} · {}",display::euros(value)),"edit":"amount"}));
                     self.choices.push(Choice::Alert(item.clone()));
                 }
                 let mut seen = std::collections::HashMap::new();
@@ -521,8 +521,8 @@ impl Workspace {
                     format!(
                         "{} · {} → {}",
                         old["type"].as_str().ok_or(BAD)?,
-                        euros(was),
-                        euros(amount)
+                        display::euros(was),
+                        display::euros(amount)
                     ),
                 )
             }
