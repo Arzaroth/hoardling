@@ -5,6 +5,11 @@ Its prompts, SMS flow, transport and session limits belong to this
 implementation. The [mobile evidence](fortuneo-mobile.md) covers a
 separate access method. The probe still uses the website protocol.
 
+The [display helpers](../../src/fortuneo/display.rs) format transfer reviews,
+alerts and card details using the app's
+[banking formats](../decisions/DEC-20270101-89a26c-banking-formats.md).
+Requests still use Fortuneo's decimal and date formats.
+
 ## Clean-room process
 
 A separate reader examined the signed May 2026 Fortuneo module and its

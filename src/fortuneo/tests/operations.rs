@@ -1,4 +1,21 @@
 use super::*;
+
+#[test]
+fn review_display_preserves_amounts_and_bank_days() {
+    assert_eq!(
+        display::euros(i64::MIN),
+        "−92\u{202f}233\u{202f}720\u{202f}368\u{202f}547\u{202f}758,08\u{a0}€"
+    );
+    assert_eq!(display::euros(-1), "−0,01\u{a0}€");
+    assert_eq!(display::euros(0), "0,00\u{a0}€");
+    assert_eq!(
+        display::merchant(&1234.into(), "JPY"),
+        "1\u{202f}234\u{a0}JPY"
+    );
+    assert_eq!(display::bank_date("2028-02-29"), "29/02/2028");
+    assert_eq!(display::bank_date("2027-02-29"), "2027-02-29");
+    assert_eq!(display::bank_date("03/27"), "03/27");
+}
 use crate::engine::{Action::*, Connection, ServiceQuery};
 use serde_json::json;
 

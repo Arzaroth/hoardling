@@ -763,7 +763,10 @@ void main() {
       await tester.pumpAndSettle();
       await search('marKET');
       expect(find.textContaining('Books'), findsNothing);
-      await search('13,00\u00a0€');
+      await search('€13.00');
+      expect(find.textContaining('Books'), findsOneWidget);
+      await search('13,00 €');
+      expect(find.textContaining('Books'), findsOneWidget);
       expect(find.textContaining('Market'), findsNothing);
       await search('•••• 2222');
       expect(find.textContaining('Books'), findsOneWidget);
@@ -1112,6 +1115,14 @@ void main() {
           await tap(tester, 'Once');
           await tap(tester, 'Quarterly');
           await tap(tester, 'Choose first date');
+          final calendar = MaterialLocalizations.of(
+            tester.element(find.byType(DatePickerDialog)),
+          );
+          expect(
+            calendar.formatCompactDate(DateTime(2027, 1, 23)),
+            '23/01/2027',
+          );
+          expect(calendar.firstDayOfWeekIndex, 1);
           await tap(tester, 'OK');
         }
         await tester.enterText(find.byType(TextField).first, '8.35');
@@ -1129,7 +1140,7 @@ void main() {
           expect(find.text('Payment received'), findsOneWidget);
         } else {
           expect(timing['period'], 'QUARTERLY');
-          expect(timing['date'], isNotNull);
+          expect(timing['date'], matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
           await tap(tester, 'Cancel');
           expect(pending, isFalse);
         }

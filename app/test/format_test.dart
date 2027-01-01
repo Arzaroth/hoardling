@@ -10,6 +10,32 @@ void main() {
     expect(money(12, 'EUR', 2, sign: true), '+0,12\u00a0€');
   });
 
+  test('cent precision survives grouping and amount searches', () {
+    final amount = money(-123456, 'EUR', 2);
+    expect(amount, '−1\u202f234,56\u00a0€');
+    expect(matchesAmount(amount, '-1 234,56 €'), isTrue);
+    expect(matchesAmount(amount, '1234.56'), isTrue);
+    expect(matchesAmount(amount, '€1234.56'), isTrue);
+    expect(matchesAmount(amount, '1234,57'), isFalse);
+    expect(
+      money(9007199254740993, 'EUR', 2),
+      '90\u202f071\u202f992\u202f547\u202f409,93\u00a0€',
+    );
+    expect(money(1234, 'KWD', 3), '1,234\u00a0din');
+  });
+
+  test('format only bank dates and keep the original calendar day', () {
+    expect(bankDate('2028-02-29'), '29/02/2028');
+    expect(bankDate('2028-02-29T23:15:00-05:00'), '29/02/2028 23:15:00-05:00');
+    expect(bankDate('2026-02-29'), '2026-02-29');
+    expect(bankDate('2026-13-01'), '2026-13-01');
+    expect(bankDate('12/29'), '12/29');
+    expect(
+      bankDetail('Avis · 2026-10-02 · Ref 2026-01-03'),
+      'Avis · 02/10/2026 · Ref 2026-01-03',
+    );
+  });
+
   test('days are named relative to now', () {
     final now = DateTime(2026, 3, 30, 0, 10);
     expect(dayName(DateTime(2026, 3, 30), now), 'Today');
