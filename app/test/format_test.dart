@@ -4,10 +4,10 @@ import 'package:hoardling/src/model.dart';
 
 void main() {
   test('money follows the currency scale and sign', () {
-    expect(money(-5, 'EUR', 2), '\u2212€0.05');
-    expect(money(1234567, 'JPY', 0), '¥1,234,567');
-    expect(money(0, 'EUR', 2, sign: true), '€0.00');
-    expect(money(12, 'EUR', 2, sign: true), '+€0.12');
+    expect(money(-5, 'EUR', 2), '\u22120,05\u00a0€');
+    expect(money(1234567, 'JPY', 0), '1\u202f234\u202f567\u00a0¥');
+    expect(money(0, 'EUR', 2, sign: true), '0,00\u00a0€');
+    expect(money(12, 'EUR', 2, sign: true), '+0,12\u00a0€');
   });
 
   test('days are named relative to now', () {

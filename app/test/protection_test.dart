@@ -152,7 +152,7 @@ void main() {
       expect(engine.connected, isEmpty);
       await tap(tester, 'Everyday');
       expect(find.text('Previous sign-in · today at 09:05'), findsOneWidget);
-      expect(find.text('€1,234.56'), findsOneWidget);
+      expect(find.text('1\u202f234,56\u00a0€'), findsOneWidget);
       expect(find.text('Bakery'), findsNWidgets(2));
       final before = saved;
       engine.replies.add(const Problem(ProblemKind.unavailable, 'Bank down.'));
@@ -164,12 +164,12 @@ void main() {
       );
       engine.replies.add(reading(balance: 111));
       await tap(tester, 'Refresh');
-      expect(find.text('€1.11'), findsOneWidget);
+      expect(find.text('1,11\u00a0€'), findsOneWidget);
       expect(saved, isNot(same(before)));
       await tap(tester, 'Lock');
       await tap(tester, 'Unlock with biometrics');
       await tap(tester, 'Everyday');
-      expect(find.text('€1.11'), findsOneWidget);
+      expect(find.text('1,11\u00a0€'), findsOneWidget);
     },
   );
 

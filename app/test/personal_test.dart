@@ -294,7 +294,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Sign in to Fortuneo'), findsOneWidget);
-      expect(find.text('€5.00'), findsOneWidget);
+      expect(find.text('5,00\u00a0€'), findsOneWidget);
       expect(client.closed, [1]);
     },
   );
@@ -482,7 +482,7 @@ void main() {
         expect((query.kind, query.account), (kind, 0));
         expect(find.textContaining('Synthetic label'), findsOneWidget);
         expect(find.text('ACTIVE'), findsOneWidget);
-        expect(find.text('€2.50'), findsOneWidget);
+        expect(find.text('2,50\u00a0€'), findsOneWidget);
         client.events.add(service({'report': []}));
         await tap(tester, 'Refresh');
         expect(find.textContaining('no entries'), findsOneWidget);
@@ -571,7 +571,7 @@ void main() {
         }),
       ]);
       await tap(tester, 'Beneficiaries');
-      expect(find.text('Balance · −€3.50'), findsOneWidget);
+      expect(find.text('Balance · −3,50\u00a0€'), findsOneWidget);
       for (final term in ['test person', 'HOME', 'testfrpp']) {
         await tester.enterText(find.byType(TextField), term);
         await tester.pumpAndSettle();
@@ -763,7 +763,7 @@ void main() {
       await tester.pumpAndSettle();
       await search('marKET');
       expect(find.textContaining('Books'), findsNothing);
-      await search('€13.00');
+      await search('13,00\u00a0€');
       expect(find.textContaining('Market'), findsNothing);
       await search('•••• 2222');
       expect(find.textContaining('Books'), findsOneWidget);
@@ -815,9 +815,9 @@ void main() {
       for (final text in [
         'First shop',
         'Second shop',
-        '€10.00',
-        '€3.94',
-        '€6.06',
+        '10,00\u00a0€',
+        '3,94\u00a0€',
+        '6,06\u00a0€',
         'Remaining after purchases',
       ]) {
         expect(find.text(text), findsOneWidget);
@@ -825,7 +825,7 @@ void main() {
       await tap(tester, 'Close');
       await tap(tester, 'Card purchases');
       expect(find.text('No purchases returned.'), findsOneWidget);
-      expect(find.text('€6.06'), findsNothing);
+      expect(find.text('6,06\u00a0€'), findsNothing);
       expect(stored, same(original));
     },
   );
@@ -1635,7 +1635,7 @@ void main() {
     await tap(tester, 'Inbox');
     expect(find.text('14 messages · 1 unread'), findsOneWidget);
     expect(find.text('Page 1 of 2'), findsOneWidget);
-    expect(find.text('Avis · 2026-03-01'), findsOneWidget);
+    expect(find.text('Avis · 01/03/2026'), findsOneWidget);
     await tap(tester, 'Update');
     expect(find.text('Avis'), findsOneWidget);
     expect(find.text('14 messages · 1 unread'), findsNothing);
@@ -1919,7 +1919,7 @@ void main() {
     tester,
   ) async {
     await services(tester);
-    for (final choice in ['SMS', '€150']) {
+    for (final choice in ['SMS', '150\u00a0€']) {
       client.events.addAll([
         workflow({
           'version': 1,
@@ -2012,10 +2012,10 @@ void main() {
     ]);
     await tap(tester, 'Cards');
     await tap(tester, 'Card limits');
-    expect(find.text('€200.00'), findsNothing);
+    expect(find.text('200,00\u00a0€'), findsNothing);
     await tap(tester, 'Temporary · Weekly payments');
-    expect(find.text('€200.00'), findsOneWidget);
-    expect(find.text('€300.00'), findsOneWidget);
+    expect(find.text('200,00\u00a0€'), findsOneWidget);
+    expect(find.text('300,00\u00a0€'), findsOneWidget);
     expect(client.queries, hasLength(2));
     expect((client.queries.last as ActionQuery).request['page'], 'limits');
     expect(stored, same(original));
@@ -2213,9 +2213,9 @@ void main() {
       final q = (client.queries.single as ActionQuery).request;
       expect(q['op'], 'archive');
       expect(q['account'], 0);
-      expect(find.text('−€1.12'), findsOneWidget);
+      expect(find.text('−1,12\u00a0€'), findsOneWidget);
       expect(find.textContaining('Value 05/04/2026'), findsOneWidget);
-      expect(find.text('+€41.00'), findsOneWidget);
+      expect(find.text('+41,00\u00a0€'), findsOneWidget);
       await tap(tester, 'Credits');
       expect(find.text('Café'), findsNothing);
       await tap(tester, 'Debits');
@@ -2282,7 +2282,7 @@ void main() {
       jsonEncode({'demo-current': reading(), 'demo-savings': {}}),
     );
     await open(tester);
-    expect(find.text('€1,234.56'), findsNothing);
+    expect(find.text('1\u202f234,56\u00a0€'), findsNothing);
     client.events.addAll(['done', result(500)]);
     await tap(tester, 'Sign in to Fortuneo');
     expect((jsonDecode(utf8.decode(stored!)) as Map).keys, ['fortuneo']);
@@ -2313,19 +2313,19 @@ void main() {
       await tap(tester, 'Test Bank');
       expect(other.starts, 0);
       await tap(tester, 'Sign in to Test Bank');
-      expect(find.text('€7.77'), findsOneWidget);
+      expect(find.text('7,77\u00a0€'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(other.closed, isEmpty);
       expect(other.pauses.last, (1, true));
       expect(find.textContaining('Saved '), findsOneWidget);
       await tap(tester, 'Fortuneo');
-      expect(find.text('€7.77'), findsNothing);
+      expect(find.text('7,77\u00a0€'), findsNothing);
       expect(client.starts, 0);
       await tester.tap(find.byTooltip('Choose your bank'));
       await tester.pumpAndSettle();
       await tap(tester, 'Test Bank');
-      expect(find.text('€7.77'), findsOneWidget);
+      expect(find.text('7,77\u00a0€'), findsOneWidget);
       expect(other.starts, 1);
     },
   );
@@ -2753,7 +2753,7 @@ void main() {
       await tap(tester, 'Sign in');
       expect(client.answers, ['synthetic-id', 'test-entry']);
       expect(storageCalls, containsAllInOrder(['input:false', 'save']));
-      expect(find.text('€3.42'), findsOneWidget);
+      expect(find.text('3,42\u00a0€'), findsOneWidget);
       await leave(tester);
       expect(find.text('Unlock with biometrics'), findsOneWidget);
       expect(client.closed, isEmpty);
@@ -2838,18 +2838,18 @@ void main() {
       await leave(tester);
       await tester.pump(const Duration(days: 1));
       expect(client.closed, isEmpty);
-      expect(find.text('€5.24'), findsNothing);
+      expect(find.text('5,24\u00a0€'), findsNothing);
       await tap(tester, 'Unlock with biometrics');
       await tap(tester, 'Fortuneo');
       expect(find.textContaining('Saved copy from'), findsOneWidget);
       expect(client.requests, [false, true]);
       await tap(tester, 'Refresh');
-      expect(find.text('€8.01'), findsOneWidget);
+      expect(find.text('8,01\u00a0€'), findsOneWidget);
       expect(client.starts, 1);
       expect(client.pauses.last, (1, false));
       await tap(tester, 'Refresh');
       expect(client.closed, [1]);
-      expect(find.text('€8.01'), findsOneWidget);
+      expect(find.text('8,01\u00a0€'), findsOneWidget);
       expect(find.text('Sign in to Fortuneo'), findsOneWidget);
     },
   );
@@ -2862,7 +2862,7 @@ void main() {
       await tap(tester, 'Sign in to Fortuneo');
       await tap(tester, 'Sign out');
       expect(client.closed, [1]);
-      expect(find.text('€0.12'), findsOneWidget);
+      expect(find.text('0,12\u00a0€'), findsOneWidget);
       await tap(tester, 'Sign in to Fortuneo');
       await tap(tester, 'Lock');
       expect(client.closed, [1]);
@@ -2943,7 +2943,7 @@ void main() {
       expect(find.text('Card 0'), findsOneWidget);
       await tap(tester, 'Current account · 1/4');
       await tap(tester, 'Savings account 2');
-      expect(find.text('€1.80'), findsOneWidget);
+      expect(find.text('1,80\u00a0€'), findsOneWidget);
       await tap(tester, 'Cards');
       expect(find.textContaining('Select a current account'), findsOneWidget);
       expect(client.queries, isEmpty);
@@ -2954,7 +2954,7 @@ void main() {
       await open(tester);
       await tap(tester, 'Current account · 1/4');
       await tap(tester, 'Mortgage outstanding');
-      expect(find.text('€3.17'), findsOneWidget);
+      expect(find.text('3,17\u00a0€'), findsOneWidget);
       expect(find.text('Balance only'), findsOneWidget);
       expect(find.textContaining('Activity is unavailable'), findsOneWidget);
       expect(client.starts, 1);
@@ -3081,13 +3081,13 @@ void main() {
       final saved = utf8.decode(stored!);
       expect(saved, isNot(contains('synthetic-id')));
       expect(saved, isNot(contains('test-input')));
-      expect(find.text('€1,234.56'), findsOneWidget);
+      expect(find.text('1\u202f234,56\u00a0€'), findsOneWidget);
       await tap(tester, 'Refresh');
       expect(client.closed, isEmpty);
       expect(find.textContaining('Synthetic failure'), findsOneWidget);
       expect(utf8.decode(stored!), saved);
       await tap(tester, 'Refresh');
-      expect(find.text('€9.99'), findsOneWidget);
+      expect(find.text('9,99\u00a0€'), findsOneWidget);
       await tap(tester, 'Refresh');
       expect(client.closed, [1]);
       expect(client.starts, 1);
@@ -3099,7 +3099,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await open(tester);
       expect(client.starts, 2);
-      expect(find.text('€9.99'), findsOneWidget);
+      expect(find.text('9,99\u00a0€'), findsOneWidget);
       await tester.drag(
         find.byType(CustomScrollView).first,
         const Offset(0, 400),
@@ -3140,7 +3140,7 @@ void main() {
       late.complete(result(100));
       await tap(tester, 'Unlock with biometrics');
       expect(utf8.decode(stored!), '{}');
-      expect(find.text('€1.00'), findsNothing);
+      expect(find.text('1,00\u00a0€'), findsNothing);
     },
   );
 
@@ -3163,13 +3163,13 @@ void main() {
       await tap(tester, 'Sign out');
       await tap(tester, 'Sign in to Fortuneo');
       expect(find.textContaining('Previous sign-in'), findsOneWidget);
-      expect(find.text('€4.52'), findsOneWidget);
+      expect(find.text('4,52\u00a0€'), findsOneWidget);
       expect(utf8.decode(stored!), first);
       await tap(tester, 'Refresh');
       expect(client.starts, 2);
       expect(find.textContaining('Previous sign-in'), findsNothing);
-      expect(find.text('€1.98'), findsOneWidget);
-      expect(find.text('€4.52'), findsNothing);
+      expect(find.text('1,98\u00a0€'), findsOneWidget);
+      expect(find.text('4,52\u00a0€'), findsNothing);
       expect(utf8.decode(stored!), isNot(first));
     },
   );
@@ -3224,7 +3224,7 @@ void main() {
       await tap(tester, 'Sign in');
       expect(client.answers, ['test-id', 'test-secret']);
       expect(client.starts, 1);
-      expect(find.text('€1.02'), findsOneWidget);
+      expect(find.text('1,02\u00a0€'), findsOneWidget);
     },
   );
 
@@ -3245,7 +3245,7 @@ void main() {
       await leave(tester);
       denyUnlock = true;
       await tap(tester, 'Unlock with biometrics');
-      expect(find.text('€7.77'), findsNothing);
+      expect(find.text('7,77\u00a0€'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Cancel sign-in'), findsOneWidget);
       expect(client.answers, isEmpty);
@@ -3259,7 +3259,7 @@ void main() {
       );
       await tap(tester, 'Cancel');
       expect(client.closed, [1, 2]);
-      expect(find.text('€7.77'), findsOneWidget);
+      expect(find.text('7,77\u00a0€'), findsOneWidget);
     },
   );
 

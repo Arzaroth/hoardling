@@ -215,9 +215,16 @@ class _FortuneoServicesState extends State<FortuneoServices> {
     bool matches(String value) => value.toLowerCase().contains(filter);
     return matches(row.title) ||
         matches(row.ending ?? '') ||
-        row.fields.any((field) => matches(field.$1) || matches(field.$2)) ||
+        row.fields.any(
+          (field) =>
+              matches(field.$1) ||
+              matches(field.$2) ||
+              matches(bankDate(field.$2)),
+        ) ||
         row.amounts.any(
-          (amount) => matches(amount.$1) || matches(money(amount.$2, 'EUR', 2)),
+          (amount) =>
+              matches(amount.$1) ||
+              matchesAmount(money(amount.$2, 'EUR', 2), filter),
         );
   }
 
@@ -856,7 +863,7 @@ class _FortuneoServicesState extends State<FortuneoServices> {
         onChanged: (text) => setState(() => amount = text),
         decoration: InputDecoration(
           labelText: 'Check an amount',
-          suffixText: 'EUR',
+          suffixText: '€',
           errorText: amount.isNotEmpty && cents == null
               ? 'Enter a positive amount with up to two decimals.'
               : null,
@@ -963,7 +970,7 @@ class _ReportEntry extends StatelessWidget {
           const SizedBox(height: 10),
           for (final (label, value) in [
             ...row.amounts.map((pair) => (pair.$1, money(pair.$2, 'EUR', 2))),
-            ...row.fields,
+            for (final (label, value) in row.fields) (label, bankDate(value)),
           ])
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
