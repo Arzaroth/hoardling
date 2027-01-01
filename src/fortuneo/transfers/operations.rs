@@ -226,9 +226,9 @@ impl WebReader<'_> {
                     .cloned()
                     .ok_or(ReadError::Unavailable(EXPIRED))?;
                 let summary = format!(
-                    "Virtual card\n{}\n{} EUR · {months} month(s)",
+                    "Virtual card\n{}\n{} · {months} month(s)",
                     card.description,
-                    euros(minor)
+                    display::euros(minor)
                 );
                 Ok(ops.review(
                     Draft::Virtual {
@@ -471,8 +471,8 @@ impl WebReader<'_> {
             Destination::Own(_) => "Between your Fortuneo accounts".into(),
         };
         let mut summary = format!(
-            "{title} · {} EUR\n\nFrom {}\nTo {}\n{detail}\n\nReference: {reference}",
-            euros(minor),
+            "{title} · {}\n\nFrom {}\nTo {}\n{detail}\n\nReference: {reference}",
+            display::euros(minor),
             pair.debit,
             pair.recipient
         );
@@ -973,6 +973,7 @@ fn schedule(
                 }
                 None => "Once",
             };
+            let date = display::date(start);
             let title = if period.is_some() {
                 format!("{cadence} from {date} · No end date")
             } else {
